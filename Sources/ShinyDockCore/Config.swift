@@ -1,0 +1,64 @@
+import Foundation
+
+/// One configured provider instance. `kind` selects the implementation in ProviderFactory;
+/// `options` are kind-specific string settings (never secrets: those live in the Keychain).
+public struct ProviderConfig: Codable, Sendable, Hashable {
+    public var id: String
+    public var kind: String
+    public var target: TileTarget
+    public var refreshInterval: TimeInterval?
+    public var enabled: Bool?
+    public var options: [String: String]?
+
+    public init(id: String, kind: String, target: TileTarget, refreshInterval: TimeInterval? = nil,
+                enabled: Bool? = true, options: [String: String]? = nil) {
+        self.id = id
+        self.kind = kind
+        self.target = target
+        self.refreshInterval = refreshInterval
+        self.enabled = enabled
+        self.options = options
+    }
+
+    public func option(_ key: String) -> String? { options?[key] }
+}
+
+public struct AppConfig: Codable, Sendable {
+    public var providers: [ProviderConfig]
+
+    public init(providers: [ProviderConfig]) { self.providers = providers }
+
+    /// ~/Library/Application Support/ShinyDock/config.json
+    public static var defaultURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("ShinyDock/config.json")
+    }
+
+    public static func load(from url: URL = defaultURL) throws -> AppConfig {
+        try JSONDecoder().decode(AppConfig.self, from: Data(contentsOf: url))
+    }
+
+    public func save(to url: URL = defaultURL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(self).write(to: url, options: .atomic)
+    }
+
+    /// Mirrors Config/config.sample.json; written on first launch.
+    public static let sample = AppConfig(providers: [
+        ProviderConfig(id: "deepseek", kind: "deepseek.balance", target: .virtual(id: "deepseek"),
+                       refreshInterval: 900, options: ["keychainAccount": "deepseek"]),
+        ProviderConfig(id: "godot-update", kind: "github.release", target: .app(bundleID: "org.godotengine.godot"),
+                       refreshInterval: 21600, options: ["repo": "godotengine/godot"]),
+        ProviderConfig(id: "xcode-project", kind: "xcode.activeWorkspace", target: .app(bundleID: "com.apple.dt.Xcode"),
+                       refreshInterval: 10),
+        ProviderConfig(id: "codex-usage", kind: "codex.usage", target: .app(bundleID: "com.openai.codex"),
+                       refreshInterval: 120),
+        ProviderConfig(id: "claude-usage", kind: "claude.usage", target: .app(bundleID: "com.anthropic.claudefordesktop"),
+                       refreshInterval: 300, enabled: false),
+        ProviderConfig(id: "pikpak-storage", kind: "rclone.about", target: .virtual(id: "pikpak"),
+                       refreshInterval: 3600, enabled: false, options: ["remote": "pikpak:"]),
+    ])
+}
