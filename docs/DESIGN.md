@@ -12,7 +12,7 @@ The goal is usefulness with almost no cost: a tiny background app that people fo
 |---|---|---|
 | **Dock overlay chips** | The product. One or two values on the bottom edge of an icon, shown only when the Dock is at rest | Core |
 | **Menu-bar icon** | A plain native menu: one status line per source, show/hide chips, Settings…, quit. Can be hidden entirely | Core, minimal |
-| **Settings window** | Apps, in three levels: **Connect apps** (search, category pills, app rows with Connect) → **Connected** (the "N connected" pill) → one app's config (show on Dock, which info, look, source and review status). More Sources: API keys and scripts with no app of their own. General: Accessibility, open at login | Core |
+| **Settings window** | Apps, in three levels: **Connect apps** (search, category pills, app rows with Connect) → **Connected** (the "N connected" pill) → one app's config (a picture of the app on the Dock at rest, pointed at and almost out; show on Dock, which info, look, source, Unofficial flag and review status). No separate sources tab: connection details live in each app. The catalog opens with a picture of each look (AI tools fill, cloud drive fill, CPU and memory rings) on apps from the user's own Dock. General: Accessibility, open at login | Core |
 | Detail panel, helper "tile apps" for things with no app (DeepSeek), WidgetKit widgets, full Dock replacement | Not in the core. Revisit only if needed | Optional, later |
 
 ### Why chips instead of replacing the Dock

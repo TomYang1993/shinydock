@@ -152,7 +152,7 @@ public enum AppCatalog {
         }
     }
 
-    /// Kinds that belong to a supported app; the rest are "more sources" (API keys, scripts).
+    /// Kinds that belong to a supported app; the rest (API keys, scripts) are config-file only.
     public static func isAppKind(_ kind: String) -> Bool {
         kind == "claude.statusline" || kind == "process.usage" || apps.contains { $0.kind == kind }
     }

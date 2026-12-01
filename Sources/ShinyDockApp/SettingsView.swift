@@ -3,8 +3,8 @@ import ShinyDockCore
 import ShinyDockProviders
 import SwiftUI
 
-/// The Settings window: Apps (Connect apps > Connected > one app's config),
-/// More Sources (API keys, scripts), General.
+/// The Settings window: Apps (Connect apps > Connected > one app's config) and General.
+/// Each app's connection details live in its own config page, not in a separate tab.
 struct SettingsView: View {
     static let windowID = "settings"
 
@@ -15,8 +15,6 @@ struct SettingsView: View {
         TabView {
             AppsTab(delegate: delegate, store: store)
                 .tabItem { Label("Apps", systemImage: "square.grid.2x2") }
-            ConnectionsTab(delegate: delegate, store: store)
-                .tabItem { Label("More Sources", systemImage: "cable.connector") }
             GeneralTab(delegate: delegate)
                 .tabItem { Label("General", systemImage: "gearshape") }
         }
@@ -101,6 +99,7 @@ private struct AppsTab: View {
                         .buttonStyle(.plain)
                     }
                 }
+                LooksGuide(examples: looks)
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField("Search apps", text: $query).textFieldStyle(.plain)
@@ -228,6 +227,20 @@ private struct AppsTab: View {
         (AppCatalog.apps + delegate.processApps)
             .filter { delegate.entry(for: $0)?.enabled ?? false }
             .map { delegate.categorized($0) }
+    }
+
+    /// One picture per look, each on an app from this Dock when there is one.
+    private var looks: [(look: OverlayLook, bundleID: String, caption: String)] {
+        func pick(_ category: ProviderCategory, _ look: OverlayLook) -> String? {
+            allApps.first { $0.category == category && OverlayLook(kind: $0.kind) == look }?.bundleID
+        }
+        var result: [(look: OverlayLook, bundleID: String, caption: String)] = [
+            (.fill, pick(.aiTools, .fill) ?? "com.anthropic.claudefordesktop", "AI tools\nusage left"),
+        ]
+        if let drive = pick(.cloudDrives, .fill) { result.append((.fill, drive, "Cloud drives\nstorage left")) }
+        let other = allApps.first { OverlayLook(kind: $0.kind) == .rings }?.bundleID ?? "com.apple.finder"
+        result.append((.rings, other, "Other apps\nCPU and memory"))
+        return result
     }
 
     private func move(_ bundleIDs: [String], to category: ProviderCategory) -> Bool {
@@ -425,6 +438,8 @@ private struct AppDetail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            DockPreview(bundleID: app.bundleID, look: OverlayLook(kind: app.kind),
+                        metrics: health.snapshot?.metrics ?? [])
             Card {
                 HStack(spacing: 12) {
                     AppIcon(bundleID: app.bundleID).frame(width: 36, height: 36)
@@ -467,7 +482,17 @@ private struct AppDetail: View {
             }
 
             Card("Source") {
-                Text(app.audit.source).font(.caption)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(app.audit.source).font(.caption)
+                    if ProviderCatalog.info(for: app.kind).unofficial {
+                        Text("Unofficial")
+                            .font(.caption2.weight(.medium))
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(Capsule().fill(Color.orange.opacity(0.15)))
+                            .foregroundStyle(.orange)
+                            .help("Uses an undocumented source that can change or stop working without notice.")
+                    }
+                }
                 HStack {
                     Text("Reviewed \(app.audit.reviewed) with \(app.audit.appVersion)")
                     if let installed = InstalledApp.shortVersion(bundleID: app.bundleID) {
@@ -496,171 +521,7 @@ private struct AppDetail: View {
     }
 }
 
-// MARK: - Connections
-
-private struct ConnectionsTab: View {
-    @ObservedObject var delegate: AppDelegate
-    @ObservedObject var store: SnapshotStore
-    @State private var dockApps: [DockApp] = []
-
-    /// Connections grouped by app category, in category order (docs/DESIGN.md, section 2).
-    private var groups: [(category: ProviderCategory, entries: [ProviderConfig])] {
-        let others = delegate.config.providers.filter { !AppCatalog.isAppKind($0.kind) }
-        let byCategory = Dictionary(grouping: others) {
-            ProviderCatalog.info(for: $0.kind).category
-        }
-        return ProviderCategory.allCases.compactMap { category in
-            byCategory[category].map { (category, $0) }
-        }
-    }
-
-    var body: some View {
-        Form {
-            ForEach(groups, id: \.category) { group in
-                Section {
-                    ForEach(group.entries, id: \.id) { entry in
-                        ConnectionRow(entry: entry, delegate: delegate,
-                                      snapshot: store.snapshots[entry.id], error: store.errors[entry.id],
-                                      dockApps: dockApps)
-                    }
-                } header: {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(group.category.title)
-                        Text(group.category.trait).font(.caption).foregroundStyle(.secondary).textCase(nil)
-                    }
-                }
-            }
-            Section {
-                Text("Sources without their own app: API credit, update checks and your own scripts. Choose which Dock icon shows each one.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
-        .onAppear { dockApps = DockApp.current() }
-    }
-}
-
-private struct ConnectionRow: View {
-    let entry: ProviderConfig
-    @ObservedObject var delegate: AppDelegate
-    let snapshot: Snapshot?
-    let error: String?
-    let dockApps: [DockApp]
-
-    private var info: ProviderInfo { ProviderCatalog.info(for: entry.kind) }
-    private var enabled: Bool { entry.enabled ?? true }
-    /// The source actually used last time wins (Claude live mode is documented).
-    private var isUnofficial: Bool {
-        snapshot.map { $0.reliability == .unofficial } ?? info.unofficial
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(info.title).font(.headline)
-                        if isUnofficial {
-                            Text("Unofficial")
-                                .font(.caption2.weight(.medium))
-                                .padding(.horizontal, 5).padding(.vertical, 1)
-                                .background(Capsule().fill(Color.orange.opacity(0.15)))
-                                .foregroundStyle(.orange)
-                                .help("Uses an undocumented source that can change or stop working without notice.")
-                        }
-                    }
-                    Text(info.detail).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Toggle("", isOn: Binding(
-                    get: { enabled },
-                    set: { value in delegate.updateProvider(entry.id) { $0.enabled = value } }))
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-            }
-            if enabled {
-                HStack(spacing: 12) {
-                    Picker("Show on", selection: Binding(
-                        get: { entry.target },
-                        set: { value in delegate.updateProvider(entry.id) { $0.target = value } })) {
-                        ForEach(targetChoices, id: \.self) { target in
-                            Text(label(for: target)).tag(target)
-                        }
-                    }
-                    .frame(maxWidth: 300)
-                    Spacer()
-                    StatusText(snapshot: snapshot, error: error)
-                }
-                SetupControls(entry: entry, setup: info.setup, delegate: delegate)
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private var targetChoices: [TileTarget] {
-        var choices = dockApps.map { TileTarget.app(bundleID: $0.bundleID) }
-        if !choices.contains(entry.target) { choices.insert(entry.target, at: 0) }
-        choices.append(.virtual(id: entry.id))
-        var seen = Set<TileTarget>()
-        return choices.filter { seen.insert($0).inserted }
-    }
-
-    private func label(for target: TileTarget) -> String {
-        switch target {
-        case .app(let bundleID):
-            let inDock = dockApps.contains { $0.bundleID == bundleID }
-            let name = dockApps.first { $0.bundleID == bundleID }?.title ?? DockApp.name(for: bundleID)
-            return inDock ? name : "\(name) (not in Dock)"
-        case .virtual:
-            return "No icon (menu only)"
-        }
-    }
-}
-
-private struct StatusText: View {
-    let snapshot: Snapshot?
-    let error: String?
-
-    var body: some View {
-        if let snapshot {
-            Text(snapshot.summary + (error != nil ? " (stale)" : ""))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(error != nil ? .orange : .secondary)
-                .lineLimit(1)
-        } else if let error {
-            Text(error).font(.caption).foregroundStyle(.orange).lineLimit(2)
-        } else {
-            Text("Waiting…").font(.caption).foregroundStyle(.secondary)
-        }
-    }
-}
-
-private struct SetupControls: View {
-    let entry: ProviderConfig
-    let setup: ProviderInfo.Setup
-    @ObservedObject var delegate: AppDelegate
-
-    var body: some View {
-        switch setup {
-        case .none:
-            EmptyView()
-        case .claudeCode:
-            ClaudeCodeSetup(delegate: delegate)
-        case .apiKey(let optionKey, let defaultAccount):
-            APIKeyField(account: entry.option(optionKey) ?? defaultAccount, onSave: { delegate.refreshAll() })
-        case .options(let keys):
-            ForEach(keys, id: \.self) { key in
-                OptionField(key: key, value: entry.option(key) ?? "") { value in
-                    delegate.updateProvider(entry.id) { config in
-                        var options = config.options ?? [:]
-                        options[key] = value
-                        config.options = options
-                    }
-                }
-            }
-        }
-    }
-}
+// MARK: - Claude Code live mode
 
 private struct ClaudeCodeSetup: View {
     @ObservedObject var delegate: AppDelegate
@@ -743,41 +604,6 @@ private struct ClaudeCodeSetup: View {
         case .managedOverride:
             EmptyView()
         }
-    }
-}
-
-private struct APIKeyField: View {
-    let account: String
-    let onSave: () -> Void
-    @State private var key = ""
-    @State private var saved = false
-
-    var body: some View {
-        HStack {
-            SecureField(saved ? "Key saved in Keychain (enter a new one to replace)" : "API key", text: $key)
-            Button("Save") {
-                guard !key.isEmpty else { return }
-                try? KeychainStore.set(key, account: account)
-                key = ""
-                saved = true
-                onSave()
-            }
-            .disabled(key.isEmpty)
-        }
-        .onAppear { saved = KeychainStore.get(account: account) != nil }
-    }
-}
-
-private struct OptionField: View {
-    let key: String
-    let value: String
-    let onCommit: (String) -> Void
-    @State private var text = ""
-
-    var body: some View {
-        TextField(key.capitalized, text: $text)
-            .onSubmit { onCommit(text) }
-            .onAppear { text = value }
     }
 }
 
