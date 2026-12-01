@@ -255,3 +255,14 @@ final class ProcessUsageTests: XCTestCase {
         XCTAssertGreaterThan(sample.footprint, 0)
     }
 }
+
+final class CategoryTests: XCTestCase {
+    func testAppsAreCategorizedByWhatTheyAre() {
+        XCTAssertEqual(AppCatalog.category(for: "notion.id", name: "Notion"), .productivity)
+        XCTAssertEqual(AppCatalog.category(for: "x.y.unknown", name: "Antigravity"), .aiTools)
+        XCTAssertEqual(AppCatalog.category(for: "x.y.unknown2", name: "CapCut"), .designMedia)
+        XCTAssertEqual(AppCatalog.category(for: "com.anthropic.claudefordesktop", name: "Claude"), .aiTools)
+        XCTAssertEqual(AppCatalog.category(appStoreType: "public.app-category.action-games"), .games)
+        XCTAssertEqual(AppCatalog.category(appStoreType: "public.app-category.social-networking"), .communication)
+    }
+}

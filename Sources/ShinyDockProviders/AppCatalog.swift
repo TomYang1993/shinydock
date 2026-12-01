@@ -80,15 +80,67 @@ public enum AppCatalog {
         apps.first { $0.bundleID == bundleID }
     }
 
-    /// Any app can be connected for CPU and memory; it gets this generic, reviewed entry.
+    /// Any app can be connected; until its category has a curated trait it shows CPU and
+    /// memory. It is listed under what the app is (category(for:name:)), not under "CPU".
     public static func processApp(bundleID: String, name: String) -> SupportedApp {
         SupportedApp(
-            name: name, bundleID: bundleID, category: .system,
+            name: name, bundleID: bundleID, category: category(for: bundleID, name: name),
             kind: "process.usage", providerID: "proc-\(bundleID)",
             info: [.init(label: "CPU", title: "CPU"), .init(label: "Memory", title: "Memory")],
             audit: .init(appVersion: "any version", reviewed: "2026-12-01",
                          source: "macOS per-process stats for the app and its helpers (CPU time, memory footprint), the same numbers Activity Monitor shows. No permission needed."),
             requirement: nil)
+    }
+
+    // MARK: - What kind of app is this?
+
+    /// Curated categories for common apps, by bundle id.
+    static let knownCategories: [String: ProviderCategory] = [
+        "com.apple.finder": .utilities, "com.apple.shortcuts": .productivity, "com.apple.Safari": .browsers,
+        "org.mozilla.firefox": .browsers, "com.google.Chrome": .browsers, "company.thebrowser.Browser": .browsers,
+        "com.microsoft.edgemac": .browsers, "com.brave.Browser": .browsers,
+        "com.apple.dt.Xcode": .developerTools, "dev.zed.Zed": .developerTools, "com.microsoft.VSCode": .developerTools,
+        "com.docker.docker": .developerTools, "com.apple.Terminal": .developerTools, "com.googlecode.iterm2": .developerTools,
+        "org.godotengine.godot": .developerTools, "com.todesktop.230313mzl4w4u92": .aiTools,
+        "notion.id": .productivity, "md.obsidian": .productivity, "com.apple.reminders": .productivity,
+        "com.apple.Notes": .productivity, "com.apple.TextEdit": .productivity, "com.apple.iCal": .productivity,
+        "com.lemon.lvoverseas": .designMedia, "com.figma.Desktop": .designMedia, "com.apple.FinalCut": .designMedia,
+        "us.zoom.xos": .communication, "ru.keepcoder.Telegram": .communication, "com.tinyspeck.slackmacgap": .communication,
+        "com.apple.MobileSMS": .communication, "com.apple.mail": .communication, "com.hnc.Discord": .communication,
+        "com.apple.ActivityMonitor": .utilities, "com.apple.AppStore": .utilities, "com.apple.ScreenContinuity": .utilities,
+        "com.apple.Siri": .utilities, "com.apple.systempreferences": .utilities,
+        "com.pikcloud.pikpak.mac": .cloudDrives, "com.getdropbox.dropbox": .cloudDrives, "com.google.drivefs": .cloudDrives,
+    ]
+
+    /// Name hints for apps not in the list (checked before the App Store category).
+    static let nameHints: [(String, ProviderCategory)] = [
+        ("antigravity", .aiTools), ("deepseek", .aiTools), ("chatgpt", .aiTools), ("claude", .aiTools),
+        ("grok", .aiTools), ("gemini", .aiTools), ("copilot", .aiTools), ("cursor", .aiTools), ("bot", .aiTools),
+        ("capcut", .designMedia), ("browser", .browsers), ("adspower", .browsers),
+        ("godot", .developerTools), ("unity", .developerTools), ("unreal", .developerTools),
+    ]
+
+    /// Curated map first, then name hints, then the app's own App Store category
+    /// (LSApplicationCategoryType); anything else is Other.
+    public static func category(for bundleID: String, name: String) -> ProviderCategory {
+        if let known = app(bundleID: bundleID)?.category ?? knownCategories[bundleID] { return known }
+        let lower = name.lowercased()
+        if let hint = nameHints.first(where: { lower.contains($0.0) }) { return hint.1 }
+        let declared = InstalledApp.url(bundleID: bundleID)
+            .flatMap { Bundle(url: $0)?.infoDictionary?["LSApplicationCategoryType"] as? String }
+        return declared.map(category(appStoreType:)) ?? .other
+    }
+
+    static func category(appStoreType: String) -> ProviderCategory {
+        switch appStoreType.replacingOccurrences(of: "public.app-category.", with: "") {
+        case "developer-tools": .developerTools
+        case "productivity", "business", "finance", "education", "reference": .productivity
+        case "graphics-design", "photography", "video", "music", "entertainment": .designMedia
+        case "social-networking": .communication
+        case let type where type.hasSuffix("games"): .games
+        case "utilities": .utilities
+        default: .other
+        }
     }
 
     /// Kinds that belong to a supported app; the rest are "more sources" (API keys, scripts).

@@ -203,6 +203,8 @@ private struct AppsTab: View {
     /// Curated apps, plus every app in the Dock (and any already connected) for CPU & memory.
     private var allApps: [SupportedApp] {
         var seen = Set<String>()
+        // Apps with a curated entry (Claude, Codex…) appear once, with their own trait.
+        AppCatalog.apps.forEach { seen.insert($0.bundleID) }
         let processApps = (dockApps.map { AppCatalog.processApp(bundleID: $0.bundleID, name: $0.title) }
                            + delegate.processApps)
             .filter { seen.insert($0.bundleID).inserted }
