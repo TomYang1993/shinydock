@@ -103,3 +103,14 @@ final class DockSettleTrackerTests: XCTestCase {
         XCTAssertEqual(tracker.update([item("Notion", x: 0, badge: "3")]), .settled)
     }
 }
+
+final class ClaudeStatuslineTests: XCTestCase {
+    func testParsesWindowsAndZeroesExpiredOnes() throws {
+        let json = #"{"updated_at":100,"rate_limits":{"five_hour":{"used_percentage":42,"resets_at":50},"seven_day":{"used_percentage":18,"resets_at":5000}}}"#
+        let metrics = try ClaudeStatuslineProvider.parse(Data(json.utf8), now: Date(timeIntervalSince1970: 100))
+        XCTAssertEqual(metrics, [
+            .gauge(label: "5h", fraction: 0, resetsAt: nil),
+            .gauge(label: "Wk", fraction: 0.18, resetsAt: Date(timeIntervalSince1970: 5000)),
+        ])
+    }
+}

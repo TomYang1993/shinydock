@@ -59,6 +59,8 @@ public struct AppConfig: Codable, Sendable {
                        refreshInterval: 86_400, enabled: false, options: ["repo": "godotengine/godot"]),
         ProviderConfig(id: "codex-usage", kind: "codex.usage", target: .app(bundleID: "com.openai.codex"),
                        refreshInterval: 300, enabled: false),
+        ProviderConfig(id: "claude-code", kind: "claude.statusline", target: .app(bundleID: "com.anthropic.claudefordesktop"),
+                       refreshInterval: 60, enabled: false),
         ProviderConfig(id: "claude-usage", kind: "claude.usage", target: .app(bundleID: "com.anthropic.claudefordesktop"),
                        refreshInterval: 300, enabled: false),
         ProviderConfig(id: "pikpak-storage", kind: "rclone.about", target: .virtual(id: "pikpak"),

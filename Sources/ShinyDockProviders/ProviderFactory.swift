@@ -22,6 +22,8 @@ public enum ProviderFactory {
             return XcodeActiveWorkspaceProvider(id: config.id, refreshInterval: interval ?? 300)
         case "codex.usage":
             return CodexUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 300)
+        case "claude.statusline":
+            return ClaudeStatuslineProvider(id: config.id, target: config.target, refreshInterval: interval ?? 60)
         case "claude.usage":
             return ClaudeUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 300)
         case "rclone.about":

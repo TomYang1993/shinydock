@@ -62,6 +62,17 @@
       "enabled": false
     },
     {
+      "id": "claude-code",
+      "kind": "claude.statusline",
+      "target": {
+        "app": {
+          "bundleID": "com.anthropic.claudefordesktop"
+        }
+      },
+      "refreshInterval": 60,
+      "enabled": false
+    },
+    {
       "id": "claude-usage",
       "kind": "claude.usage",
       "target": {
