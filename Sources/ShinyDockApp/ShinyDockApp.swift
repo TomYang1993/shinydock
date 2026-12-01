@@ -60,9 +60,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         Bundle.main.url(forResource: "claude-statusline-bridge", withExtension: "sh")
     }
 
+    /// Builds before 1.0 used the shared URL session, which kept a response cache and cookie
+    /// store on disk. Requests are ephemeral now; delete what those builds left, once.
+    private func removeOldHTTPStorage() {
+        let key = "removedOldHTTPStorage"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+        let id = Bundle.main.bundleIdentifier ?? "app.shinydock.ShinyDock"
+        for folder in ["Caches/\(id)", "HTTPStorages/\(id)", "HTTPStorages/\(id).binarycookies"] {
+            try? FileManager.default.removeItem(at: library.appendingPathComponent(folder))
+        }
+        UserDefaults.standard.set(true, forKey: key)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)  // no Dock icon of our own
         signal(SIGPIPE, SIG_IGN)  // a helper (codex app-server) quitting early must not kill us
+        removeOldHTTPStorage()
 
         // Once: switch older configs to the read-only login method for Claude and Codex.
         let migrationKey = "migratedUsageSources3"
