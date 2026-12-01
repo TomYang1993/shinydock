@@ -69,6 +69,9 @@ public struct AppConfig: Codable, Sendable {
     @discardableResult
     public mutating func migrateUsageSources() -> Bool {
         var changed = false
+        let before = providers.count
+        providers.removeAll { $0.kind == "demo" }  // the old demo chip is gone for good
+        if providers.count != before { changed = true }
         if let old = providers.firstIndex(where: { $0.kind == "claude.statusline" }) {
             if let usage = providers.firstIndex(where: { $0.kind == "claude.usage" }) {
                 providers[usage].target = providers[old].target

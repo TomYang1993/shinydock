@@ -70,14 +70,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             try? config.save()
         }
         // Once: switch older configs to the read-only login method for Claude and Codex.
-        let migrationKey = "migratedUsageSources1"
+        let migrationKey = "migratedUsageSources2"
         if !UserDefaults.standard.bool(forKey: migrationKey) {
             if config.migrateUsageSources() { try? config.save() }
             UserDefaults.standard.set(true, forKey: migrationKey)
         }
 
         // Keep Claude Code connected across app moves, reinstalls and script updates.
-        if let bundledBridge { try? ClaudeCodeConnector.repairIfNeeded(bundledBridge: bundledBridge) }
+        if let bundledBridge { _ = try? ClaudeCodeConnector.repairIfNeeded(bundledBridge: bundledBridge) }
         claudeCodeState = ClaudeCodeConnector.state
 
         startProviders()

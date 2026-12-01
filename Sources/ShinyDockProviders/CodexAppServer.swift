@@ -9,21 +9,24 @@ enum CodexAppServer {
     private static var skipUntil = Date.distantPast
 
     static func readRateLimits(timeout: TimeInterval = 10) async -> [Metric]? {
-        lock.lock()
-        let skip = Date() < skipUntil
-        lock.unlock()
-        if skip { return nil }
+        if shouldSkip() { return nil }
         let result = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 continuation.resume(returning: run(timeout: timeout))
             }
         }
-        if result == nil {
-            lock.lock()
-            skipUntil = Date().addingTimeInterval(3600)
-            lock.unlock()
-        }
+        if result == nil { skipForAnHour() }
         return result
+    }
+
+    private static func shouldSkip() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return Date() < skipUntil
+    }
+
+    private static func skipForAnHour() {
+        lock.lock(); defer { lock.unlock() }
+        skipUntil = Date().addingTimeInterval(3600)
     }
 
     /// Blocking; runs on a background queue.
