@@ -87,7 +87,8 @@ public struct AppConfig: Codable, Sendable {
             changed = true
         }
         if !providers.contains(where: { $0.kind == "grokbot.usage" }),
-           let grok = AppConfig.sample.providers.first(where: { $0.kind == "grokbot.usage" }) {
+           var grok = AppConfig.sample.providers.first(where: { $0.kind == "grokbot.usage" }) {
+            grok.enabled = true  // upgrades keep their old behaviour; only new installs start off
             providers.append(grok)
             changed = true
         }
