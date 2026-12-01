@@ -109,6 +109,9 @@ public enum AppCatalog {
         "com.apple.MobileSMS": .communication, "com.apple.mail": .communication, "com.hnc.Discord": .communication,
         "com.apple.ActivityMonitor": .utilities, "com.apple.AppStore": .utilities, "com.apple.ScreenContinuity": .utilities,
         "com.apple.Siri": .utilities, "com.apple.systempreferences": .utilities,
+        "com.google.antigravity": .aiTools, "com.deepseek.dsh": .aiTools, "com.openmausbot.app": .aiTools,
+        "com.purpledoubled.locally-uncensored": .aiTools, "com.adspower.global": .browsers,
+        "com.electron.dockerdesktop": .developerTools, "com.tdesktop.Telegram": .communication,
         "com.pikcloud.pikpak.mac": .cloudDrives, "com.getdropbox.dropbox": .cloudDrives, "com.google.drivefs": .cloudDrives,
     ]
 
