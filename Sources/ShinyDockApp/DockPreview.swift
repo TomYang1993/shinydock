@@ -203,14 +203,14 @@ struct LooksGuide: View {
     /// For the rings, "CPU" and "memory" light up in their ring colour while that ring plays.
     private func caption(_ example: (look: OverlayLook, bundleID: String, caption: String),
                          frame: LoopFrame) -> Text {
-        guard example.look == .rings else { return Text(example.caption).foregroundColor(.secondary) }
+        guard example.look == .rings else { return Text(example.caption).foregroundStyle(.secondary) }
         let rings = RingsScript(at: reduceMotion ? 99 : frame.held, wobble: 0.5)
         let cpu = frame.overlay > 0.5 || reduceMotion ? rings.cpuLit : false
         let memory = frame.overlay > 0.5 || reduceMotion ? rings.memoryLit : false
-        return Text("Other apps\n").foregroundColor(.secondary)
-            + Text("CPU").foregroundColor(cpu ? ActivityRings.cpuColor : .secondary).fontWeight(cpu ? .bold : .regular)
-            + Text(" and ").foregroundColor(.secondary)
-            + Text("memory").foregroundColor(memory ? ActivityRings.memoryColor : .secondary)
+        return Text("Other apps\n").foregroundStyle(.secondary)
+            + Text("CPU").foregroundStyle(cpu ? ActivityRings.cpuColor : .secondary).fontWeight(cpu ? .bold : .regular)
+            + Text(" and ").foregroundStyle(.secondary)
+            + Text("memory").foregroundStyle(memory ? ActivityRings.memoryColor : .secondary)
                 .fontWeight(memory ? .bold : .regular)
     }
 }
