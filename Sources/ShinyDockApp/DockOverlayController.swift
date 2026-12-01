@@ -54,6 +54,9 @@ final class DockOverlayController {
     /// Show a chip only on the hovered icon (default), or on every connected icon.
     static var hoverOnly: Bool { UserDefaults.standard.object(forKey: "chipsOnHoverOnly") as? Bool ?? true }
 
+    /// Opt-in: in hover-only mode, still show a small dot on icons whose limit is close.
+    static var alertsAtRest: Bool { UserDefaults.standard.bool(forKey: "limitAlertsAtRest") }
+
     func update(styles: [String: ChipStyle]) {
         self.styles = styles
         rendered.removeAll()
@@ -224,9 +227,9 @@ final class DockOverlayController {
 
             let hovered = bundleID == hoveredBundleID
             let worst = snapshots.map(\.overallStatus).max() ?? .ok
-            // Hover-only (default): nothing at rest except a small dot when a limit is close.
+            // Hover-only (default): nothing at rest. Opt-in: a small dot when a limit is close.
             let alertOnly = Self.hoverOnly && !hovered
-            if alertOnly && worst < .warning { continue }
+            if alertOnly && (worst < .warning || !Self.alertsAtRest) { continue }
             let expanded = hovered
             seen.insert(bundleID)
             let appearance = ChipAppearance.resolve(bundleID: bundleID, style: styles[bundleID])

@@ -174,7 +174,7 @@ To verify on a Mac: Activity Monitor (CPU, Energy Impact, Idle Wake Ups) with th
 ### Rendering principles (usefulness over animation)
 
 - At most two values on a resting icon (e.g. `5h 42% · W 10%`), up to four on hover. The menu shows one line per source.
-- **Hover-only by default.** At rest the Dock looks untouched; pointing at a connected icon shows that icon's info. A small amber/red dot is the one exception, so a near limit isn't missed. "Always" is an option in General.
+- **Hover-only by default.** At rest the Dock looks untouched; pointing at a connected icon shows that icon's info. Nothing shows on other icons. Options in General: "Always", and an opt-in dot on icons whose limit is almost reached.
 - **Inside the icon, never past it.** The chip sits within the icon's artwork (the top-aligned square of the Dock tile, inset ~10% for Apple's icon grid), in its lower third: never over the running-app dot under the icon, and clear of the top-right badge corner. Hover grows it upward to just over half the artwork.
 - **The icon is never covered.** Text sits directly on the icon's lower edge. Its color is picked per icon from the icon's own pixels (black on light icons like Grok, white on dark or colorful ones like Claude), with a thin halo and soft drop shadow so it lifts off the artwork, and a faint fade behind the text only. Per-app overrides live in `config.json` `styles`.
 - State is a small dot (orange ≥ 75 % used or low balance, red ≥ 90 %), not colored text, which would vanish on matching icons.

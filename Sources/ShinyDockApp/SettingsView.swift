@@ -790,6 +790,7 @@ private struct GeneralTab: View {
     @ObservedObject var delegate: AppDelegate
     @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
     @AppStorage("chipsOnHoverOnly") private var chipsOnHoverOnly = true
+    @AppStorage("limitAlertsAtRest") private var limitAlertsAtRest = false
 
     var body: some View {
         Form {
@@ -803,7 +804,12 @@ private struct GeneralTab: View {
                     Text("When I point at an icon").tag(true)
                     Text("Always").tag(false)
                 }
-                Text("When you point at an icon, only that icon shows its info. A small amber or red dot still appears when a limit is close.")
+                if chipsOnHoverOnly {
+                    Toggle("Show a dot when a limit is almost reached", isOn: Binding(
+                        get: { limitAlertsAtRest },
+                        set: { limitAlertsAtRest = $0; delegate.refreshOverlay() }))
+                }
+                Text("When you point at an icon, only that icon shows its info. Nothing else appears on the Dock unless you turn on the dot.")
                     .font(.caption).foregroundStyle(.secondary)
                 LabeledContent("Accessibility") {
                     if DockAccessibility.isTrusted {
