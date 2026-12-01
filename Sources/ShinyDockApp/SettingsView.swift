@@ -240,7 +240,7 @@ private struct AppsTab: View {
     }
 }
 
-/// Icon, name and a one-line subtitle (what the chip can show), with a trailing accessory.
+/// Icon and name (plus an optional status line), with a trailing accessory.
 private struct AppRow<Accessory: View>: View {
     let app: SupportedApp
     var subtitle: String?
@@ -256,9 +256,10 @@ private struct AppRow<Accessory: View>: View {
         HStack(spacing: 12) {
             AppIcon(bundleID: app.bundleID).frame(width: 38, height: 38)
             VStack(alignment: .leading, spacing: 2) {
-                Text(app.name).font(.body.weight(.medium))
-                Text(subtitle ?? app.info.map(\.title).joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(app.name).font(.body.weight(.medium)).lineLimit(1)
+                if let subtitle {
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
             Spacer(minLength: 8)
             accessory.layoutPriority(1)
