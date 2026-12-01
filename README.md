@@ -29,7 +29,7 @@ Things to try:
 - Drag an icon to a new place, or add/remove one: chips hide and come back about half a second after the Dock stops moving.
 - Activity Monitor: ShinyDock should sit near 0% CPU with the Dock untouched.
 
-Everything is set up in **Settings…** (menu bar icon): **Connections** turns sources on and picks the Dock icon for each, **Appearance** adjusts each icon's chip, **General** has Accessibility status, open at login and the menu bar icon. Settings are stored in `~/Library/Application Support/ShinyDock/config.json`.
+Everything is set up in **Settings…** (menu bar icon): **Apps** lists the apps in your Dock: switch one on, or click it for its own settings. **General** has Accessibility status, open at login, the menu bar icon and a collapsed **Advanced** section. Settings are stored in `~/Library/Application Support/ShinyDock/config.json`.
 
 ## Layout
 

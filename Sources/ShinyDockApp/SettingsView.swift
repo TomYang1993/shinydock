@@ -652,6 +652,7 @@ private struct GeneralTab: View {
     @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
     @AppStorage("chipsOnHoverOnly") private var chipsOnHoverOnly = true
     @AppStorage("limitAlertsAtRest") private var limitAlertsAtRest = false
+    @State private var advancedExpanded = false
 
     var body: some View {
         Form {
@@ -688,9 +689,16 @@ private struct GeneralTab: View {
                 Text("If you hide it, open ShinyDock again from Applications to bring it back.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Advanced") {
-                Button("Open config.json") { delegate.openConfigFile() }
-                Button("Refresh all now") { delegate.refreshAll() }
+            // Collapsed by default, like the Advanced rows in System Settings.
+            Section {
+                DisclosureGroup("Advanced", isExpanded: $advancedExpanded) {
+                    LabeledContent {
+                        Button("Refresh Now") { delegate.refreshAll() }
+                    } label: {
+                        Text("Refresh all apps")
+                        Text("Info refreshes on its own and when you point at an icon.")
+                    }
+                }
             }
         }
         .formStyle(.grouped)

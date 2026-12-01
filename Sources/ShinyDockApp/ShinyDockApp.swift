@@ -312,10 +312,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         Task { await scheduler.refreshAll() }
     }
 
-    func openConfigFile() {
-        NSWorkspace.shared.open(AppConfig.defaultURL)
-    }
-
     var launchAtLogin: Bool {
         get { SMAppService.mainApp.status == .enabled }
         set {
