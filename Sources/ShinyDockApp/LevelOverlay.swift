@@ -9,14 +9,22 @@ import SwiftUI
 /// one neutral grey that never changes colour.
 ///
 /// Low (20% left or less) also needs a signal that works on red and orange icons, where a red
-/// fill alone disappears. The person picks one in General: a red pill behind the number
-/// (default) or a gentle pulse of the whole icon while pointing at it.
+/// fill alone disappears. The person picks one per AI tool, on its page: a red pill behind the
+/// number (default) or a gentle pulse of the whole icon while pointing at it.
 enum LowQuotaStyle: String, CaseIterable {
     case pill, pulse
+    /// The old app-wide choice, still the default for tools without their own.
     static let defaultsKey = "lowQuotaStyle"
-    static var current: LowQuotaStyle {
-        UserDefaults.standard.string(forKey: defaultsKey).flatMap(LowQuotaStyle.init(rawValue:)) ?? .pill
+    static func key(bundleID: String) -> String { "\(defaultsKey).\(bundleID)" }
+    static var global: String {
+        UserDefaults.standard.string(forKey: defaultsKey) ?? LowQuotaStyle.pill.rawValue
     }
+}
+
+/// Per AI tool: a small dot at rest when its limit is almost reached (off by default).
+enum LimitDot {
+    static func key(bundleID: String) -> String { "limitAlertsAtRest.\(bundleID)" }
+    static func isOn(bundleID: String) -> Bool { UserDefaults.standard.bool(forKey: key(bundleID: bundleID)) }
 }
 
 struct LevelOverlay: View {
@@ -30,7 +38,13 @@ struct LevelOverlay: View {
     private var neutral: Bool { primary.isStorage }
     private var color: Color { neutral ? Self.storageColor : Self.levelColor(used: primary.fraction) }
     private var isLow: Bool { !neutral && primary.fraction >= 0.8 }
-    @AppStorage(LowQuotaStyle.defaultsKey) private var lowStyle = LowQuotaStyle.pill.rawValue
+    @AppStorage private var lowStyle: String
+
+    init(windows: [UsageWindow], bundleID: String) {
+        self.windows = windows
+        self.bundleID = bundleID
+        _lowStyle = AppStorage(wrappedValue: LowQuotaStyle.global, LowQuotaStyle.key(bundleID: bundleID))
+    }
     private var pulses: Bool { isLow && lowStyle == LowQuotaStyle.pulse.rawValue }
     private var pill: Bool { isLow && lowStyle != LowQuotaStyle.pulse.rawValue }
 

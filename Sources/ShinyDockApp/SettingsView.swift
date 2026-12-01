@@ -541,6 +541,10 @@ private struct SectionCard: View {
             if let requirement = app.requirement, health.state != .working {
                 Label(requirement, systemImage: "wrench.and.screwdriver").font(.caption)
             }
+            if enabled, app.category == .aiTools, OverlayLook(kind: app.kind) == .fill {
+                Divider().padding(.vertical, 2)
+                LowQuotaOptions(app: app, delegate: delegate)
+            }
             if enabled, app.info.count > 1 {
                 Divider().padding(.vertical, 2)
                 ForEach(app.info) { option in
@@ -621,6 +625,42 @@ private struct SectionCard: View {
             let when = health.snapshot.map { " · updated \($0.fetchedAt.formatted(.relative(presentation: .named)))" } ?? ""
             return "Working: \(health.summary)\(when)"
         default: return health.message ?? health.summary
+        }
+    }
+}
+
+/// For one AI tool: what happens when it's almost out, with a live preview on its own icon.
+private struct LowQuotaOptions: View {
+    let app: SupportedApp
+    @ObservedObject var delegate: AppDelegate
+    @AppStorage private var style: String
+    @AppStorage private var dot: Bool
+    @AppStorage("chipsOnHoverOnly") private var hoverOnly = true
+
+    init(app: SupportedApp, delegate: AppDelegate) {
+        self.app = app
+        self.delegate = delegate
+        _style = AppStorage(wrappedValue: LowQuotaStyle.global, LowQuotaStyle.key(bundleID: app.bundleID))
+        _dot = AppStorage(wrappedValue: false, LimitDot.key(bundleID: app.bundleID))
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 8) {
+                Picker("When it's almost out", selection: Binding(
+                    get: { style }, set: { style = $0; delegate.refreshOverlay() })) {
+                    Text("Red pill").tag(LowQuotaStyle.pill.rawValue)
+                    Text("Gentle pulse").tag(LowQuotaStyle.pulse.rawValue)
+                }
+                .fixedSize()
+                if hoverOnly {
+                    Toggle("Show a dot when a limit is almost reached", isOn: Binding(
+                        get: { dot }, set: { dot = $0; delegate.refreshOverlay() }))
+                }
+            }
+            Spacer()
+            PreviewIcon(bundleID: app.bundleID, look: .fill, pointing: true, used: 0.88, size: 52)
+                .id(style)
         }
     }
 }
@@ -755,9 +795,7 @@ private struct GeneralTab: View {
     @ObservedObject var delegate: AppDelegate
     @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
     @AppStorage("chipsOnHoverOnly") private var chipsOnHoverOnly = true
-    @AppStorage("limitAlertsAtRest") private var limitAlertsAtRest = false
     @State private var advancedExpanded = false
-    @AppStorage(LowQuotaStyle.defaultsKey) private var lowQuotaStyle = LowQuotaStyle.pill.rawValue
 
     var body: some View {
         Form {
@@ -771,21 +809,7 @@ private struct GeneralTab: View {
                     Text("When I point at an icon").tag(true)
                     Text("Always").tag(false)
                 }
-                if chipsOnHoverOnly {
-                    Toggle("Show a dot when a limit is almost reached", isOn: Binding(
-                        get: { limitAlertsAtRest },
-                        set: { limitAlertsAtRest = $0; delegate.refreshOverlay() }))
-                }
-                Picker("When an AI tool is almost out", selection: Binding(
-                    get: { lowQuotaStyle },
-                    set: { lowQuotaStyle = $0; delegate.refreshOverlay() })) {
-                    Text("Red pill").tag(LowQuotaStyle.pill.rawValue)
-                    Text("Gentle pulse").tag(LowQuotaStyle.pulse.rawValue)
-                }
-                PreviewIcon(bundleID: "com.anthropic.claudefordesktop", look: .fill, pointing: true, used: 0.88, size: 56)
-                    .id(lowQuotaStyle)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                Text("When you point at an icon, only that icon shows its info. Nothing else appears on the Dock unless you turn on the dot.")
+                Text("When you point at an icon, only that icon shows its info. AI tools can also show a dot when a limit is almost reached; turn it on in each tool's page.")
                     .font(.caption).foregroundStyle(.secondary)
                 LabeledContent("Accessibility") {
                     if DockAccessibility.isTrusted {
