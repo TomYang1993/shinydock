@@ -61,7 +61,6 @@ private struct AppsTab: View {
     @State private var category: ProviderCategory?
     @State private var dockApps: [DockApp] = []
     @State private var dropTarget: ProviderCategory?
-    @AppStorage("buttonLook") private var buttonLook = ButtonLook.standard.rawValue
 
     var body: some View {
         Group {
@@ -152,31 +151,18 @@ private struct AppsTab: View {
         }
     }
 
+    /// Name on the left, a standard macOS switch on the right. Clicking the row opens the
+    /// app's settings; the switch connects or disconnects it.
     private func catalogRow(_ app: SupportedApp) -> some View {
         let health = health(for: app)
         let isConnected = delegate.entry(for: app)?.enabled ?? false
         return AppRow(app: app) {
-            if health.state == .notInstalled {
-                Text("Not installed").font(.callout).foregroundStyle(.tertiary)
-            } else if isConnected {
-                Button { path = [.connected, .app(app.providerID)] } label: {
-                    Label("Connected", systemImage: "checkmark").labelStyle(.titleAndIcon).fixedSize()
-                }
-                .glassButton(prominent: false, look: look)
-            } else {
-                Button {
-                    delegate.setApp(app, enabled: true)
-                    path = [.connected, .app(app.providerID)]
-                } label: {
-                    if look == .icons {
-                        Label("Connect", systemImage: "plus").labelStyle(.titleAndIcon).fixedSize()
-                    } else {
-                        Text("Connect").fixedSize()
-                    }
-                }
-                .glassButton(prominent: true, look: look)
-            }
+            Toggle("", isOn: Binding(get: { isConnected }, set: { delegate.setApp(app, enabled: $0) }))
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .disabled(health.state == .notInstalled)
         }
+        .onTapGesture { path = [.connected, .app(app.providerID)] }
     }
 
     // MARK: Level 2: connected apps
@@ -213,7 +199,7 @@ private struct AppsTab: View {
                     Button { path.removeLast() } label: {
                         Image(systemName: "chevron.left").font(.body.weight(.semibold))
                     }
-                    .glassButton(prominent: false, look: look)
+                    .glassButton(prominent: false)
                     .keyboardShortcut(.cancelAction)
                     Text(title).font(.title2.weight(.semibold))
                 }
@@ -224,8 +210,6 @@ private struct AppsTab: View {
     }
 
     // MARK: Data
-
-    private var look: ButtonLook { ButtonLook(rawValue: buttonLook) ?? .standard }
 
     /// Only apps in the Dock, each once: its curated entry (Claude, Codex…) when there is one,
     /// otherwise the CPU & memory fallback; listed under its (possibly user-chosen) category.
@@ -320,56 +304,17 @@ private struct Pill: View {
     }
 }
 
-/// Liquid Glass button variations, chosen in Settings > General while we settle on one.
-enum ButtonLook: String, CaseIterable, Identifiable {
-    case standard, tinted, clear, icons
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .standard: "Glass"
-        case .tinted: "Tinted glass"
-        case .clear: "Clear glass"
-        case .icons: "Glass with icons"
-        }
-    }
-
-    var detail: String {
-        switch self {
-        case .standard: "Apple's standard glass buttons; Connect is filled with the accent color."
-        case .tinted: "Frosted glass with a soft accent tint that brightens as you press."
-        case .clear: "See-through glass that lets the window show through, bold label."
-        case .icons: "Standard glass with a + or ✓ symbol."
-        }
-    }
-}
-
 extension View {
     /// Liquid Glass buttons on macOS 26+ (built with the macOS 26 SDK); standard bordered
     /// capsule buttons before that. Labels never wrap.
     @ViewBuilder
-    func glassButton(prominent: Bool, look: ButtonLook = .standard) -> some View {
+    func glassButton(prominent: Bool) -> some View {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            switch look {
-            case .standard, .icons:
-                if prominent {
-                    self.buttonStyle(.glassProminent).controlSize(.large)
-                } else {
-                    self.buttonStyle(.glass).controlSize(.large)
-                }
-            case .tinted:
-                self.buttonStyle(.plain)
-                    .font(.callout.weight(.medium))
-                    .padding(.horizontal, 16).padding(.vertical, 7)
-                    .glassEffect(prominent ? .regular.tint(.accentColor.opacity(0.55)).interactive()
-                                           : .regular.interactive(), in: Capsule())
-            case .clear:
-                self.buttonStyle(.plain)
-                    .font(.callout.weight(.semibold))
-                    .padding(.horizontal, 16).padding(.vertical, 7)
-                    .glassEffect(prominent ? .clear.tint(.accentColor.opacity(0.35)).interactive()
-                                           : .clear.interactive(), in: Capsule())
+            if prominent {
+                self.buttonStyle(.glassProminent).controlSize(.large)
+            } else {
+                self.buttonStyle(.glass).controlSize(.large)
             }
         } else {
             fallbackButton(prominent: prominent)
@@ -385,33 +330,6 @@ extension View {
             self.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
         } else {
             self.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
-        }
-    }
-}
-
-/// Side-by-side samples of each button look, to pick one.
-private struct ButtonLookPicker: View {
-    @AppStorage("buttonLook") private var buttonLook = ButtonLook.standard.rawValue
-
-    var body: some View {
-        ForEach(ButtonLook.allCases) { look in
-            HStack(spacing: 12) {
-                Image(systemName: buttonLook == look.rawValue ? "largecircle.fill.circle" : "circle")
-                    .foregroundStyle(buttonLook == look.rawValue ? Color.accentColor : .secondary)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(look.title)
-                    Text(look.detail).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button {} label: {
-                    if look == .icons { Label("Connect", systemImage: "plus").fixedSize() } else { Text("Connect").fixedSize() }
-                }
-                .glassButton(prominent: true, look: look)
-                Button {} label: { Label("Connected", systemImage: "checkmark").fixedSize() }
-                    .glassButton(prominent: false, look: look)
-            }
-            .contentShape(Rectangle())
-            .onTapGesture { buttonLook = look.rawValue }
         }
     }
 }
@@ -935,9 +853,6 @@ private struct GeneralTab: View {
                         Button("Allow…") { DockAccessibility.requestTrust() }
                     }
                 }
-            }
-            Section("Button style (pick one)") {
-                ButtonLookPicker()
             }
             Section("App") {
                 Toggle("Open at login", isOn: Binding(
