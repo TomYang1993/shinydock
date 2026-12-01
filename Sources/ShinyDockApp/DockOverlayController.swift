@@ -31,6 +31,7 @@ final class DockOverlayController {
 
     private var cancellable: AnyCancellable?
     private var settleTimer: Timer?
+    private var followUpGeneration = 0
     private var settleTracker = DockSettleTracker(ticksToSettle: 1)
     private var settleAttempts = 0
     private var safetyTimer: Timer?
@@ -71,9 +72,17 @@ final class DockOverlayController {
             self?.render()
         }
 
-        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] event in
-            let dragging = event.type == .leftMouseDragged
-            MainActor.assumeIsolated { self?.mouseMoved(dragging: dragging) }
+        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
+            let type = event.type
+            MainActor.assumeIsolated {
+                if type == .leftMouseUp {
+                    // A click in the Dock can launch an app, which adds a running item and
+                    // resizes every icon a moment later.
+                    if self?.mouseInDock == true { self?.scheduleFollowUps() }
+                } else {
+                    self?.mouseMoved(dragging: type == .leftMouseDragged)
+                }
+            }
         }
 
         let center = NSWorkspace.shared.notificationCenter
@@ -85,7 +94,7 @@ final class DockOverlayController {
         ]
         for name in workspaceEvents {
             workspaceObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.scheduleSettle() }
+                MainActor.assumeIsolated { self?.scheduleSettle(); self?.scheduleFollowUps() }
             })
         }
         workspaceObservers.append(NotificationCenter.default.addObserver(
@@ -178,12 +187,43 @@ final class DockOverlayController {
         render(fadeIn: true)
     }
 
-    private func safetyCheck() {
-        guard settleTimer == nil, !mouseInDock else { return }
-        let current = DockAccessibility.items().filter { $0.subrole == "AXApplicationDockItem" }
-        if DockSettleTracker.geometry(of: current) != DockSettleTracker.geometry(of: items) {
-            scheduleSettle()
+    /// The Dock often resizes its icons a beat after the event that caused it (an app's
+    /// running item appears only once it has launched), after the settle has finished. So
+    /// look again a few times over the next few seconds.
+    private func scheduleFollowUps() {
+        followUpGeneration += 1
+        let generation = followUpGeneration
+        for delay in [0.35, 0.8, 1.5, 2.5, 4.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.followUpGeneration == generation else { return }
+                    self.refreshGeometryInPlace()
+                }
+            }
         }
+    }
+
+    /// One AX read. If any icon moved or changed size, adopt the new frames and redraw at
+    /// once, without the hide-and-settle dance. Returns true if something changed.
+    @discardableResult
+    private func refreshGeometryInPlace() -> Bool {
+        guard settleTimer == nil else { return false }  // a settle is already running
+        let current = DockAccessibility.items().filter { $0.subrole == "AXApplicationDockItem" }
+        guard !current.isEmpty,
+              DockSettleTracker.geometry(of: current) != DockSettleTracker.geometry(of: items) else { return false }
+        let widths = current.map(\.frame.width)
+        if (widths.max() ?? 0) > (widths.min() ?? 0) * 1.08 { return false }  // magnifying: wait
+        Self.writeGeometryDebug(current)
+        items = current
+        dockBand = items.map { cocoaRect(for: $0.frame) }.reduce(NSRect.null) { $0.union($1) }.insetBy(dx: -4, dy: -4)
+        render()
+        return true
+    }
+
+    private func safetyCheck() {
+        guard settleTimer == nil else { return }
+        if mouseInDock && DockAccessibility.magnificationEnabled { return }
+        refreshGeometryInPlace()
     }
 
     private func mouseMoved(dragging: Bool) {
@@ -206,8 +246,12 @@ final class DockOverlayController {
             return
         }
         guard shown, !DockAccessibility.magnificationEnabled else { return }
-        let hovered = items.first { cocoaRect(for: $0.frame).contains(point) }?.bundleID
+        var hovered = items.first { cocoaRect(for: $0.frame).contains(point) }?.bundleID
         if hovered != hoveredBundleID {
+            // Moving onto another icon: make sure its frame is current before drawing on it.
+            if refreshGeometryInPlace() {
+                hovered = items.first { cocoaRect(for: $0.frame).contains(point) }?.bundleID
+            }
             hoveredBundleID = hovered
             if let hovered { onHover?(hovered) }
             render()
