@@ -46,7 +46,7 @@ final class ShinyDockTests: XCTestCase {
         let metrics = CodexUsageProvider.parseLatestRateLimits(jsonl: jsonl, now: Date(timeIntervalSince1970: 0))
         XCTAssertEqual(metrics, [
             .gauge(label: "5h", fraction: 0.42, resetsAt: Date(timeIntervalSince1970: 600)),
-            .gauge(label: "Week", fraction: 0.10, resetsAt: nil),
+            .gauge(label: "Wk", fraction: 0.10, resetsAt: nil),
         ])
     }
 
@@ -146,5 +146,51 @@ final class ClaudeCodeUnwrapTests: XCTestCase {
         let pasted = #"/Users/t/projects/shinydock/scripts/claude-statusline-bridge.sh 'bash "/Users/t/.claude/caveman.sh"'"#
         XCTAssertEqual(ClaudeCodeConnector.previousCommand(from: pasted), #"bash "/Users/t/.claude/caveman.sh""#)
         XCTAssertNil(ClaudeCodeConnector.previousCommand(from: "/b/claude-statusline-bridge.sh"))
+    }
+}
+
+final class UsageSourceTests: XCTestCase {
+    func testClaudeUsageResponseParse() {
+        let json = #"{"five_hour":{"utilization":42.0,"resets_at":"2026-12-01T05:00:00.000Z"},"seven_day":{"utilization":null,"resets_at":null}}"#
+        let metrics = ClaudeUsageProvider.parse(Data(json.utf8))
+        XCTAssertEqual(metrics.count, 2)
+        XCTAssertEqual(metrics.last, .gauge(label: "Wk", fraction: 0, resetsAt: nil))
+    }
+
+    func testClaudeLoginParseAndHex() {
+        let json = #"{"claudeAiOauth":{"accessToken":"tok","expiresAt":1764560000000}}"#
+        let login = ClaudeUsageProvider.parseLogin(Data(json.utf8))
+        XCTAssertEqual(login?.token, "tok")
+        XCTAssertEqual(login?.expiresAt, Date(timeIntervalSince1970: 1_764_560_000))
+        let hex = Data(json.utf8).map { String(format: "%02x", $0) }.joined()
+        XCTAssertEqual(ClaudeUsageProvider.hexDecode(hex), Data(json.utf8))
+    }
+
+    func testCodexAppServerResultParse() {
+        let json = #"{"rateLimits":{"primary":{"usedPercent":25,"windowDurationMins":300,"resetsAt":1000},"secondary":{"usedPercent":60,"windowDurationMins":10080,"resetsAt":2000}}}"#
+        XCTAssertEqual(CodexUsageProvider.parseUsageResponse(Data(json.utf8)), [
+            .gauge(label: "5h", fraction: 0.25, resetsAt: Date(timeIntervalSince1970: 1000)),
+            .gauge(label: "Wk", fraction: 0.60, resetsAt: Date(timeIntervalSince1970: 2000)),
+        ])
+    }
+
+    func testCodexWhamParse() {
+        let json = #"{"plan_type":"plus","rate_limit":{"primary_window":{"used_percent":10,"limit_window_seconds":18000,"reset_after_seconds":60},"secondary_window":null}}"#
+        XCTAssertEqual(CodexUsageProvider.parseUsageResponse(Data(json.utf8), now: Date(timeIntervalSince1970: 0)), [
+            .gauge(label: "5h", fraction: 0.10, resetsAt: Date(timeIntervalSince1970: 60)),
+        ])
+    }
+
+    func testMigrationFoldsStatuslineIntoUsage() {
+        var config = AppConfig(providers: [
+            ProviderConfig(id: "claude-code", kind: "claude.statusline", target: .app(bundleID: "a")),
+            ProviderConfig(id: "claude-usage", kind: "claude.usage", target: .app(bundleID: "b"), enabled: false),
+            ProviderConfig(id: "codex-usage", kind: "codex.usage", target: .app(bundleID: "c"), enabled: false),
+        ])
+        XCTAssertTrue(config.migrateUsageSources())
+        XCTAssertEqual(config.providers.map(\.id), ["claude-usage", "codex-usage"])
+        XCTAssertEqual(config.providers[0].target, .app(bundleID: "a"))
+        XCTAssertTrue(config.providers.allSatisfy { $0.enabled == true })
+        XCTAssertFalse(config.migrateUsageSources())
     }
 }

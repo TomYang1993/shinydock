@@ -45,9 +45,15 @@ Resources/              App icon and menu-bar template icon (SVG sources + PNGs)
 docs/DESIGN.md, docs/mockup/
 ```
 
-## Claude Code usage (no Keychain, no network)
+## Claude Code and Codex usage
 
-Menu bar > **Settings…** > **Connections** > Claude Code usage > **Connect Claude Code…**. ShinyDock asks first, then changes only the `statusLine` setting in `~/.claude/settings.json` (backup saved as `settings.json.shinydock-<time>.bak`). Your existing status line keeps working: the bridge script saves the 5-hour and weekly usage Claude Code passes to it, then runs your old command. Usage appears after Claude Code's next reply (Pro/Max plans). **Disconnect** restores your previous status line exactly. You never need to reconnect after moving or reinstalling ShinyDock: on every launch it checks the connection and re-points it if needed.
+Both are on by default and read-only. Neither needs an API key.
+
+- **Claude Code**: reads the login Claude Code already saved (`~/.claude/.credentials.json`, or the Keychain item `Claude Code-credentials` via `/usr/bin/security`) and asks Anthropic's usage endpoint, the same one Claude Code's `/usage` view uses. macOS may ask once whether `security` can read the item; choose **Always Allow**. ShinyDock never renews or rewrites the token: if it has expired, the chip asks you to open Claude Code. The endpoint is undocumented, so Settings marks it **Unofficial**.
+- **Live mode (optional)**: Settings > Connections > Claude Code usage > **Turn On…** adds ShinyDock in front of Claude Code's status line (it asks first, keeps a backup, and **Turn Off** restores your old status line). Usage then updates after every Claude Code reply from the documented status-line data, with no network call.
+- **Codex**: asks `codex app-server` (Codex's own interface) for the account's rate limits; if that isn't available it uses `~/.codex/auth.json` with ChatGPT's usage endpoint, then the newest session log.
+
+Usage refreshes every 5 minutes while you're using the Mac and hourly when you're away, with backoff on errors.
 
 ## Chip look per app
 

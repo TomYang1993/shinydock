@@ -79,12 +79,26 @@ private struct ConnectionRow: View {
 
     private var info: ProviderInfo { ProviderCatalog.info(for: entry.kind) }
     private var enabled: Bool { entry.enabled ?? true }
+    /// The source actually used last time wins (Claude live mode is documented).
+    private var isUnofficial: Bool {
+        snapshot.map { $0.reliability == .unofficial } ?? info.unofficial
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(info.title).font(.headline)
+                    HStack(spacing: 6) {
+                        Text(info.title).font(.headline)
+                        if isUnofficial {
+                            Text("Unofficial")
+                                .font(.caption2.weight(.medium))
+                                .padding(.horizontal, 5).padding(.vertical, 1)
+                                .background(Capsule().fill(Color.orange.opacity(0.15)))
+                                .foregroundStyle(.orange)
+                                .help("Uses an undocumented source that can change or stop working without notice.")
+                        }
+                    }
                     Text(info.detail).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -199,8 +213,8 @@ private struct ClaudeCodeSetup: View {
 
     private var title: String {
         switch state {
-        case .connected: "Connected to Claude Code's status line"
-        case .notConnected: "Not connected"
+        case .connected: "Live mode on"
+        case .notConnected: "Live mode (optional)"
         case .changedElsewhere: "Changed by something else"
         case .managedOverride: "Overridden by managed settings"
         case .readOnly: "settings.json is read-only"
@@ -212,15 +226,15 @@ private struct ClaudeCodeSetup: View {
         switch state {
         case .connected:
             guard let last = ClaudeCodeConnector.lastUpdate else {
-                return "Waiting for Claude Code's next reply. A project with its own status line will skip ShinyDock while you work in it."
+                return "Updates after each Claude Code reply, from its documented status line. A project with its own status line skips it."
             }
-            return "Last usage update \(last.formatted(.relative(presentation: .named)))."
+            return "Last live update \(last.formatted(.relative(presentation: .named)))."
         case .notConnected:
-            return "ShinyDock adds itself in front of your status line. It asks first and keeps a backup."
+            return "Not needed. For updates after every reply instead of every 5 minutes, ShinyDock can add itself to Claude Code's status line. It asks first and keeps a backup."
         case .changedElsewhere:
             return "The status line no longer runs ShinyDock. A dotfiles sync, another tool or a manual edit replaced it."
         case .managedOverride:
-            return "Your organization's Claude Code settings set the status line. Use the Keychain method instead."
+            return "Your organization's Claude Code settings set the status line, so live mode is off. Usage still works."
         case .readOnly:
             return "Copy the setting and add it yourself, or unlock the file."
         case .unreadable(let message):
@@ -239,7 +253,7 @@ private struct ClaudeCodeSetup: View {
     private var color: Color {
         switch state {
         case .connected: .green
-        case .notConnected: .secondary
+        case .notConnected, .managedOverride: .secondary
         default: .orange
         }
     }
@@ -248,9 +262,9 @@ private struct ClaudeCodeSetup: View {
     private var buttons: some View {
         switch state {
         case .connected:
-            Button("Disconnect") { delegate.disconnectClaudeCode() }
+            Button("Turn Off") { delegate.disconnectClaudeCode() }
         case .notConnected:
-            Button("Connect Claude Code…") { delegate.connectClaudeCode() }
+            Button("Turn On…") { delegate.connectClaudeCode() }
         case .changedElsewhere:
             Button("Reconnect…") { delegate.connectClaudeCode() }
             Button("Forget") { delegate.disconnectClaudeCode() }

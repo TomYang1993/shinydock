@@ -5,7 +5,7 @@ import ShinyDockCore
 public struct ProviderInfo: Sendable {
     public enum Setup: Sendable {
         case none
-        /// One-click connect that edits another tool's settings (Claude Code status line).
+        /// Optional "live mode": Claude Code's status line feeds ShinyDock directly.
         case claudeCode
         /// An API key kept in the Keychain under the given option (default account).
         case apiKey(optionKey: String, defaultAccount: String)
@@ -16,23 +16,23 @@ public struct ProviderInfo: Sendable {
     public let title: String
     public let detail: String
     public let setup: Setup
+    /// Relies on an undocumented endpoint or file format that can change without notice.
+    public var unofficial = false
 }
 
 public enum ProviderCatalog {
     public static func info(for kind: String) -> ProviderInfo {
         switch kind {
-        case "claude.statusline":
+        case "claude.usage", "claude.statusline":
             return ProviderInfo(title: "Claude Code usage",
-                                detail: "5-hour and weekly limits, from Claude Code's status line. No Keychain, no network.",
-                                setup: .claudeCode)
-        case "claude.usage":
-            return ProviderInfo(title: "Claude usage (Keychain, unofficial)",
-                                detail: "Asks Anthropic directly using Claude Code's saved login. Shows a Keychain prompt.",
-                                setup: .none)
+                                detail: "5-hour and weekly limits, read with Claude Code's saved login. "
+                                    + "Read-only: ShinyDock never changes or renews your login.",
+                                setup: .claudeCode, unofficial: true)
         case "codex.usage":
             return ProviderInfo(title: "Codex usage",
-                                detail: "5-hour and weekly limits from Codex session logs in ~/.codex. Unofficial format.",
-                                setup: .none)
+                                detail: "5-hour and weekly limits from Codex's own app server, falling back "
+                                    + "to its saved login and session logs.",
+                                setup: .none, unofficial: true)
         case "xcode.activeWorkspace":
             return ProviderInfo(title: "Xcode project",
                                 detail: "Name of the project open in Xcode. Asks once to control Xcode.",
@@ -48,7 +48,7 @@ public enum ProviderCatalog {
         case "rclone.about":
             return ProviderInfo(title: "Cloud storage left",
                                 detail: "Free space via rclone (works for PikPak, Google Drive, Dropbox…).",
-                                setup: .options(["remote"]))
+                                setup: .options(["remote"]), unofficial: true)
         case "shell.json":
             return ProviderInfo(title: "Custom script",
                                 detail: "Any command that prints ShinyDock's small JSON format.",

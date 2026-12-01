@@ -63,6 +63,28 @@ public struct AppConfig: Codable, Sendable {
         try JSONDecoder().decode(AppConfig.self, from: Data(contentsOf: url))
     }
 
+    /// One-time upgrade for configs written before the read-only login method became the
+    /// default: the old status-line entry folds into `claude.usage` (live mode is built in),
+    /// and Claude and Codex usage are switched on. Returns true if anything changed.
+    @discardableResult
+    public mutating func migrateUsageSources() -> Bool {
+        var changed = false
+        if let old = providers.firstIndex(where: { $0.kind == "claude.statusline" }) {
+            if let usage = providers.firstIndex(where: { $0.kind == "claude.usage" }) {
+                providers[usage].target = providers[old].target
+                providers.remove(at: old)
+            } else {
+                providers[old].kind = "claude.usage"
+                providers[old].refreshInterval = 300
+            }
+            changed = true
+        }
+        for index in providers.indices where ["claude.usage", "codex.usage"].contains(providers[index].kind) {
+            if providers[index].enabled == false { providers[index].enabled = true; changed = true }
+        }
+        return changed
+    }
+
     public func save(to url: URL = defaultURL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
@@ -71,8 +93,8 @@ public struct AppConfig: Codable, Sendable {
         try encoder.encode(self).write(to: url, options: .atomic)
     }
 
-    /// Mirrors Config/config.sample.json; written on first launch. Only Xcode and the
-    /// Keychain-free Claude Code provider are on by default, so a first run needs no API keys.
+    /// Mirrors Config/config.sample.json; written on first launch. Xcode, Claude Code and Codex
+    /// usage are on by default; none of them needs an API key.
     public static let sample = AppConfig(providers: [
         ProviderConfig(id: "xcode-project", kind: "xcode.activeWorkspace", target: .app(bundleID: "com.apple.dt.Xcode"),
                        refreshInterval: 300),
@@ -81,11 +103,9 @@ public struct AppConfig: Codable, Sendable {
         ProviderConfig(id: "godot-update", kind: "github.release", target: .app(bundleID: "org.godotengine.godot"),
                        refreshInterval: 86_400, enabled: false, options: ["repo": "godotengine/godot"]),
         ProviderConfig(id: "codex-usage", kind: "codex.usage", target: .app(bundleID: "com.openai.codex"),
-                       refreshInterval: 300, enabled: false),
-        ProviderConfig(id: "claude-code", kind: "claude.statusline", target: .app(bundleID: "com.anthropic.claudefordesktop"),
-                       refreshInterval: 60),
+                       refreshInterval: 300),
         ProviderConfig(id: "claude-usage", kind: "claude.usage", target: .app(bundleID: "com.anthropic.claudefordesktop"),
-                       refreshInterval: 300, enabled: false),
+                       refreshInterval: 300),
         ProviderConfig(id: "pikpak-storage", kind: "rclone.about", target: .virtual(id: "pikpak"),
                        refreshInterval: 3600, enabled: false, options: ["remote": "pikpak:"]),
     ])

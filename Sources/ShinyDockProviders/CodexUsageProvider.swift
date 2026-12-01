@@ -1,35 +1,99 @@
 import Foundation
 import ShinyDockCore
 
-/// UNOFFICIAL. The Codex CLI writes session rollouts to ~/.codex/sessions/**/*.jsonl and
-/// recent versions include `rate_limits` (primary = 5h window, secondary = weekly) in
-/// token_count events. The format is undocumented and has changed between releases, so
-/// parsing is deliberately tolerant. Numbers only update while Codex is being used.
+/// Codex 5-hour and weekly limits, trying the most stable source first:
+///
+/// 1. `codex app-server`, Codex's own JSON-RPC interface: `account/rateLimits/read`.
+///    First-party and read-only; ShinyDock never starts a thread or runs a command.
+/// 2. ~/.codex/auth.json plus chatgpt.com/backend-api/wham/usage (UNOFFICIAL, read-only:
+///    ShinyDock never refreshes or writes the token).
+/// 3. The newest session log in ~/.codex/sessions (UNOFFICIAL format; only as fresh as the
+///    last Codex reply).
 public struct CodexUsageProvider: Provider {
     public let id: String
     public let displayName = "Codex usage"
     public let target: TileTarget
     public let refreshInterval: TimeInterval
-    public let requiredPermissions: Set<Permission> = []
+    public let requiredPermissions: Set<Permission> = [.network]
     let sessionsDir: URL
+    let codexHome: URL
 
-    public init(id: String, target: TileTarget, refreshInterval: TimeInterval = 120,
-                sessionsDir: URL = FileManager.default.homeDirectoryForCurrentUser
-                    .appendingPathComponent(".codex/sessions")) {
+    public init(id: String, target: TileTarget, refreshInterval: TimeInterval = 300,
+                codexHome: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")) {
         self.id = id
         self.target = target
         self.refreshInterval = refreshInterval
-        self.sessionsDir = sessionsDir
+        self.codexHome = codexHome
+        self.sessionsDir = codexHome.appendingPathComponent("sessions")
     }
 
     public func fetch() async throws -> Snapshot {
-        guard let file = Self.newestRollout(in: sessionsDir) else {
-            throw ProviderError.badResponse("No Codex sessions found in \(sessionsDir.path)")
+        if let metrics = await CodexAppServer.readRateLimits(), !metrics.isEmpty {
+            return Snapshot(providerID: id, target: target, metrics: metrics, reliability: .local)
         }
-        let tail = try Self.readTail(of: file, bytes: 512 * 1024)
-        let metrics = Self.parseLatestRateLimits(jsonl: tail)
-        guard !metrics.isEmpty else { throw ProviderError.badResponse("No rate_limits in latest Codex session") }
-        return Snapshot(providerID: id, target: target, metrics: metrics, reliability: .unofficial)
+        var signedOut = false
+        do {
+            let metrics = try await fetchFromWham()
+            if !metrics.isEmpty {
+                return Snapshot(providerID: id, target: target, metrics: metrics, reliability: .unofficial)
+            }
+        } catch ProviderError.waiting {
+            signedOut = true
+        } catch {}
+        if let file = Self.newestRollout(in: sessionsDir),
+           let tail = try? Self.readTail(of: file, bytes: 512 * 1024) {
+            let metrics = Self.parseLatestRateLimits(jsonl: tail)
+            if !metrics.isEmpty {
+                return Snapshot(providerID: id, target: target, metrics: metrics, reliability: .unofficial)
+            }
+        }
+        throw ProviderError.waiting(signedOut ? "Sign in to Codex again" : "Waiting for Codex: sign in and send one message")
+    }
+
+    private func fetchFromWham() async throws -> [Metric] {
+        guard let data = try? Data(contentsOf: codexHome.appendingPathComponent("auth.json")),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let tokens = json["tokens"] as? [String: Any],
+              let access = tokens["access_token"] as? String else { return [] }
+        var headers = ["Authorization": "Bearer \(access)", "Accept": "application/json"]
+        if let account = tokens["account_id"] as? String { headers["ChatGPT-Account-Id"] = account }
+        let (body, status) = try await HTTP.get(URL(string: "https://chatgpt.com/backend-api/wham/usage")!,
+                                               headers: headers)
+        if status == 401 || status == 403 { throw ProviderError.waiting("Sign in to Codex again") }
+        guard (200..<300).contains(status) else { throw ProviderError.badResponse("HTTP \(status) from chatgpt.com") }
+        return Self.parseUsageResponse(body)
+    }
+
+    /// Tolerant parser for both the app-server result (`rateLimits.primary`, camelCase) and the
+    /// wham response (`rate_limit.primary_window`, snake_case).
+    public static func parseUsageResponse(_ data: Data, now: Date = Date()) -> [Metric] {
+        guard let root = try? JSONSerialization.jsonObject(with: data) else { return [] }
+        let limits = (findKey("rateLimits", in: root) ?? findKey("rate_limit", in: root)
+                      ?? findKey("rate_limits", in: root) ?? root) as? [String: Any] ?? [:]
+        var metrics: [Metric] = []
+        for (keys, fallback) in [(["primary", "primary_window"], "5h"), (["secondary", "secondary_window"], "Wk")] {
+            guard let window = keys.lazy.compactMap({ limits[$0] as? [String: Any] }).first,
+                  let metric = windowMetric(window, fallbackLabel: fallback, now: now) else { continue }
+            metrics.append(metric)
+        }
+        return metrics
+    }
+
+    static func windowMetric(_ window: [String: Any], fallbackLabel: String, now: Date) -> Metric? {
+        func number(_ keys: String...) -> Double? {
+            keys.lazy.compactMap { (window[$0] as? NSNumber)?.doubleValue }.first
+        }
+        guard let used = number("usedPercent", "used_percent") else { return nil }
+        var minutes = number("windowDurationMins", "window_minutes").map { Int($0) }
+        if minutes == nil, let seconds = number("limit_window_seconds", "window_seconds") { minutes = Int(seconds / 60) }
+        var resets: Date?
+        if let at = number("resetsAt", "resets_at", "reset_at") {
+            resets = Date(timeIntervalSince1970: at > 1e11 ? at / 1000 : at)
+        } else if let inSeconds = number("resets_in_seconds", "reset_after_seconds") {
+            resets = now.addingTimeInterval(inSeconds)
+        }
+        let label = minutes.map(windowLabel) ?? fallbackLabel
+        return .gauge(label: label, fraction: min(max(used / 100, 0), 1), resetsAt: resets)
     }
 
     static func newestRollout(in dir: URL) -> URL? {
@@ -58,18 +122,10 @@ public struct CodexUsageProvider: Provider {
             guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)),
                   let limits = findKey("rate_limits", in: object) as? [String: Any] else { continue }
             var metrics: [Metric] = []
-            for key in ["primary", "secondary"] {
+            for (key, fallback) in [("primary", "5h"), ("secondary", "Wk")] {
                 guard let window = limits[key] as? [String: Any],
-                      let used = (window["used_percent"] as? NSNumber)?.doubleValue else { continue }
-                let minutes = (window["window_minutes"] as? NSNumber)?.intValue
-                let label = minutes.map(windowLabel) ?? (key == "primary" ? "5h" : "Week")
-                var resets: Date?
-                if let at = (window["resets_at"] as? NSNumber)?.doubleValue {
-                    resets = Date(timeIntervalSince1970: at)
-                } else if let inSeconds = (window["resets_in_seconds"] as? NSNumber)?.doubleValue {
-                    resets = now.addingTimeInterval(inSeconds)
-                }
-                metrics.append(.gauge(label: label, fraction: min(max(used / 100, 0), 1), resetsAt: resets))
+                      let metric = windowMetric(window, fallbackLabel: fallback, now: now) else { continue }
+                metrics.append(metric)
             }
             if !metrics.isEmpty { return metrics }
         }
@@ -78,7 +134,7 @@ public struct CodexUsageProvider: Provider {
 
     static func windowLabel(_ minutes: Int) -> String {
         switch minutes {
-        case 10_080: return "Week"
+        case 10_080: return "Wk"
         case let m where m % 60 == 0: return "\(m / 60)h"
         default: return "\(minutes)m"
         }

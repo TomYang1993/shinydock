@@ -71,6 +71,15 @@ public enum VersionCompare {
 }
 
 enum HTTP {
+    /// GET that hands back the status code instead of throwing on non-2xx, so callers can
+    /// tell "signed out" (401/403) from "slow down" (429).
+    static func get(_ url: URL, headers: [String: String] = [:]) async throws -> (Data, Int) {
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        return (data, (response as? HTTPURLResponse)?.statusCode ?? -1)
+    }
+
     static func getJSON(_ url: URL, headers: [String: String] = [:]) async throws -> Data {
         var request = URLRequest(url: url, timeoutInterval: 20)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }

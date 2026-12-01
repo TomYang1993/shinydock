@@ -61,12 +61,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)  // no Dock icon of our own
+        signal(SIGPIPE, SIG_IGN)  // a helper (codex app-server) quitting early must not kill us
 
         do {
             config = try AppConfig.load()
         } catch {
             config = AppConfig.sample
             try? config.save()
+        }
+        // Once: switch older configs to the read-only login method for Claude and Codex.
+        let migrationKey = "migratedUsageSources1"
+        if !UserDefaults.standard.bool(forKey: migrationKey) {
+            if config.migrateUsageSources() { try? config.save() }
+            UserDefaults.standard.set(true, forKey: migrationKey)
         }
 
         // Keep Claude Code connected across app moves, reinstalls and script updates.
@@ -158,24 +165,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         refreshClaudeCodeState()
         if claudeCodeState == .managedOverride {
             showMessage("Claude Code's status line is managed by your organization",
-                        "A managed settings file sets the status line, and it overrides yours. "
-                        + "ShinyDock can't show Claude Code usage this way. Ask your admin, or turn on "
-                        + "\"Claude usage (Keychain, unofficial)\" in Connections instead.")
+                        "A managed settings file sets the status line, so live mode isn't available. "
+                        + "Claude Code usage still works the default way.")
             return
         }
         let change = ClaudeCodeConnector.proposedChange()
         let confirmed = confirm(
-            title: "Connect Claude Code?",
+            title: "Turn on live mode?",
             message: "ShinyDock will change one setting in ~/.claude/settings.json, the status line command. "
                 + "Your status line still looks the same; ShinyDock saves the usage numbers first, then runs your command.\n\n"
                 + "Now:\n\(change.before ?? "(no status line)")\n\n"
                 + "After:\n\(change.after)\n\n"
-                + "A backup is saved next to settings.json, and Disconnect puts it back.",
-            button: "Connect")
+                + "A backup is saved next to settings.json, and Turn Off puts it back.",
+            button: "Turn On")
         guard confirmed else { return }
         do {
             try ClaudeCodeConnector.connect(bundledBridge: bundledBridge)
-            if let entry = config.providers.first(where: { $0.kind == "claude.statusline" }), entry.enabled == false {
+            if let entry = config.providers.first(where: { $0.kind == "claude.usage" }), entry.enabled == false {
                 updateProvider(entry.id) { $0.enabled = true }
             }
         } catch {

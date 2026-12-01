@@ -1,9 +1,12 @@
+import CoreGraphics
 import Foundation
 
 /// Runs each provider on its own slow loop with exponential backoff on failure.
 ///
 /// Efficiency rules (docs/DESIGN.md, "Efficiency budget"):
 /// - Intervals are minutes to hours; the fastest default is 5 minutes.
+/// - Providers run at their interval only while you're active (input in the last 15 minutes);
+///   when you're away they slow to hourly, and catch up within a minute of your return.
 /// - Paused while the screens sleep; intervals triple in Low Power Mode.
 /// - Event-driven refreshes (switching to an app) replace fast polling.
 public actor RefreshScheduler {
@@ -22,20 +25,30 @@ public actor RefreshScheduler {
         for provider in providers where tasks[provider.id] == nil {
             tasks[provider.id] = Task { [weak self] in
                 var backoff: TimeInterval = 0
+                var last = Date.distantPast
                 while !Task.isCancelled {
                     guard let self else { return }
-                    if await self.isPaused {
-                        try? await Task.sleep(nanoseconds: 60 * 1_000_000_000)
-                        continue
+                    let elapsed = Date().timeIntervalSince(last)
+                    var due = max(provider.refreshInterval, backoff)
+                    if Self.userIsIdle { due = max(due, 3600) }
+                    if ProcessInfo.processInfo.isLowPowerModeEnabled { due *= 3 }
+                    let paused = await self.isPaused
+                    if !paused, elapsed >= due {
+                        last = Date()
+                        let ok = await self.fetch(provider)
+                        backoff = ok ? 0 : min(max(backoff * 2, 30), 3600)
                     }
-                    let ok = await self.fetch(provider)
-                    backoff = ok ? 0 : min(max(backoff * 2, 30), 3600)
-                    var wait = max(provider.refreshInterval, backoff)
-                    if ProcessInfo.processInfo.isLowPowerModeEnabled { wait *= 3 }
-                    try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                    // One cheap wake a minute re-checks activity; no work happens unless due.
+                    try? await Task.sleep(nanoseconds: 60 * 1_000_000_000)
                 }
             }
         }
+    }
+
+    /// No keyboard, mouse or trackpad input for 15 minutes.
+    static var userIsIdle: Bool {
+        let anyEvent = CGEventType(rawValue: ~0)!
+        return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyEvent) > 15 * 60
     }
 
     public var isPaused: Bool { paused }

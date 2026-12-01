@@ -12,7 +12,7 @@ The goal is usefulness with almost no cost: a tiny background app that people fo
 |---|---|---|
 | **Dock overlay chips** | The product. One or two values on the bottom edge of an icon, shown only when the Dock is at rest | Core |
 | **Menu-bar icon** | A plain native menu: one status line per source, show/hide chips, Settings…, quit. Can be hidden entirely | Core, minimal |
-| **Settings window** | Connections (turn sources on, pick the Dock icon, one-click setup such as Connect Claude Code, API keys into the Keychain), Appearance (per-icon chip look), General (Accessibility, open at login) | Core |
+| **Settings window** | Connections (turn sources on, pick the Dock icon, optional Claude Code live mode, "Unofficial" labels, API keys into the Keychain), Appearance (per-icon chip look), General (Accessibility, open at login) | Core |
 | Detail panel, helper "tile apps" for things with no app (DeepSeek), WidgetKit widgets, full Dock replacement | Not in the core. Revisit only if needed | Optional, later |
 
 ### Why chips instead of replacing the Dock
@@ -42,9 +42,9 @@ Each data source is a **Provider**. The hard part of this product is here, so ea
 | Updates for other apps (generic) | Sparkle `SUFeedURL` in the app's Info.plist → appcast XML; `brew outdated --cask --json`; Mac App Store: no public API | Official / local | Network, shell |
 | **Xcode current project** | Xcode's AppleScript dictionary: `name of active workspace document`; fallback: front window `AXTitle` | **Local, stable** | Automation (Xcode) or Accessibility |
 | **Native badges** (Notion, Slack, Mail) | Dock AX tree: `AXDockItem` → `AXStatusLabel` | Local, undocumented attribute but stable for years | Accessibility |
-| **Codex 5h / weekly** | Codex CLI session logs `~/.codex/sessions/**/*.jsonl`, `rate_limits` in `token_count` events (primary = 5h, secondary = weekly) | **Unofficial**, format has changed between versions; only updates while Codex is used | none (reads home dir) |
-| **Claude 5h / weekly** (preferred) | Claude Code's documented status-line data: `rate_limits.five_hour` / `seven_day` (`used_percentage`, `resets_at`, Pro/Max plans). `scripts/claude-statusline-bridge.sh` runs as Claude Code's statusLine and saves it to a file; the `claude.statusline` provider reads that file. Updates after each Claude Code response | **Documented** | none: no Keychain, no network |
-| Claude 5h / weekly (fallback) | The undocumented OAuth usage endpoint, using Claude Code's token from the Keychain | **Unofficial**, Keychain prompt. Off by default | Keychain, network |
+| **Codex 5h / weekly** | 1) `codex app-server` JSON-RPC `account/rateLimits/read` (first-party). 2) `~/.codex/auth.json` + `chatgpt.com/backend-api/wham/usage`. 3) Session logs `~/.codex/sessions/**/*.jsonl` `rate_limits` | 1) Local, first-party; 2–3) **Unofficial** | network (2) |
+| **Claude 5h / weekly** (default) | Claude Code's saved login (`~/.claude/.credentials.json`, else Keychain via `/usr/bin/security`), read-only, + `GET api.anthropic.com/api/oauth/usage` (`anthropic-beta: oauth-2025-04-20`). Never refreshes the token; 401 → "sign in to Claude Code again" | **Unofficial** | Keychain prompt for `security` once, network |
+| Claude 5h / weekly (optional live mode) | Claude Code's documented status-line data via `scripts/claude-statusline-bridge.sh`; used first when it wrote data in the last 15 min | **Documented** | edits `statusLine` in `~/.claude/settings.json`, with consent |
 | Claude token usage (fallback) | Parse `~/.claude/projects/**/*.jsonl` and estimate (ccusage-style) | Local, but it's an estimate, not the real limit | none |
 | **PikPak storage** | `rclone about pikpak: --json` (rclone has a PikPak backend) | **Unofficial** (rclone uses PikPak's private API) | Shell, network |
 | Anything else | `shell.json` provider: any script that prints a small JSON schema | Whatever the script does | Shell |
@@ -53,7 +53,8 @@ Notes:
 
 - **Sources with no app in the Dock** (DeepSeek API, PikPak if you only use the web) can be bound to any icon you choose, e.g. DeepSeek credit on your terminal or editor icon, or appear only in the menu.
 - **Secrets** (DeepSeek key, other API keys) live in the login Keychain under service `app.shinydock.secrets`, never in `config.json`.
-- **Reading another app's Keychain item** (Claude Code's token) shows a macOS consent prompt. That's correct behavior. Make it opt-in and explain it.
+- **Reading another app's Keychain item** (Claude Code's token) shows a macOS consent prompt naming `security`. That's correct behavior; explain it in Settings. A declined prompt is not repeated until ShinyDock restarts.
+- **Polling** is activity-based: each usage source runs every 5 minutes while the user has touched the Mac in the last 15 minutes, hourly otherwise, with exponential backoff on errors.
 - **Unofficial providers** are disabled by default, marked "(stale)" in the menu when they fail, keep showing the last good value on failure, and back off exponentially (30 s → 1 h).
 - **Generic first:** the `shell.json` and `rclone.about` providers mean most new sources need no Swift at all. That's what makes this "generalized" rather than a list of hard-coded integrations.
 
