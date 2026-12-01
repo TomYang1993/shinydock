@@ -52,15 +52,33 @@ private struct ConnectionsTab: View {
     @ObservedObject var store: SnapshotStore
     @State private var dockApps: [DockApp] = []
 
+    /// Connections grouped by app category, in category order (docs/DESIGN.md, section 2).
+    private var groups: [(category: ProviderCategory, entries: [ProviderConfig])] {
+        let byCategory = Dictionary(grouping: delegate.config.providers) {
+            ProviderCatalog.info(for: $0.kind).category
+        }
+        return ProviderCategory.allCases.compactMap { category in
+            byCategory[category].map { (category, $0) }
+        }
+    }
+
     var body: some View {
         Form {
-            Section {
-                ForEach(delegate.config.providers, id: \.id) { entry in
-                    ConnectionRow(entry: entry, delegate: delegate,
-                                  snapshot: store.snapshots[entry.id], error: store.errors[entry.id],
-                                  dockApps: dockApps)
+            ForEach(groups, id: \.category) { group in
+                Section {
+                    ForEach(group.entries, id: \.id) { entry in
+                        ConnectionRow(entry: entry, delegate: delegate,
+                                      snapshot: store.snapshots[entry.id], error: store.errors[entry.id],
+                                      dockApps: dockApps)
+                    }
+                } header: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(group.category.title)
+                        Text(group.category.trait).font(.caption).foregroundStyle(.secondary).textCase(nil)
+                    }
                 }
-            } footer: {
+            }
+            Section {
                 Text("Turn a source on, choose which Dock icon shows it, and finish any setup it needs.")
                     .font(.caption).foregroundStyle(.secondary)
             }

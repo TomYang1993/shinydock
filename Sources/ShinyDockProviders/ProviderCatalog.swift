@@ -1,6 +1,34 @@
 import Foundation
 import ShinyDockCore
 
+/// App categories: each one has a standard trait its connectors show (docs/DESIGN.md, section 2).
+public enum ProviderCategory: Int, CaseIterable, Sendable, Comparable {
+    case aiTools, aiCredit, cloudDrives, developerTools, other
+
+    public var title: String {
+        switch self {
+        case .aiTools: "AI tools"
+        case .aiCredit: "AI API credit"
+        case .cloudDrives: "Cloud drives"
+        case .developerTools: "Developer tools"
+        case .other: "Other"
+        }
+    }
+
+    /// The one thing every connector in the category shows.
+    public var trait: String {
+        switch self {
+        case .aiTools: "Usage left before a limit, and when it resets"
+        case .aiCredit: "Prepaid credit left"
+        case .cloudDrives: "Storage used and free"
+        case .developerTools: "Current project and updates"
+        case .other: "Your own scripts"
+        }
+    }
+
+    public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+}
+
 /// Human-facing description of each provider kind, for the Settings window.
 public struct ProviderInfo: Sendable {
     public enum Setup: Sendable {
@@ -18,6 +46,7 @@ public struct ProviderInfo: Sendable {
     public let setup: Setup
     /// Relies on an undocumented endpoint or file format that can change without notice.
     public var unofficial = false
+    public var category: ProviderCategory = .other
 }
 
 public enum ProviderCatalog {
@@ -27,37 +56,37 @@ public enum ProviderCatalog {
             return ProviderInfo(title: "Claude Code usage",
                                 detail: "5-hour and weekly limits, read with Claude Code's saved login. "
                                     + "Read-only: ShinyDock never changes or renews your login.",
-                                setup: .claudeCode, unofficial: true)
+                                setup: .claudeCode, unofficial: true, category: .aiTools)
         case "codex.usage":
             return ProviderInfo(title: "Codex usage",
                                 detail: "5-hour and weekly limits from Codex's own app server, falling back "
                                     + "to its saved login and session logs.",
-                                setup: .none, unofficial: true)
+                                setup: .none, unofficial: true, category: .aiTools)
         case "grokbot.usage":
             return ProviderInfo(title: "Grok Bot usage",
                                 detail: "Weekly allowance used, from the usage meter Grok Bot saves on this Mac. "
                                     + "No login or network; as fresh as Grok Bot's last check.",
-                                setup: .none, unofficial: true)
+                                setup: .none, unofficial: true, category: .aiTools)
         case "xcode.activeWorkspace":
             return ProviderInfo(title: "Xcode project",
                                 detail: "Name of the project open in Xcode. Asks once to control Xcode.",
-                                setup: .none)
+                                setup: .none, category: .developerTools)
         case "deepseek.balance":
             return ProviderInfo(title: "DeepSeek balance",
                                 detail: "API credit left, from DeepSeek's official balance API.",
-                                setup: .apiKey(optionKey: "keychainAccount", defaultAccount: "deepseek"))
+                                setup: .apiKey(optionKey: "keychainAccount", defaultAccount: "deepseek"), category: .aiCredit)
         case "github.release":
             return ProviderInfo(title: "Update available",
                                 detail: "Compares the installed version with the latest GitHub release.",
-                                setup: .options(["repo"]))
+                                setup: .options(["repo"]), category: .developerTools)
         case "rclone.about":
             return ProviderInfo(title: "Cloud storage left",
                                 detail: "Free space via rclone (works for PikPak, Google Drive, Dropbox…).",
-                                setup: .options(["remote"]), unofficial: true)
+                                setup: .options(["remote"]), unofficial: true, category: .cloudDrives)
         case "shell.json":
             return ProviderInfo(title: "Custom script",
                                 detail: "Any command that prints ShinyDock's small JSON format.",
-                                setup: .options(["command"]))
+                                setup: .options(["command"]), category: .other)
         default:
             return ProviderInfo(title: kind, detail: "", setup: .none)
         }

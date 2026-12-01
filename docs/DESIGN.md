@@ -33,6 +33,24 @@ The goal is usefulness with almost no cost: a tiny background app that people fo
 
 ## 2. Data connectors
 
+### Design core: one trait per kind of app
+
+Apps fall into a few categories, and within a category people want the same one thing at a glance. ShinyDock is built around that: each **category defines a standard trait**, every connector in it fills that trait, and the chip shows it the same way on every icon in the category. A new app in a known category is then just "where do I read this trait for this app", and the user already knows how to read its chip.
+
+| Category | The trait users care about | Chip shows | Examples |
+|---|---|---|---|
+| **AI tools** | How much usage is left before a limit | Tightest window as a percent bar + when it resets (`5h 42%`, `Wk 14%`) | Claude Code, Codex, Grok Bot, Cursor |
+| **AI API credit** | Money left on a prepaid account | Amount left, warning when low (`$4.20`) | DeepSeek, xAI API, OpenAI API |
+| **Cloud drives** | Storage used / free (and transfer quota where there is one) | Percent full or space free (`812 GB free`) | PikPak, Dropbox, Google Drive, iCloud |
+| **Developer tools** | What you're working on, and whether an update is waiting | Short text or a dot (`MyGame`, `Update`) | Xcode, Godot |
+| **Other / custom** | Anything a script can print | The script's value | `shell.json` |
+
+Rules that follow from it:
+- **One trait, one look.** Same metric type, label style and warning thresholds within a category (AI tools turn amber at 75% and red at 90%; cloud drives at 85% and 95%).
+- **Category first in Settings.** Connections are grouped by category, so the list reads "AI tools: Claude, Codex, Grok Bot" rather than a flat list.
+- **Source can vary, trait can't.** How we read the trait differs per app (saved login, local cache, rclone, official API), and each source is labeled with its reliability. The chip doesn't change when the source does.
+
+
 Each data source is a **Provider**. The hard part of this product is here, so each provider is labeled with how much to trust it.
 
 | Want | Source | Reliability | Permission |
