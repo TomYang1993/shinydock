@@ -360,19 +360,29 @@ final class DockOverlayController {
     /// running-app dot below the icon, and low enough to leave the top-right badge corner free.
     /// The Dock item's AX frame is the whole tile; the icon is the top-aligned square in it,
     /// and macOS icon artwork fills about 80% of that square (Apple's icon grid).
-    /// The icon square inside a Dock tile. The AX tile is the full pitch (neighbouring tiles
-    /// touch), so the drawn icon is inset inside it. Measured on Tom's bottom Dock (macOS 27,
-    /// 2x display) from the artwork edges of Claude and Grok Bot: both 69 px wide at a 47.24 pt
-    /// tile, and icon artwork is 824/1024 of the icon square, so the icon is 90.8% of the tile,
-    /// centered both ways. Kept fractional: the Dock does not snap icons to pixels.
-    /// An undocumented default `dockIconScale` overrides the factor for calibration.
-    static var iconScale: CGFloat {
-        let stored = UserDefaults.standard.double(forKey: "dockIconScale")
-        return stored > 0.5 && stored <= 1 ? CGFloat(stored) : 0.908
+    /// The icon square inside a Dock tile (bottom Dock; for a side Dock width and height swap).
+    ///
+    /// Measured on Tom's Mac (macOS 27, 2x) from 6 full-screen captures at different Dock sizes
+    /// and item counts, Finder's artwork edge to sub-pixel accuracy (docs/DESIGN.md, "Dock
+    /// geometry"):
+    /// - The icon is centered in the AX tile both ways (within 0.4 pt).
+    /// - Usually the tile is the icon plus 2 pt across and plus 14 pt down (h = w + 12), so
+    ///   icon = w - 2. That holds with room to spare (tilesize 30) and when shrunk to fit.
+    /// - In one state (36 items, tilesize 49 shrunk to the screen) the tile is taller than that
+    ///   (h = w + 16) and the icon is smaller than w - 2.
+    /// icon = 1.5 w - 0.5 h + 4 matches both: it equals w - 2 whenever h = w + 12, and gives the
+    /// measured 43.1 pt in the other state. Worst error over the captures: under half a pixel
+    /// per side. `dockIconInset` (pt, undocumented default) overrides it for calibration.
+    static func iconSide(tileWidth w: CGFloat, tileHeight h: CGFloat) -> CGFloat {
+        let stored = UserDefaults.standard.double(forKey: "dockIconInset")
+        if stored > 0, stored < w / 2 { return w - CGFloat(stored) }
+        return min(w, max(w * 0.8, 1.5 * w - 0.5 * h + 4))
     }
 
     private func iconFrame(in tileRect: NSRect) -> NSRect {
-        let side = min(tileRect.width, tileRect.height) * Self.iconScale
+        // Bottom Dock: tiles are taller than wide. Side Dock: wider than tall.
+        let across = min(tileRect.width, tileRect.height), along = max(tileRect.width, tileRect.height)
+        let side = Self.iconSide(tileWidth: across, tileHeight: along)
         return NSRect(x: tileRect.midX - side / 2, y: tileRect.midY - side / 2, width: side, height: side)
     }
 

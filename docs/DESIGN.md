@@ -206,3 +206,20 @@ To verify on a Mac: Activity Monitor (CPU, Energy Impact, Idle Wake Ups) with th
 - Which Claude surface matters: Claude desktop app icon, Claude Code in a terminal, or both? (Target is configurable per provider.)
 - Bundle IDs of the Codex and PikPak apps on your machine, to bind chips to the right icons (`osascript -e 'id of app "Codex"'`).
 - Is a personal-only build fine (simplifies signing), or is public distribution a goal?
+
+## Dock geometry (measured 2026-12-01, macOS 27, 2x display)
+
+ShinyDock reads each Dock item's frame (the "tile") through Accessibility. Tiles touch (pitch = width). The drawn icon is not the tile; it was measured from full-screen captures (Finder's artwork edge, sub-pixel), then converted from artwork to icon square with the system squircle fraction (every app icon is the same squircle at 80.5% of its square on macOS 26+).
+
+| State | Items | Tile w × h (pt) | Artwork (pt) | Icon (pt) | 1.5w − 0.5h + 4 |
+|---|---|---|---|---|---|
+| tilesize 49, shrunk to fit | 36 | 47.24 × 63.24 | 35.07 | 43.1 | 43.2 |
+| same, +1 app | 37 | 46.11 × 58.11 | 35.69 | 43.9 | 44.1 |
+| +2 apps | 38 | 45.04 × 57.04 | 35.07 | 43.1 | 43.0 |
+| +3 apps | 39 | 44.01 × 56.01 | 34.14 | 42.0 | 42.0 |
+| tilesize 30, room to spare | 39 | 32.00 × 44.00 | 24.42 | 30.3 | 30.0 |
+
+- The icon is centered in its tile both ways (within 0.4 pt). The extra height is padding split evenly above and below, not a dot area.
+- Usually tile = icon + 2 pt across, + 14 pt down. The 36-item state is taller than that and its icon smaller; `1.5w − 0.5h + 4` fits all rows.
+- Windows sit on whole points, so the chip is drawn at the exact fractional offset inside a whole-point panel.
+- The Dock resizes icons a beat after a launch or quit; ShinyDock re-reads at 0.35–4 s afterwards and on every hover change.
