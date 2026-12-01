@@ -67,7 +67,10 @@ private struct AppsTab: View {
             case .connected: connectedList
             case .app(let providerID):
                 if let app = (allApps + connected).first(where: { $0.providerID == providerID }) {
-                    page(title: app.name) { AppDetail(app: app, delegate: delegate, health: health(for: app)) }
+                    page(title: app.name) {
+                        AppDetail(app: app, delegate: delegate,
+                                  sections: sections(for: app).map { (app: $0, health: health(for: $0)) })
+                    }
                 }
             }
         }
@@ -154,9 +157,14 @@ private struct AppsTab: View {
     /// app's settings; the switch connects or disconnects it.
     private func catalogRow(_ app: SupportedApp) -> some View {
         let health = health(for: app)
-        let isConnected = delegate.entry(for: app)?.enabled ?? false
+        let parts = sections(for: app)
+        let isConnected = parts.contains { delegate.entry(for: $0)?.enabled ?? false }
         return AppRow(app: app) {
-            Toggle("", isOn: Binding(get: { isConnected }, set: { delegate.setApp(app, enabled: $0) }))
+            // On turns on the app's main section; off turns every section off.
+            Toggle("", isOn: Binding(get: { isConnected }, set: { on in
+                if on { delegate.setApp(app, enabled: true) }
+                else { for part in parts where delegate.entry(for: part)?.enabled == true { delegate.setApp(part, enabled: false) } }
+            }))
                 .toggleStyle(.switch)
                 .labelsHidden()
                 .disabled(health.state == .notInstalled)
@@ -223,10 +231,23 @@ private struct AppsTab: View {
     }
 
     /// Everything connected, in the Dock or not (so it can still be turned off).
+    /// One row per app, even when several of its sections are on (its curated entry first).
     private var connected: [SupportedApp] {
-        (AppCatalog.apps + delegate.processApps)
+        var seen = Set<String>()
+        return (AppCatalog.apps + delegate.processApps)
             .filter { delegate.entry(for: $0)?.enabled ?? false }
+            .map { app in AppCatalog.app(bundleID: app.bundleID) ?? app }
+            .filter { seen.insert($0.bundleID).inserted }
             .map { delegate.categorized($0) }
+    }
+
+    /// Every app has a CPU & memory section; apps with a curated trait (usage limits,
+    /// storage…) have that section first.
+    private func sections(for app: SupportedApp) -> [SupportedApp] {
+        let process = app.kind == "process.usage" ? app
+            : AppCatalog.processApp(bundleID: app.bundleID, name: app.name)
+        let curated = AppCatalog.app(bundleID: app.bundleID)
+        return (curated.map { [delegate.categorized($0)] } ?? []) + [delegate.categorized(process)]
     }
 
     /// One picture per look, each on an app from this Dock when there is one.
@@ -431,53 +452,31 @@ private struct Card<Content: View>: View {
     }
 }
 
+/// One app's page: a card per kind of info it can show (its category's trait first, then
+/// CPU & memory, which every app has), each with its own switch, options and source.
+/// When both are on, pointing at the icon shows the trait; CPU & memory shows when it's alone.
 private struct AppDetail: View {
     let app: SupportedApp
     @ObservedObject var delegate: AppDelegate
-    let health: AppHealth
+    let sections: [(app: SupportedApp, health: AppHealth)]
 
-    private var entry: ProviderConfig? { delegate.entry(for: app) }
-    private var enabled: Bool { entry.map { $0.enabled ?? true } ?? false }
-    private var hidden: Set<String> {
-        Set((entry?.option("hide") ?? "").split(separator: ",").map(String.init))
+    /// The section the preview pictures: the first one that's on, else the first.
+    private var shown: (app: SupportedApp, health: AppHealth)? {
+        sections.first { delegate.entry(for: $0.app)?.enabled == true } ?? sections.first
     }
+    private var anyOn: Bool { sections.contains { delegate.entry(for: $0.app)?.enabled == true } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            DockPreview(bundleID: app.bundleID, look: OverlayLook(kind: app.kind),
-                        metrics: health.snapshot?.metrics ?? [])
-            Card {
-                HStack(spacing: 12) {
-                    AppIcon(bundleID: app.bundleID).frame(width: 36, height: 36)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(app.category.title).font(.body.weight(.medium))
-                        Text(app.category.trait).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Toggle("Show on Dock", isOn: Binding(
-                        get: { enabled }, set: { delegate.setApp(app, enabled: $0) }))
-                        .toggleStyle(.switch)
-                        .disabled(health.state == .notInstalled)
-                }
-                HStack(spacing: 6) {
-                    Circle().fill(health.color).frame(width: 7, height: 7)
-                    Text(statusLine).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                }
-                if let requirement = app.requirement, health.state != .working {
-                    Label(requirement, systemImage: "wrench.and.screwdriver").font(.caption)
-                }
+            if let shown {
+                DockPreview(bundleID: app.bundleID, look: OverlayLook(kind: shown.app.kind),
+                            metrics: shown.health.snapshot?.metrics ?? [])
             }
-
-            if enabled {
-                Card("Show") {
-                    ForEach(app.info) { option in
-                        let shown = !hidden.contains(option.label)
-                        let lastShown = shown && app.info.filter { !hidden.contains($0.label) }.count == 1
-                        Toggle(option.title, isOn: Binding(
-                            get: { shown }, set: { delegate.setInfo(app, label: option.label, shown: $0) }))
-                            .disabled(lastShown)
-                    }
-                }
+            ForEach(sections.indices, id: \.self) { index in
+                SectionCard(app: sections[index].app, delegate: delegate, health: sections[index].health,
+                            note: note(for: sections[index].app))
+            }
+            if anyOn {
                 if app.kind == "claude.usage" {
                     Card("Live mode") { ClaudeCodeSetup(delegate: delegate) }
                 }
@@ -486,31 +485,121 @@ private struct AppDetail: View {
                                 style: delegate.config.styles?[app.bundleID] ?? ChipStyle(), delegate: delegate)
                 }
             }
+        }
+    }
 
-            Card("Source") {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(app.audit.source).font(.caption)
-                    if ProviderCatalog.info(for: app.kind).unofficial {
-                        Text("Unofficial")
-                            .font(.caption2.weight(.medium))
-                            .padding(.horizontal, 5).padding(.vertical, 1)
-                            .background(Capsule().fill(Color.orange.opacity(0.15)))
-                            .foregroundStyle(.orange)
-                            .help("Uses an undocumented source that can change or stop working without notice.")
-                    }
+    /// Says which one the hover shows when two sections are on.
+    private func note(for section: SupportedApp) -> String? {
+        guard sections.count > 1, section.kind == "process.usage",
+              sections.allSatisfy({ delegate.entry(for: $0.app)?.enabled == true }) else { return nil }
+        return "While \(sections[0].app.category.title) is on too, pointing at the icon shows that instead."
+    }
+}
+
+/// One kind of info for one app: title, switch, status, what to show, and where it comes from.
+private struct SectionCard: View {
+    let app: SupportedApp
+    @ObservedObject var delegate: AppDelegate
+    let health: AppHealth
+    var note: String?
+
+    private var entry: ProviderConfig? { delegate.entry(for: app) }
+    private var enabled: Bool { entry.map { $0.enabled ?? true } ?? false }
+    private var hidden: Set<String> {
+        Set((entry?.option("hide") ?? "").split(separator: ",").map(String.init))
+    }
+    private var isProcess: Bool { app.kind == "process.usage" }
+    private var title: String { isProcess ? "CPU & memory" : app.category.title }
+    private var subtitle: String {
+        isProcess ? "How hard \(app.name) is working your Mac" : app.category.trait
+    }
+
+    var body: some View {
+        Card {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(tint.gradient))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.body.weight(.medium))
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
                 }
-                HStack {
-                    Text("Reviewed \(app.audit.reviewed) with \(app.audit.appVersion)")
-                    if let installed = InstalledApp.shortVersion(bundleID: app.bundleID) {
-                        Text("· you have \(installed)")
-                    }
+                Spacer()
+                Toggle("Show on Dock", isOn: Binding(
+                    get: { enabled }, set: { delegate.setApp(app, enabled: $0) }))
+                    .toggleStyle(.switch)
+                    .disabled(health.state == .notInstalled)
+            }
+            HStack(spacing: 6) {
+                Circle().fill(health.color).frame(width: 7, height: 7)
+                Text(statusLine).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+            if let requirement = app.requirement, health.state != .working {
+                Label(requirement, systemImage: "wrench.and.screwdriver").font(.caption)
+            }
+            if let note {
+                Label(note, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
+            }
+            if enabled, app.info.count > 1 {
+                Divider().padding(.vertical, 2)
+                ForEach(app.info) { option in
+                    let shown = !hidden.contains(option.label)
+                    let lastShown = shown && app.info.filter { !hidden.contains($0.label) }.count == 1
+                    Toggle(option.title, isOn: Binding(
+                        get: { shown }, set: { delegate.setInfo(app, label: option.label, shown: $0) }))
+                        .disabled(lastShown)
                 }
-                .font(.caption).foregroundStyle(.secondary)
-                if health.state == .needsReview {
-                    Label("\(app.name) updated since this source was reviewed and it stopped working. ShinyDock keeps the last good value until it's checked.",
-                          systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption).foregroundStyle(.orange)
+            }
+            DisclosureGroup("Source") { source.padding(.top, 4) }
+                .font(.caption)
+        }
+    }
+
+    private var symbol: String {
+        if isProcess { return "gauge.with.dots.needle.33percent" }
+        switch app.category {
+        case .aiTools, .aiCredit: return "sparkles"
+        case .cloudDrives: return "externaldrive.fill.badge.icloud"
+        case .developerTools: return "hammer.fill"
+        default: return "info.circle.fill"
+        }
+    }
+
+    private var tint: Color {
+        if isProcess { return ActivityRings.cpuColor }
+        switch app.category {
+        case .aiTools, .aiCredit: return .green
+        case .cloudDrives: return .gray
+        default: return .blue
+        }
+    }
+
+    @ViewBuilder private var source: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(app.audit.source).font(.caption)
+                if ProviderCatalog.info(for: app.kind).unofficial {
+                    Text("Unofficial")
+                        .font(.caption2.weight(.medium))
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(Capsule().fill(Color.orange.opacity(0.15)))
+                        .foregroundStyle(.orange)
+                        .help("Uses an undocumented source that can change or stop working without notice.")
                 }
+            }
+            HStack {
+                Text("Reviewed \(app.audit.reviewed) with \(app.audit.appVersion)")
+                if !isProcess, let installed = InstalledApp.shortVersion(bundleID: app.bundleID) {
+                    Text("· you have \(installed)")
+                }
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            if health.state == .needsReview {
+                Label("\(app.name) updated since this source was reviewed and it stopped working. ShinyDock keeps the last good value until it's checked.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange)
             }
         }
     }
@@ -518,7 +607,7 @@ private struct AppDetail: View {
     private var statusLine: String {
         switch health.state {
         case .notInstalled: return "\(app.name) isn't installed on this Mac."
-        case .off: return "Off. Turn it on to show info on the \(app.name) icon."
+        case .off: return "Off."
         case .working:
             let when = health.snapshot.map { " · updated \($0.fetchedAt.formatted(.relative(presentation: .named)))" } ?? ""
             return "Working: \(health.summary)\(when)"

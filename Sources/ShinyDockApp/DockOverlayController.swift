@@ -271,7 +271,11 @@ final class DockOverlayController {
         var seen = Set<String>()
         for item in items {
             guard let bundleID = item.bundleID else { continue }
-            let snapshots = store.snapshots(for: .app(bundleID: bundleID))
+            let all = store.snapshots(for: .app(bundleID: bundleID))
+            // An app can have its category's info (usage, storage…) and CPU & memory on at
+            // once; the category's info is the one shown, CPU & memory only when it's alone.
+            let trait = all.filter { !$0.providerID.hasPrefix("proc-") }
+            let snapshots = trait.isEmpty ? all : trait
             guard !snapshots.isEmpty else { continue }
 
             let hovered = bundleID == hoveredBundleID
