@@ -144,7 +144,6 @@ public struct ClaudeUsageProvider: Provider {
     // MARK: - Response
 
     /// {"five_hour": {"utilization": 42.0, "resets_at": "<ISO8601>"}, "seven_day": {...}}.
-    /// `utilization` may be null for a window that hasn't started; that reads as 0%.
     public static func parse(_ data: Data) -> [Metric] {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
         let iso = ISO8601DateFormatter()
@@ -152,8 +151,9 @@ public struct ClaudeUsageProvider: Provider {
         let isoPlain = ISO8601DateFormatter()
         var metrics: [Metric] = []
         for (key, label) in [("five_hour", "5h"), ("seven_day", "Wk")] {
-            guard let window = root[key] as? [String: Any] else { continue }
-            let used = (window["utilization"] as? NSNumber)?.doubleValue ?? 0
+            // A missing or null window means this plan has no such limit: leave it out.
+            guard let window = root[key] as? [String: Any],
+                  let used = (window["utilization"] as? NSNumber)?.doubleValue else { continue }
             let resetString = window["resets_at"] as? String
             let resets = resetString.flatMap { iso.date(from: $0) ?? isoPlain.date(from: $0) }
             metrics.append(.gauge(label: label, fraction: min(max(used / 100, 0), 1), resetsAt: resets))

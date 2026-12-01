@@ -153,8 +153,9 @@ final class UsageSourceTests: XCTestCase {
     func testClaudeUsageResponseParse() {
         let json = #"{"five_hour":{"utilization":42.0,"resets_at":"2026-12-01T05:00:00.000Z"},"seven_day":{"utilization":null,"resets_at":null}}"#
         let metrics = ClaudeUsageProvider.parse(Data(json.utf8))
-        XCTAssertEqual(metrics.count, 2)
-        XCTAssertEqual(metrics.last, .gauge(label: "Wk", fraction: 0, resetsAt: nil))
+        XCTAssertEqual(metrics.count, 1)  // null window = no such limit on this plan
+        guard case .gauge(let label, _, _) = metrics.first else { return XCTFail("no gauge") }
+        XCTAssertEqual(label, "5h")
     }
 
     func testClaudeLoginParseAndHex() {

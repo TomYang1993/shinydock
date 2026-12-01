@@ -39,7 +39,7 @@ Apps fall into a few categories, and within a category people want the same one 
 
 | Category | The trait users care about | Chip shows | Examples |
 |---|---|---|---|
-| **AI tools** | How much usage is left before a limit | Tightest window as a percent bar + when it resets (`5h 42%`, `Wk 14%`) | Claude Code, Codex, Grok Bot, Cursor |
+| **AI tools** | How much usage is left before a limit | The shortest window as one bold percent (`42%`), the longest (weekly) as a small ring beside it. Only the windows the tool reports: a plan with no 5-hour limit shows just its weekly percent. Hover shows each window and its reset (`5h 42% 2h`) | Claude Code, Codex, Grok Bot, Cursor |
 | **AI API credit** | Money left on a prepaid account | Amount left, warning when low (`$4.20`) | DeepSeek, xAI API, OpenAI API |
 | **Cloud drives** | Storage used / free (and transfer quota where there is one) | Percent full or space free (`812 GB free`) | PikPak, Dropbox, Google Drive, iCloud |
 | **Developer tools** | What you're working on, and whether an update is waiting | Short text or a dot (`MyGame`, `Update`) | Xcode, Godot |

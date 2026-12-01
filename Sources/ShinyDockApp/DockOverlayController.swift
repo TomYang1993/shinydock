@@ -271,7 +271,7 @@ final class DockOverlayController {
     /// Collapsed: a strip on the bottom ~28% of the icon. Hovered: the bottom half.
     private func chipFrame(in iconRect: NSRect, expanded: Bool) -> NSRect {
         // TODO: handle left/right Dock orientation (read com.apple.dock "orientation").
-        let fraction: CGFloat = expanded ? 0.55 : 0.28
+        let fraction: CGFloat = expanded ? 0.62 : 0.3
         let height = max(12, iconRect.height * fraction)
         return NSRect(x: iconRect.minX + 2, y: iconRect.minY + 2, width: iconRect.width - 4, height: height)
     }
@@ -320,32 +320,16 @@ struct ChipView: View, Equatable {
 
     @ViewBuilder
     private func content(metrics: [Metric], worst: Status) -> some View {
-        let lines = Group {
-            if expanded {
-                VStack(alignment: .leading, spacing: 1) {
-                    ForEach(Array(metrics.prefix(4).enumerated()), id: \.offset) { _, metric in
-                        text(for: metric)
-                    }
-                }
+        let windows = UsageWindow.from(metrics)
+        Group {
+            if !windows.isEmpty {
+                if expanded { usageDetail(windows) } else { usageCompact(windows) }
             } else {
-                HStack(spacing: 3) {
-                    ForEach(Array(metrics.prefix(2).enumerated()), id: \.offset) { _, metric in
-                        text(for: metric)
-                    }
-                }
+                textChip(metrics: metrics, worst: worst)
             }
         }
-        HStack(spacing: 2) {
-            if worst >= .warning {
-                Circle().fill(worst == .critical ? Color.red : Color.orange)
-                    .frame(width: 5, height: 5)
-                    .overlay(Circle().stroke(appearance.halo ?? .clear, lineWidth: 0.5))
-            }
-            lines
-        }
-        .font(.system(size: 9, weight: .bold, design: .rounded))
-        .monospacedDigit()
         .foregroundStyle(appearance.text)
+        .monospacedDigit()
         .lineLimit(1)
         .minimumScaleFactor(0.7)
         // Halo: tight shadow acts as an outline; the second, offset one gives the lift.
@@ -353,14 +337,83 @@ struct ChipView: View, Equatable {
         .shadow(color: (appearance.halo ?? .clear).opacity(0.5), radius: 1.2, x: 0, y: 0.8)
     }
 
+    // MARK: AI tools: one number and one ring
+
+    /// Resting chip for usage limits: the shortest window as a big percent, and the longest
+    /// (usually weekly) as a small ring beside it. A tool or plan with a single window shows
+    /// just that percent. Color only appears when a limit gets close.
+    private func usageCompact(_ windows: [UsageWindow]) -> some View {
+        let primary = windows.first!
+        let ring = windows.count > 1 ? windows.last : nil
+        return HStack(spacing: 3) {
+            if let ring {
+                UsageRing(fraction: ring.fraction, tint: tint(for: ring.fraction), track: appearance.text)
+                    .frame(width: 9, height: 9)
+            }
+            Text("\(primary.percent)%")
+                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                .foregroundStyle(tint(for: primary.fraction) ?? appearance.text)
+        }
+    }
+
+    /// Hover: one row per window: ring, name, percent, and time until it resets.
+    private func usageDetail(_ windows: [UsageWindow]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(windows.prefix(3), id: \.label) { window in
+                HStack(spacing: 3) {
+                    UsageRing(fraction: window.fraction, tint: tint(for: window.fraction), track: appearance.text)
+                        .frame(width: 7, height: 7)
+                    Text(window.label).font(.system(size: 8, weight: .semibold, design: .rounded)).opacity(0.8)
+                    Text("\(window.percent)%").font(.system(size: 9, weight: .bold, design: .rounded))
+                        .foregroundStyle(tint(for: window.fraction) ?? appearance.text)
+                    if let resetsAt = window.resetsAt {
+                        Text(Self.shortDuration(until: resetsAt))
+                            .font(.system(size: 8, weight: .medium, design: .rounded)).opacity(0.75)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Amber from 75%, red from 90%; nil means "use the normal text color".
+    private func tint(for fraction: Double) -> Color? {
+        fraction >= 0.9 ? Color(red: 1, green: 0.27, blue: 0.23) : fraction >= 0.75 ? Color(red: 1, green: 0.62, blue: 0.04) : nil
+    }
+
+    /// "2h", "3d", "45m": the time left until a reset, as short as possible.
+    static func shortDuration(until date: Date, now: Date = Date()) -> String {
+        let seconds = max(0, date.timeIntervalSince(now))
+        if seconds >= 86_400 { return "\(Int((seconds / 86_400).rounded()))d" }
+        if seconds >= 3600 { return "\(Int((seconds / 3600).rounded()))h" }
+        return "\(max(1, Int((seconds / 60).rounded())))m"
+    }
+
+    // MARK: Everything else: short text
+
+    private func textChip(metrics: [Metric], worst: Status) -> some View {
+        HStack(spacing: 2) {
+            if worst >= .warning {
+                Circle().fill(worst == .critical ? Color.red : Color.orange)
+                    .frame(width: 5, height: 5)
+                    .overlay(Circle().stroke(appearance.halo ?? .clear, lineWidth: 0.5))
+            }
+            if expanded {
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(Array(metrics.prefix(4).enumerated()), id: \.offset) { _, metric in text(for: metric) }
+                }
+            } else {
+                HStack(spacing: 3) {
+                    ForEach(Array(metrics.prefix(2).enumerated()), id: \.offset) { _, metric in text(for: metric) }
+                }
+            }
+        }
+        .font(.system(size: 9, weight: .bold, design: .rounded))
+    }
+
     private func text(for metric: Metric) -> Text {
         switch metric {
-        case .gauge(let label, let fraction, let resetsAt):
-            let value = Text("\(label) \(Int((fraction * 100).rounded()))%")
-            if expanded, let resetsAt {
-                return value + Text(" · \(resetsAt.formatted(.relative(presentation: .numeric, unitsStyle: .narrow)))")
-            }
-            return value
+        case .gauge(let label, let fraction, _):
+            return Text("\(label) \(Int((fraction * 100).rounded()))%")
         case .quantity(_, let value, let unit):
             return Text("\(value, specifier: value >= 100 ? "%.0f" : "%.1f")\(String(unit.prefix(1)))")
         case .text(_, let value):
@@ -369,6 +422,53 @@ struct ChipView: View, Equatable {
             return Text(value)
         case .status(let status, let message):
             return Text(status == .ok ? "✓" : String(message.prefix(10)))
+        }
+    }
+}
+
+/// A usage-limit window from a gauge metric, ordered shortest first ("5h" before "Wk").
+struct UsageWindow: Equatable {
+    let label: String
+    let fraction: Double
+    let resetsAt: Date?
+    let minutes: Int
+
+    var percent: Int { Int((fraction * 100).rounded()) }
+
+    static func from(_ metrics: [Metric]) -> [UsageWindow] {
+        metrics.compactMap { metric -> UsageWindow? in
+            guard case .gauge(let label, let fraction, let resetsAt) = metric else { return nil }
+            return UsageWindow(label: label, fraction: fraction, resetsAt: resetsAt, minutes: minutes(for: label))
+        }
+        .sorted { $0.minutes < $1.minutes }
+    }
+
+    /// "5h" -> 300, "Wk" -> 10080, "30m" -> 30; unknown labels sort last.
+    static func minutes(for label: String) -> Int {
+        let lower = label.lowercased()
+        if lower.hasPrefix("wk") || lower.hasPrefix("week") { return 10_080 }
+        if lower.hasPrefix("day") { return 1440 }
+        let digits = Int(lower.filter(\.isNumber)) ?? 0
+        if lower.hasSuffix("h") { return digits * 60 }
+        if lower.hasSuffix("d") { return digits * 1440 }
+        if lower.hasSuffix("m") { return digits }
+        return Int.max
+    }
+}
+
+/// Thin progress ring: a faint track in the text color, filled clockwise from the top.
+struct UsageRing: View {
+    let fraction: Double
+    let tint: Color?
+    let track: Color
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(track.opacity(0.28), lineWidth: 2)
+            Circle()
+                .trim(from: 0, to: max(0.02, min(fraction, 1)))
+                .stroke(tint ?? track, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
         }
     }
 }
