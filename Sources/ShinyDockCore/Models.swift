@@ -85,6 +85,8 @@ public enum ProviderError: Error, Sendable, CustomStringConvertible {
     case notImplemented(String)
     /// Not an error: the source has no data yet (e.g. waiting for Claude Code's first reply).
     case waiting(String)
+    /// The service asked us to slow down (HTTP 429). The scheduler waits at least 15 minutes.
+    case rateLimited(String)
 
     public var description: String {
         switch self {
@@ -92,6 +94,7 @@ public enum ProviderError: Error, Sendable, CustomStringConvertible {
         case .missingOption(let o): "Missing config option '\(o)'"
         case .appNotInstalled(let b): "App not installed: \(b)"
         case .permissionDenied(let p): "Permission needed: \(p)"
+        case .rateLimited(let m): m
         case .badResponse(let m): "Unexpected response: \(m)"
         case .commandFailed(let s): "Command exited with status \(s)"
         case .notImplemented(let m): "Not implemented: \(m)"

@@ -62,7 +62,7 @@ public struct ClaudeUsageProvider: Provider {
         switch status {
         case 200..<300: break
         case 401, 403: throw ProviderError.waiting("Sign in to Claude Code again")
-        case 429: throw ProviderError.badResponse("Usage endpoint is rate limiting, retrying later")
+        case 429: throw ProviderError.rateLimited("Anthropic asked for fewer checks. Showing the last numbers; trying again in 15 min")
         default: throw ProviderError.badResponse("HTTP \(status) from api.anthropic.com")
         }
         let metrics = Self.parse(data)

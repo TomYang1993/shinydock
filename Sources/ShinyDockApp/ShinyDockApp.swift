@@ -47,7 +47,8 @@ private struct MenuBarIcon: View {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
-    let store = SnapshotStore()
+    let store = SnapshotStore(persistTo: AppConfig.defaultURL.deletingLastPathComponent()
+        .appendingPathComponent("last-values.json"))
     @Published private(set) var config = AppConfig(providers: [])
     @Published private(set) var overlayEnabled = UserDefaults.standard.object(forKey: "overlayEnabled") as? Bool ?? true
     @Published private(set) var claudeCodeState = ClaudeCodeConnector.state

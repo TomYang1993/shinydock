@@ -35,5 +35,13 @@ public protocol Provider: Sendable {
     /// Seconds between successful refreshes.
     var refreshInterval: TimeInterval { get }
     var requiredPermissions: Set<Permission> { get }
+    /// Pointing at the icon refreshes the provider if its data is older than this. Network
+    /// sources keep their normal interval so hovering never hammers an API; cheap local
+    /// sources (CPU & memory) can refresh on every hover.
+    var hoverRefreshAge: TimeInterval { get }
     func fetch() async throws -> Snapshot
+}
+
+public extension Provider {
+    var hoverRefreshAge: TimeInterval { refreshInterval }
 }

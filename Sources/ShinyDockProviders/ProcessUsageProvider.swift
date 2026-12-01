@@ -11,6 +11,8 @@ public struct ProcessUsageProvider: Provider {
     public let displayName = "CPU & memory"
     public let target: TileTarget
     public let refreshInterval: TimeInterval
+    /// Local and cheap: fresh numbers every time you point at the icon.
+    public var hoverRefreshAge: TimeInterval { 5 }
     public let requiredPermissions: Set<Permission> = []
     let bundleID: String
 

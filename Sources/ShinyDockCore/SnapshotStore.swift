@@ -7,11 +7,28 @@ public final class SnapshotStore: ObservableObject {
     @Published public private(set) var snapshots: [String: Snapshot] = [:]
     @Published public private(set) var errors: [String: String] = [:]
 
-    public init() {}
+    /// Where the last good snapshots are kept between launches, so a restart (or a source
+    /// that is briefly unavailable, like a rate-limited API) still shows the last numbers.
+    private let fileURL: URL?
+
+    public init(persistTo fileURL: URL? = nil) {
+        self.fileURL = fileURL
+        if let fileURL, let data = try? Data(contentsOf: fileURL),
+           let saved = try? JSONDecoder().decode([String: Snapshot].self, from: data) {
+            snapshots = saved
+        }
+    }
 
     public func record(_ snapshot: Snapshot) {
         snapshots[snapshot.providerID] = snapshot
         errors[snapshot.providerID] = nil
+        save()
+    }
+
+    private func save() {
+        guard let fileURL, let data = try? JSONEncoder().encode(snapshots) else { return }
+        try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: fileURL, options: .atomic)
     }
 
     /// Keeps the last good snapshot so a flaky source shows stale data rather than nothing.
@@ -23,6 +40,7 @@ public final class SnapshotStore: ObservableObject {
     public func retain(providerIDs: Set<String>) {
         snapshots = snapshots.filter { providerIDs.contains($0.key) }
         errors = errors.filter { providerIDs.contains($0.key) }
+        save()
     }
 
     public func snapshots(for target: TileTarget) -> [Snapshot] {

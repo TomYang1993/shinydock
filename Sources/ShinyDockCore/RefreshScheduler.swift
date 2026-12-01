@@ -33,7 +33,8 @@ public actor RefreshScheduler {
                     if Self.userIsIdle { due = max(due, 3600) }
                     if ProcessInfo.processInfo.isLowPowerModeEnabled { due *= 3 }
                     let paused = await self.isPaused
-                    if !paused, elapsed >= due {
+                    let held = await self.isHeld(provider.id)
+                    if !paused, !held, elapsed >= due {
                         last = Date()
                         let ok = await self.fetch(provider)
                         backoff = ok ? 0 : min(max(backoff * 2, 30), 3600)
@@ -67,14 +68,26 @@ public actor RefreshScheduler {
         for provider in providers { await fetch(provider) }
     }
 
-    /// Refresh providers bound to a target, unless they ran in the last `seconds`.
-    /// Called when the user switches to an app, so its chip is fresh when they look at it.
+    /// Refresh providers bound to a target, unless they ran recently: within `seconds`, or
+    /// within the provider's own `hoverRefreshAge` if that is longer (network sources), or
+    /// while a failure backoff or a rate limit is in force.
+    /// Called when the user points at or switches to an app, so its chip is fresh.
     public func refreshNow(target: TileTarget, ifOlderThan seconds: TimeInterval) async {
         let now = Date()
         for provider in providers where provider.target == target {
-            if let last = lastFetch[provider.id], now.timeIntervalSince(last) < seconds { continue }
+            let minimumAge = max(seconds, provider.hoverRefreshAge)
+            if let last = lastFetch[provider.id], now.timeIntervalSince(last) < minimumAge { continue }
+            if isHeld(provider.id) { continue }
             await fetch(provider)
         }
+    }
+
+    /// No request before this time, shared by the timer loop and hover refreshes.
+    private var notBefore: [String: Date] = [:]
+    private var failures: [String: Int] = [:]
+
+    func isHeld(_ id: String) -> Bool {
+        notBefore[id].map { Date() < $0 } ?? false
     }
 
     public func stop() {
@@ -88,11 +101,18 @@ public actor RefreshScheduler {
         do {
             let snapshot = try await provider.fetch()
             await store.record(snapshot)
+            failures[provider.id] = nil
+            notBefore[provider.id] = nil
             return true
         } catch {
             await store.recordError(providerID: provider.id, message: String(describing: error))
             // "Waiting for data" is not a failure: keep the normal interval, no backoff.
             if case ProviderError.waiting = error { return true }
+            let count = (failures[provider.id] ?? 0) + 1
+            failures[provider.id] = count
+            var wait = min(30 * pow(2, Double(count - 1)), 3600)
+            if case ProviderError.rateLimited = error { wait = max(wait, 15 * 60) }
+            notBefore[provider.id] = Date().addingTimeInterval(wait)
             return false
         }
     }

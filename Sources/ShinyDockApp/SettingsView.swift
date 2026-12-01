@@ -175,7 +175,7 @@ private struct AppsTab: View {
                 ForEach(connected, id: \.providerID) { app in
                     let health = health(for: app)
                     Button { path.append(.app(app.providerID)) } label: {
-                        AppRow(app: app, subtitle: health.message ?? health.summary) {
+                        AppRow(app: app, subtitle: health.snapshot != nil ? health.summary : (health.message ?? health.summary)) {
                             HStack(spacing: 6) {
                                 Circle().fill(health.color).frame(width: 7, height: 7)
                                 Image(systemName: "chevron.right").foregroundStyle(.tertiary)

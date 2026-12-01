@@ -275,3 +275,23 @@ final class CategoryTests: XCTestCase {
         XCTAssertEqual(AppCatalog.category(appStoreType: "public.app-category.social-networking"), .communication)
     }
 }
+
+@MainActor
+final class SnapshotStoreTests: XCTestCase {
+    func testLastValuesSurviveARestart() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("shinydock-test-\(UUID().uuidString)/last-values.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let first = SnapshotStore(persistTo: url)
+        first.record(Snapshot(providerID: "claude-usage", target: .app(bundleID: "a"),
+                              metrics: [.gauge(label: "5h", fraction: 0.25, resetsAt: nil)], reliability: .unofficial))
+        first.recordError(providerID: "claude-usage", message: "slow down")
+        let second = SnapshotStore(persistTo: url)
+        XCTAssertEqual(second.snapshots["claude-usage"]?.metrics, [.gauge(label: "5h", fraction: 0.25, resetsAt: nil)])
+        XCTAssertNil(second.errors["claude-usage"])
+    }
+
+    func testRateLimitMessageIsPlain() {
+        XCTAssertEqual(String(describing: ProviderError.rateLimited("Try later")), "Try later")
+    }
+}
