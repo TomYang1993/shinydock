@@ -391,23 +391,26 @@ struct ChipView: View, Equatable {
         }
     }
 
-    /// Hover: one row per window: ring, name, percent, and time until it resets.
+    /// Hover: one clean row per window: ring, bold percent, and a small window name.
+    /// Reset times live in the menu-bar menu; the chip stays readable at a glance.
     private func usageDetail(_ windows: [UsageWindow]) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(windows.prefix(3), id: \.label) { window in
-                HStack(spacing: 3) {
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(windows.prefix(2), id: \.label) { window in
+                HStack(spacing: 4) {
                     UsageRing(fraction: window.fraction, tint: tint(for: window.fraction), track: appearance.text)
-                        .frame(width: 7, height: 7)
-                    Text(window.label).font(.system(size: 8, weight: .semibold, design: .rounded)).opacity(0.8)
-                    Text("\(window.percent)%").font(.system(size: 9, weight: .bold, design: .rounded))
+                        .frame(width: 9, height: 9)
+                    Text("\(window.percent)%")
+                        .font(.system(size: 12, weight: .heavy, design: .rounded))
                         .foregroundStyle(tint(for: window.fraction) ?? appearance.text)
-                    if let resetsAt = window.resetsAt {
-                        Text(Self.shortDuration(until: resetsAt))
-                            .font(.system(size: 8, weight: .medium, design: .rounded)).opacity(0.75)
-                    }
+                        .fixedSize()
+                    Text(window.label)
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .opacity(0.8)
+                        .fixedSize()
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Amber from 75%, red from 90%; nil means "use the normal text color".
