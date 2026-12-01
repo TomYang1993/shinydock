@@ -1,4 +1,4 @@
-# ShinyDock design
+# SmartDock design
 
 Live, useful information on macOS Dock icons: Claude/Codex usage windows on their icons, DeepSeek credit left, "update available" on Godot, the current Xcode project, alongside the native badges apps like Notion already show.
 
@@ -6,7 +6,7 @@ The goal is usefulness with almost no cost: a tiny background app that people fo
 
 ## 1. Product shape
 
-**A tiny, very efficient background app that adds small info chips to the real macOS Dock.** Nobody has to learn a new Dock. The Dock stays Apple's; ShinyDock only adds a little information on top of icons you already have.
+**A tiny, very efficient background app that adds small info chips to the real macOS Dock.** Nobody has to learn a new Dock. The Dock stays Apple's; SmartDock only adds a little information on top of icons you already have.
 
 | Part | Role | Status |
 |---|---|---|
@@ -35,7 +35,7 @@ The goal is usefulness with almost no cost: a tiny background app that people fo
 
 ### Design core: one trait per kind of app
 
-Apps fall into a few categories, and within a category people want the same one thing at a glance. ShinyDock is built around that: each **category defines a standard trait**, every connector in it fills that trait, and the chip shows it the same way on every icon in the category. A new app in a known category is then just "where do I read this trait for this app", and the user already knows how to read its chip.
+Apps fall into a few categories, and within a category people want the same one thing at a glance. SmartDock is built around that: each **category defines a standard trait**, every connector in it fills that trait, and the chip shows it the same way on every icon in the category. A new app in a known category is then just "where do I read this trait for this app", and the user already knows how to read its chip.
 
 | Category | The trait users care about | Chip shows | Examples |
 |---|---|---|---|
@@ -75,8 +75,8 @@ Each data source is a **Provider**. The hard part of this product is here, so ea
 Notes:
 
 - **Sources with no app in the Dock** (DeepSeek API) can be bound to any icon you choose, e.g. DeepSeek credit on your terminal or editor icon, or appear only in the menu.
-- **Secrets** (DeepSeek key, other API keys) live in the login Keychain under service `app.shinydock.secrets`, never in `config.json`.
-- **Reading another app's Keychain item** (Claude Code's token) shows a macOS consent prompt naming `security`. That's correct behavior; explain it in Settings. A declined prompt is not repeated until ShinyDock restarts.
+- **Secrets** (DeepSeek key, other API keys) live in the login Keychain under service `app.smartdock.secrets`, never in `config.json`.
+- **Reading another app's Keychain item** (Claude Code's token) shows a macOS consent prompt naming `security`. That's correct behavior; explain it in Settings. A declined prompt is not repeated until SmartDock restarts.
 - **Polling** is activity-based: each usage source runs every 5 minutes while the user has touched the Mac in the last 15 minutes, hourly otherwise, with exponential backoff on errors.
 - **Unofficial providers** are disabled by default, marked "(stale)" in the menu when they fail, keep showing the last good value on failure, and back off exponentially (30 s → 1 h).
 - **Generic first:** the `shell.json` provider means most new sources need no Swift at all. That's what makes this "generalized" rather than a list of hard-coded integrations.
@@ -96,18 +96,18 @@ Notes:
 
 ### Connecting to other tools' settings (Claude Code)
 
-The Keychain-free Claude Code connector works by editing one key, `statusLine`, in `~/.claude/settings.json`. macOS needs no extra permission for this (it is a plain file in the user's home folder and ShinyDock is not sandboxed), but users and organizations can guard that file, so Connect is defensive:
+The Keychain-free Claude Code connector works by editing one key, `statusLine`, in `~/.claude/settings.json`. macOS needs no extra permission for this (it is a plain file in the user's home folder and SmartDock is not sandboxed), but users and organizations can guard that file, so Connect is defensive:
 
 - **Ask first, show the exact change.** The confirm dialog shows the current and new status line command. A timestamped backup is saved before every write. Disconnect restores the exact previous value.
-- **Write through symlinks.** If settings.json is a symlink into a dotfiles repo, ShinyDock writes the target file instead of replacing the link.
+- **Write through symlinks.** If settings.json is a symlink into a dotfiles repo, SmartDock writes the target file instead of replacing the link.
 - **Detect what it can't fix, and say so** in Settings > Connections:
   - *Overridden by managed settings*: an organization's `/Library/Application Support/ClaudeCode/managed-settings.json` sets its own status line, which always wins.
   - *settings.json is read-only*: locked or not writable.
   - *Changed by something else*: we connected earlier but the command no longer runs the bridge (another tool, a sync, a manual edit). Offers Reconnect or Forget.
   - Verified after writing: if a guard or sync tool reverts the change immediately, Connect reports it.
-- **Manual fallback.** When ShinyDock can't or shouldn't write the file, it copies the exact JSON snippet and opens the file for the user to paste.
+- **Manual fallback.** When SmartDock can't or shouldn't write the file, it copies the exact JSON snippet and opens the file for the user to paste.
 - **Known limit:** a project's own `.claude/settings.json` status line overrides the user's while working in that project, so usage updates pause there. Settings shows when the last update arrived.
-- **Self-healing.** On launch, ShinyDock refreshes the bridge script and re-points the status line if the app moved or was reinstalled.
+- **Self-healing.** On launch, SmartDock refreshes the bridge script and re-points the status line if the app moved or was reinstalled.
 - **Alternative.** The Keychain/OAuth method stays available as an opt-in connection for users who can't change the status line.
 
 ## 4. Architecture
@@ -208,7 +208,7 @@ To verify on a Mac: Activity Monitor (CPU, Energy Impact, Idle Wake Ups) with th
 
 ## Dock geometry (measured 2026-12-01, macOS 27, 2x display)
 
-ShinyDock reads each Dock item's frame (the "tile") through Accessibility. Tiles touch (pitch = width). The drawn icon is not the tile; it was measured from full-screen captures (Finder's artwork edge, sub-pixel), then converted from artwork to icon square with the system squircle fraction (every app icon is the same squircle at 80.5% of its square on macOS 26+).
+SmartDock reads each Dock item's frame (the "tile") through Accessibility. Tiles touch (pitch = width). The drawn icon is not the tile; it was measured from full-screen captures (Finder's artwork edge, sub-pixel), then converted from artwork to icon square with the system squircle fraction (every app icon is the same squircle at 80.5% of its square on macOS 26+).
 
 | State | Items | Tile w × h (pt) | Artwork (pt) | Icon (pt) | 1.5w − 0.5h + 4 |
 |---|---|---|---|---|---|
@@ -221,5 +221,5 @@ ShinyDock reads each Dock item's frame (the "tile") through Accessibility. Tiles
 - The icon is centered in its tile both ways (within 0.4 pt). The extra height is padding split evenly above and below, not a dot area.
 - Usually tile = icon + 2 pt across, + 14 pt down. The 36-item state is taller than that and its icon smaller; `1.5w − 0.5h + 4` fits all rows.
 - Windows sit on whole points, so the chip is drawn at the exact fractional offset inside a whole-point panel.
-- The Dock resizes icons a beat after a launch or quit; ShinyDock re-reads at 0.35–4 s afterwards and on every hover change.
+- The Dock resizes icons a beat after a launch or quit; SmartDock re-reads at 0.35–4 s afterwards and on every hover change.
 - **The Dock snaps icons to whole points.** Size = the formula above rounded (43.24 → 43 pt), origin = the exact centered origin rounded to the nearest point. Verified on all 36 icons of a full-screen capture (11:09, 2x): every predicted icon center matched the measured one to the pixel. Without the snapping, icons were up to 1 px either side of the tile's exact center (Claude −0.9 px, ChatGPT +0.6 px).

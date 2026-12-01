@@ -17,7 +17,7 @@ public struct DockItem: Hashable, Sendable {
 }
 
 /// Reads the Dock's AX tree. Requires the Accessibility permission (not available to
-/// sandboxed / App Store apps), which is the main reason ShinyDock ships outside the App Store.
+/// sandboxed / App Store apps), which is the main reason SmartDock ships outside the App Store.
 public enum DockAccessibility {
     public static var isTrusted: Bool { AXIsProcessTrusted() }
 

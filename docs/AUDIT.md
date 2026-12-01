@@ -1,6 +1,6 @@
 # Source audit
 
-ShinyDock only offers info it has verified it can read. Every supported app lives in
+SmartDock only offers info it has verified it can read. Every supported app lives in
 `Sources/ShinyDockProviders/AppCatalog.swift` with the info options it can show and the
 result of its last review. This file is the checklist behind those entries.
 

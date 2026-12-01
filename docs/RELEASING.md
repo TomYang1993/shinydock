@@ -1,6 +1,6 @@
-# Releasing ShinyDock
+# Releasing SmartDock
 
-ShinyDock ships outside the Mac App Store: a Developer ID–signed, notarized app in a DMG.
+SmartDock ships outside the Mac App Store: a Developer ID–signed, notarized app in a DMG.
 People download it, drag it to Applications, and open it with no Gatekeeper warning.
 
 ## One-time setup (by hand)
@@ -11,11 +11,11 @@ People download it, drag it to Applications, and open it with no Gatekeeper warn
    team > Manage Certificates > + > *Developer ID Application*. It lands in your login
    keychain. Check with `security find-identity -v -p codesigning`.
 3. **Make an app-specific password** at account.apple.com > Sign-In and Security >
-   App-Specific Passwords (name it "ShinyDock notarization").
+   App-Specific Passwords (name it "SmartDock notarization").
 4. **Save notary credentials once** (Team ID is on developer.apple.com > Membership):
 
    ```sh
-   xcrun notarytool store-credentials ShinyDock --apple-id <your Apple ID> --team-id <TEAMID>
+   xcrun notarytool store-credentials SmartDock --apple-id <your Apple ID> --team-id <TEAMID>
    ```
 
    It asks for the app-specific password and keeps it in your keychain.
@@ -25,12 +25,12 @@ People download it, drag it to Applications, and open it with no Gatekeeper warn
 1. Set the version in `VERSION` (e.g. `1.0.0`). The build number is the commit count.
 2. Run `./scripts/release.sh`. It:
    - builds a universal binary (Apple silicon + Intel),
-   - assembles `dist/ShinyDock.app` (bundle ID `app.shinydock.ShinyDock`, icon, Info.plist),
-   - signs with hardened runtime and `Config/ShinyDock.entitlements`,
-   - makes `dist/ShinyDock-<version>.dmg`, notarizes it with Apple, staples the ticket,
+   - assembles `dist/SmartDock.app` (bundle ID `app.smartdock.SmartDock`, icon, Info.plist),
+   - signs with hardened runtime and `Config/SmartDock.entitlements`,
+   - makes `dist/SmartDock-<version>.dmg`, notarizes it with Apple, staples the ticket,
    - checks it with Gatekeeper (`spctl`), and also writes a `.zip` and SHA-256 sums.
    `./scripts/release.sh --skip-notarize` makes a signed build without waiting for Apple.
-3. Test the DMG on a Mac (or a new user account) that has never run ShinyDock: open it,
+3. Test the DMG on a Mac (or a new user account) that has never run SmartDock: open it,
    drag to Applications, launch, grant Accessibility.
 4. Upload the DMG (see below).
 
@@ -40,7 +40,7 @@ You don't need your own site. Options, simplest first:
 
 - **GitHub Releases**: create a release on a public repo and attach the DMG. The
   shinydock repo itself is private, so either make a small public repo just for releases
-  (e.g. `shinydock-releases`) or make the main one public.
+  (e.g. `smartdock-releases`) or make the main one public.
 - **A simple landing page later** (GitHub Pages, Netlify, Vercel): free, links to the
   GitHub release. Useful for a product page and a stable download link.
 

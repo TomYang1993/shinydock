@@ -1,7 +1,7 @@
 import Foundation
 import ShinyDockCore
 
-/// The curated list of apps ShinyDock supports. Nothing is open-ended: every app lists only
+/// The curated list of apps SmartDock supports. Nothing is open-ended: every app lists only
 /// the info we have verified we can read, and records when and against which app version
 /// that was last checked by hand (docs/AUDIT.md). Adding an app or an option means auditing
 /// it first, then adding it here.
@@ -31,7 +31,7 @@ public struct SupportedApp: Identifiable, Sendable {
     public let providerID: String
     public let info: [InfoOption]
     public let audit: Audit
-    /// Set when the app is supported in principle but needs a step outside ShinyDock first.
+    /// Set when the app is supported in principle but needs a step outside SmartDock first.
     public let requirement: String?
 
     public var id: String { bundleID }

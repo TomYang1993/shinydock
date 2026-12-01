@@ -49,7 +49,7 @@ public enum ProviderCategory: Int, CaseIterable, Sendable, Comparable {
 public struct ProviderInfo: Sendable {
     public enum Setup: Sendable {
         case none
-        /// Optional "live mode": Claude Code's status line feeds ShinyDock directly.
+        /// Optional "live mode": Claude Code's status line feeds SmartDock directly.
         case claudeCode
         /// An API key kept in the Keychain under the given option (default account).
         case apiKey(optionKey: String, defaultAccount: String)
@@ -71,7 +71,7 @@ public enum ProviderCatalog {
         case "claude.usage", "claude.statusline":
             return ProviderInfo(title: "Claude Code usage",
                                 detail: "5-hour and weekly limits, read with Claude Code's saved login. "
-                                    + "Read-only: ShinyDock never changes or renews your login.",
+                                    + "Read-only: SmartDock never changes or renews your login.",
                                 setup: .claudeCode, unofficial: true, category: .aiTools)
         case "codex.usage":
             return ProviderInfo(title: "Codex usage",
@@ -86,7 +86,7 @@ public enum ProviderCatalog {
         case "antigravity.usage":
             return ProviderInfo(title: "Antigravity usage",
                                 detail: "5-hour and weekly limits from the usage report of Google's agy tool. "
-                                    + "Uses agy's own sign-in; ShinyDock never reads Antigravity's login.",
+                                    + "Uses agy's own sign-in; SmartDock never reads Antigravity's login.",
                                 setup: .none, unofficial: true, category: .aiTools)
         case "dsh.usage":
             return ProviderInfo(title: "DeepSeek balance",
@@ -112,7 +112,7 @@ public enum ProviderCatalog {
                                 setup: .none, category: .other)
         case "shell.json":
             return ProviderInfo(title: "Custom script",
-                                detail: "Any command that prints ShinyDock's small JSON format.",
+                                detail: "Any command that prints SmartDock's small JSON format.",
                                 setup: .options(["command"]), category: .other)
         default:
             return ProviderInfo(title: kind, detail: "", setup: .none)

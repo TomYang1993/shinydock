@@ -6,7 +6,7 @@ import ShinyDockCore
 /// ~/.dsh/.dshw-usage.json: {"lastBalance": 91.80, "todayUsage": 1.2, "date": "2026-12-01", …}
 /// (amounts in CNY, the currency DeepSeek bills in).
 ///
-/// UNOFFICIAL and local: no network, no login, no Keychain. ShinyDock never opens the app's
+/// UNOFFICIAL and local: no network, no login, no Keychain. SmartDock never opens the app's
 /// credentials file next to it. As fresh as the app's last request.
 public struct DeepSeekHarnessUsageProvider: Provider {
     public let id: String

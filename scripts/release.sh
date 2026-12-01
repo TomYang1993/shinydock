@@ -1,6 +1,6 @@
 #!/bin/bash
-# Builds a ShinyDock download: universal app, signed with your Developer ID, notarized by
-# Apple, stapled, and packaged as dist/ShinyDock-<version>.dmg (plus a .zip).
+# Builds a SmartDock download: universal app, signed with your Developer ID, notarized by
+# Apple, stapled, and packaged as dist/SmartDock-<version>.dmg (plus a .zip).
 #
 #   ./scripts/release.sh                 # full release
 #   ./scripts/release.sh --skip-notarize # signed but not notarized (to test the build)
@@ -9,19 +9,19 @@
 #   1. Paid Apple Developer Program membership.
 #   2. A "Developer ID Application" certificate in your login keychain.
 #   3. Notary credentials saved once with:
-#        xcrun notarytool store-credentials ShinyDock --apple-id <you> --team-id <TEAMID>
+#        xcrun notarytool store-credentials SmartDock --apple-id <you> --team-id <TEAMID>
 #      (it asks for an app-specific password from account.apple.com and keeps it in the
 #      keychain; this script never sees it).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
-BUNDLE_ID="app.shinydock.ShinyDock"
-PROFILE="${NOTARY_PROFILE:-ShinyDock}"
+BUNDLE_ID="app.smartdock.SmartDock"
+PROFILE="${NOTARY_PROFILE:-SmartDock}"
 DIST="$ROOT/dist"
-APP="$DIST/ShinyDock.app"
-DMG="$DIST/ShinyDock-$VERSION.dmg"
-ZIP="$DIST/ShinyDock-$VERSION.zip"
+APP="$DIST/SmartDock.app"
+DMG="$DIST/SmartDock-$VERSION.dmg"
+ZIP="$DIST/SmartDock-$VERSION.zip"
 NOTARIZE=1
 [ "${1:-}" = "--skip-notarize" ] && NOTARIZE=0
 
@@ -41,7 +41,7 @@ mkdir -p "$DIST"
 
 # Hardened runtime + secure timestamp are required for notarization.
 codesign --force --timestamp --options runtime \
-  --entitlements "$ROOT/Config/ShinyDock.entitlements" \
+  --entitlements "$ROOT/Config/SmartDock.entitlements" \
   --identifier "$BUNDLE_ID" --sign "$IDENTITY" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 
@@ -49,7 +49,7 @@ codesign --verify --deep --strict --verbose=2 "$APP"
 STAGE="$(mktemp -d)"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname "ShinyDock" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+hdiutil create -volname "SmartDock" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
 rm -rf "$STAGE"
 codesign --force --timestamp --sign "$IDENTITY" "$DMG"
 

@@ -73,7 +73,7 @@ enum CodexAppServer {
 
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1"
         send(["id": 0, "method": "initialize",
-              "params": ["clientInfo": ["name": "shinydock", "title": "ShinyDock", "version": version]]])
+              "params": ["clientInfo": ["name": "smartdock", "title": "SmartDock", "version": version]]])
         guard let initialized = response(id: 0), initialized["error"] == nil else { return nil }
         send(["method": "initialized"])
         send(["id": 1, "method": "account/rateLimits/read"])

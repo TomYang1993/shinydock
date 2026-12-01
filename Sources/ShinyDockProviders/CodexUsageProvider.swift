@@ -4,9 +4,9 @@ import ShinyDockCore
 /// Codex 5-hour and weekly limits, trying the most stable source first:
 ///
 /// 1. `codex app-server`, Codex's own JSON-RPC interface: `account/rateLimits/read`.
-///    First-party and read-only; ShinyDock never starts a thread or runs a command.
+///    First-party and read-only; SmartDock never starts a thread or runs a command.
 /// 2. ~/.codex/auth.json plus chatgpt.com/backend-api/wham/usage (UNOFFICIAL, read-only:
-///    ShinyDock never refreshes or writes the token).
+///    SmartDock never refreshes or writes the token).
 /// 3. The newest session log in ~/.codex/sessions (UNOFFICIAL format; only as fresh as the
 ///    last Codex reply).
 public struct CodexUsageProvider: Provider {

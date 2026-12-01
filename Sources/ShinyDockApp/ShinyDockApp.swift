@@ -19,7 +19,7 @@ struct ShinyDockApp: App {
         .menuBarExtraStyle(.menu)
 
         // All configuration lives here: connections, per-icon look, general options.
-        Window("ShinyDock Settings", id: SettingsView.windowID) {
+        Window("SmartDock Settings", id: SettingsView.windowID) {
             SettingsView(delegate: appDelegate, store: appDelegate.store)
         }
         .windowResizability(.contentSize)
@@ -27,7 +27,7 @@ struct ShinyDockApp: App {
     }
 }
 
-/// Our template icon when running as ShinyDock.app (copied in by scripts/run-app.sh);
+/// Our template icon when running as SmartDock.app (copied in by scripts/run-app.sh);
 /// an SF Symbol when running unbundled via `swift run`.
 private struct MenuBarIcon: View {
     var body: some View {
@@ -62,11 +62,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
     /// Builds before 1.0 used the shared URL session, which kept a response cache and cookie
     /// store on disk. Requests are ephemeral now; delete what those builds left, once.
+    /// The app used to be called ShinyDock. Once: move its folder in Application Support
+    /// (config, last values, Claude Code bridge) to SmartDock, leaving a link at the old path
+    /// so a Claude Code status line set up before still finds its script, and copy settings
+    /// from the old preferences domain. Keychain items move on first use (KeychainStore).
+    private func migrateFromShinyDock() {
+        let key = "migratedFromShinyDock"
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: key) else { return }
+        let fm = FileManager.default
+        let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let old = support.appendingPathComponent("ShinyDock")
+        let new = support.appendingPathComponent("SmartDock")
+        let oldIsFolder = (try? old.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == false
+            && fm.fileExists(atPath: old.path)
+        if oldIsFolder, !fm.fileExists(atPath: new.path) {
+            do {
+                try fm.moveItem(at: old, to: new)
+                try fm.createSymbolicLink(at: old, withDestinationURL: new)
+            } catch {
+                NSLog("SmartDock: couldn't move the old ShinyDock folder: \(error)")
+            }
+        }
+        if let previous = defaults.persistentDomain(forName: "app.shinydock.ShinyDock") {
+            for (name, value) in previous where defaults.object(forKey: name) == nil {
+                defaults.set(value, forKey: name)
+            }
+        }
+        defaults.set(true, forKey: key)
+    }
+
     private func removeOldHTTPStorage() {
         let key = "removedOldHTTPStorage"
         guard !UserDefaults.standard.bool(forKey: key) else { return }
         let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
-        let id = Bundle.main.bundleIdentifier ?? "app.shinydock.ShinyDock"
+        let id = Bundle.main.bundleIdentifier ?? "app.smartdock.SmartDock"
         for folder in ["Caches/\(id)", "HTTPStorages/\(id)", "HTTPStorages/\(id).binarycookies"] {
             try? FileManager.default.removeItem(at: library.appendingPathComponent(folder))
         }
@@ -76,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)  // no Dock icon of our own
         signal(SIGPIPE, SIG_IGN)  // a helper (codex app-server) quitting early must not kill us
+        migrateFromShinyDock()
         removeOldHTTPStorage()
 
         // Once: switch older configs to the read-only login method for Claude and Codex.
@@ -112,7 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         return false
     }
 
-    /// Closing Settings must never quit: ShinyDock lives in the menu bar and the Dock overlay.
+    /// Closing Settings must never quit: SmartDock lives in the menu bar and the Dock overlay.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }
@@ -259,7 +290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
     func connectClaudeCode() {
         guard let bundledBridge else {
-            showMessage("Can't find the bridge script", "Build ShinyDock with scripts/run-app.sh so the script is bundled.")
+            showMessage("Can't find the bridge script", "Build SmartDock with scripts/run-app.sh so the script is bundled.")
             return
         }
         refreshClaudeCodeState()
@@ -272,8 +303,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         let change = ClaudeCodeConnector.proposedChange()
         let confirmed = confirm(
             title: "Turn on live mode?",
-            message: "ShinyDock will change one setting in ~/.claude/settings.json, the status line command. "
-                + "Your status line still looks the same; ShinyDock saves the usage numbers first, then runs your command.\n\n"
+            message: "SmartDock will change one setting in ~/.claude/settings.json, the status line command. "
+                + "Your status line still looks the same; SmartDock saves the usage numbers first, then runs your command.\n\n"
                 + "Now:\n\(change.before ?? "(no status line)")\n\n"
                 + "After:\n\(change.after)\n\n"
                 + "A backup is saved next to settings.json, and Turn Off puts it back.",
@@ -290,14 +321,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         refreshClaudeCodeState()
     }
 
-    /// Fallback when ShinyDock can't (or may not) write the file: the user pastes it.
+    /// Fallback when SmartDock can't (or may not) write the file: the user pastes it.
     func manualConnect(reason: String?, bundledBridge: URL? = nil) {
         if let bridge = bundledBridge ?? self.bundledBridge { try? ClaudeCodeConnector.installBridge(from: bridge) }
         let snippet = ClaudeCodeConnector.manualSnippet()
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "Add this to Claude Code's settings yourself"
-        alert.informativeText = (reason.map { "ShinyDock couldn't change the file: \($0)\n\n" } ?? "")
+        alert.informativeText = (reason.map { "SmartDock couldn't change the file: \($0)\n\n" } ?? "")
             + "Replace the \"statusLine\" entry in ~/.claude/settings.json with:\n\n\(snippet)"
         alert.addButton(withTitle: "Copy and Open File")
         alert.addButton(withTitle: "Copy")

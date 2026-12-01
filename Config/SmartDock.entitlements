@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- Hardened runtime: allow Apple Events so ShinyDock can ask Xcode for its open project
-       (macOS still asks the person once). Nothing else is needed: ShinyDock is not
+  <!-- Hardened runtime: allow Apple Events so SmartDock can ask Xcode for its open project
+       (macOS still asks the person once). Nothing else is needed: SmartDock is not
        sandboxed, and Accessibility and Screen Recording are granted by the person. -->
   <key>com.apple.security.automation.apple-events</key>
   <true/>

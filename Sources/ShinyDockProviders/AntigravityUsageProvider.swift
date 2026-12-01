@@ -9,7 +9,7 @@ import ShinyDockCore
 ///   {"window": "weekly", "remaining_fraction": 1, "reset_time": "…"}]}]}}}
 /// With several model groups, each window shows the group closest to its limit.
 ///
-/// Uses agy's own login; ShinyDock never reads Antigravity's credentials or its background
+/// Uses agy's own login; SmartDock never reads Antigravity's credentials or its background
 /// server's tokens. The report format is not documented, so it is marked unofficial.
 public struct AntigravityUsageProvider: Provider {
     public let id: String

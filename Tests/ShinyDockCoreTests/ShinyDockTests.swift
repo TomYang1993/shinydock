@@ -133,10 +133,10 @@ final class ClaudeCodeConnectorTests: XCTestCase {
     func testWrapsPreviousCommandAndKeepsOtherKeys() {
         let previous: [String: Any] = ["type": "command", "command": #"bash "/x/caveman's.sh""#, "padding": 1]
         let result = ClaudeCodeConnector.connectedStatusLine(
-            previous: previous, bridgePath: "/Users/t/Library/Application Support/ShinyDock/claude-statusline-bridge.sh")
+            previous: previous, bridgePath: "/Users/t/Library/Application Support/SmartDock/claude-statusline-bridge.sh")
         XCTAssertEqual(result["padding"] as? Int, 1)
         XCTAssertEqual(result["command"] as? String,
-                       #"'/Users/t/Library/Application Support/ShinyDock/claude-statusline-bridge.sh' 'bash "/x/caveman'\''s.sh"'"#)
+                       #"'/Users/t/Library/Application Support/SmartDock/claude-statusline-bridge.sh' 'bash "/x/caveman'\''s.sh"'"#)
         XCTAssertTrue(ClaudeCodeConnector.isBridge(result))
         XCTAssertFalse(ClaudeCodeConnector.isBridge(previous))
     }
@@ -324,7 +324,7 @@ final class CategoryTests: XCTestCase {
 final class SnapshotStoreTests: XCTestCase {
     func testLastValuesSurviveARestart() throws {
         let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("shinydock-test-\(UUID().uuidString)/last-values.json")
+            .appendingPathComponent("smartdock-test-\(UUID().uuidString)/last-values.json")
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let first = SnapshotStore(persistTo: url)
         first.record(Snapshot(providerID: "claude-usage", target: .app(bundleID: "a"),

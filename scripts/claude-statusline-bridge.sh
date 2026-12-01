@@ -1,10 +1,10 @@
 #!/bin/bash
-# Claude Code statusLine bridge for ShinyDock.
+# Claude Code statusLine bridge for SmartDock.
 #
 # Claude Code pipes a JSON blob to its statusLine command after each response. For Pro/Max
 # plans it includes `rate_limits.five_hour` / `rate_limits.seven_day` with `used_percentage`
 # and `resets_at` (documented: https://code.claude.com/docs/en/statusline). This script saves
-# that object to a file ShinyDock watches. No Keychain, no token, no network.
+# that object to a file SmartDock watches. No Keychain, no token, no network.
 #
 # Install in ~/.claude/settings.json:
 #   "statusLine": {"type": "command", "command": "~/projects/shinydock/scripts/claude-statusline-bridge.sh"}
@@ -12,7 +12,7 @@
 #   "command": "~/projects/shinydock/scripts/claude-statusline-bridge.sh 'npx ccusage statusline'"
 set -u
 input="$(cat)"
-out="$HOME/Library/Application Support/ShinyDock/claude-usage.json"
+out="$HOME/Library/Application Support/SmartDock/claude-usage.json"
 
 if command -v jq >/dev/null 2>&1; then
   limits="$(printf '%s' "$input" | jq -c '.rate_limits // empty' 2>/dev/null)"

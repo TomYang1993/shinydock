@@ -9,7 +9,7 @@ import ShinyDockCore
 ///    Keychain via /usr/bin/security) and ask the same undocumented endpoint Claude Code's
 ///    `/usage` view uses. UNOFFICIAL: it can change without notice.
 ///
-/// ShinyDock never refreshes or writes the token. Claude Code refreshes it whenever it runs;
+/// SmartDock never refreshes or writes the token. Claude Code refreshes it whenever it runs;
 /// if it has expired or is rejected, the chip asks you to open Claude Code instead.
 public struct ClaudeUsageProvider: Provider {
     public let id: String
@@ -48,7 +48,7 @@ public struct ClaudeUsageProvider: Provider {
     private func fetchFromEndpoint() async throws -> [Metric] {
         guard let login = Self.readLogin() else {
             if KeychainGate.declined {
-                throw ProviderError.waiting("Keychain access was declined. Quit and reopen ShinyDock to ask again")
+                throw ProviderError.waiting("Keychain access was declined. Quit and reopen SmartDock to ask again")
             }
             throw ProviderError.waiting("Sign in to Claude Code to see usage")
         }
@@ -94,7 +94,7 @@ public struct ClaudeUsageProvider: Provider {
     }
 
     /// Reads the item with Apple's `security` tool (the same way other usage meters do), so the
-    /// Keychain prompt names `security` and ShinyDock is never added to the item's access list.
+    /// Keychain prompt names `security` and SmartDock is never added to the item's access list.
     static func keychainItem(service: String) -> Data? {
         guard !KeychainGate.declined else { return nil }
         let process = Process()
@@ -110,7 +110,7 @@ public struct ClaudeUsageProvider: Provider {
         let data = out.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         killer.cancel()
-        // 44 = no such item. Anything else (Deny, timeout) stops asking until ShinyDock restarts,
+        // 44 = no such item. Anything else (Deny, timeout) stops asking until SmartDock restarts,
         // so a declined prompt never comes back every five minutes.
         if process.terminationStatus != 0 {
             if process.terminationStatus != 44 { KeychainGate.declined = true }

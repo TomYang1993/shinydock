@@ -1,7 +1,7 @@
 import Foundation
 import ShinyDockCore
 
-/// The escape hatch that makes ShinyDock generic: run any script that prints
+/// The escape hatch that makes SmartDock generic: run any script that prints
 ///
 ///     {"metrics": [{"type": "gauge", "label": "CPU", "fraction": 0.3},
 ///                  {"type": "text", "label": "Branch", "value": "main"},

@@ -36,7 +36,7 @@ final class DockOverlayController {
     private var settleAttempts = 0
     private var safetyTimer: Timer?
     private var mouseMonitor: Any?
-    /// Global monitors only see events sent to other apps. While ShinyDock itself is active
+    /// Global monitors only see events sent to other apps. While SmartDock itself is active
     /// (Settings open), mouse moves come to us instead, so a local monitor covers that case.
     private var localMouseMonitor: Any?
     private var workspaceObservers: [NSObjectProtocol] = []
@@ -433,7 +433,7 @@ final class DockOverlayController {
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.ignoresMouseEvents = true  // clicks, drags and right-clicks go to the real Dock
-        // NSPanel hides itself whenever its app stops being active. ShinyDock is normally never
+        // NSPanel hides itself whenever its app stops being active. SmartDock is normally never
         // active, but after Settings is opened it is, and leaving Settings would hide every
         // chip behind our back (and AppKit would bring stale ones back on the next activation).
         panel.hidesOnDeactivate = false

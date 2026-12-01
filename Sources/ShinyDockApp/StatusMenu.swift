@@ -23,7 +23,7 @@ struct StatusMenu: View {
         }
         .keyboardShortcut(",")
         Divider()
-        Button("Quit ShinyDock") { NSApplication.shared.terminate(nil) }
+        Button("Quit SmartDock") { NSApplication.shared.terminate(nil) }
             .keyboardShortcut("q")
     }
 }

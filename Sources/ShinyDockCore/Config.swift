@@ -57,17 +57,17 @@ public struct AppConfig: Codable, Sendable {
         self.categories = categories
     }
 
-    /// ~/Library/Application Support/ShinyDock/config.json
+    /// ~/Library/Application Support/SmartDock/config.json
     public static var defaultURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("ShinyDock/config.json")
+        return base.appendingPathComponent("SmartDock/config.json")
     }
 
     public static func load(from url: URL = defaultURL) throws -> AppConfig {
         try JSONDecoder().decode(AppConfig.self, from: Data(contentsOf: url))
     }
 
-    /// Drops sources ShinyDock no longer ships (PikPak via rclone, until PikPak offers an
+    /// Drops sources SmartDock no longer ships (PikPak via rclone, until PikPak offers an
     /// official API). Returns true if anything changed.
     @discardableResult
     public mutating func removeRetiredSources() -> Bool {

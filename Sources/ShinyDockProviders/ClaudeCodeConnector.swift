@@ -1,9 +1,9 @@
 import Foundation
 import ShinyDockCore
 
-/// Connects ShinyDock to Claude Code without the user editing files by hand.
+/// Connects SmartDock to Claude Code without the user editing files by hand.
 ///
-/// Connect: installs the bridge script to ~/Library/Application Support/ShinyDock/, backs up
+/// Connect: installs the bridge script to ~/Library/Application Support/SmartDock/, backs up
 /// ~/.claude/settings.json, and sets `statusLine.command` to the bridge, passing the user's
 /// previous status line command through so their status line looks the same.
 /// Disconnect: restores the exact previous `statusLine` value (or removes the key if there
@@ -77,7 +77,7 @@ public enum ClaudeCodeConnector {
         return (before, after)
     }
 
-    /// JSON to paste by hand when ShinyDock can't write the file.
+    /// JSON to paste by hand when SmartDock can't write the file.
     public static func manualSnippet() -> String {
         let change = proposedChange()
         let statusLine: [String: Any] = ["type": "command", "command": change.after]
@@ -105,7 +105,7 @@ public enum ClaudeCodeConnector {
 
     // MARK: - Connect / disconnect
 
-    /// `bundledBridge`: the script shipped inside ShinyDock.app (Contents/Resources).
+    /// `bundledBridge`: the script shipped inside SmartDock.app (Contents/Resources).
     public static func connect(bundledBridge: URL) throws {
         try installBridge(from: bundledBridge)
         guard isWritable else { throw ConnectError.readOnly }
@@ -277,13 +277,13 @@ public enum ClaudeCodeConnector {
         try data.write(to: target, options: .atomic)
     }
 
-    /// ~/.claude/settings.json.shinydock-<timestamp>.bak
+    /// ~/.claude/settings.json.smartdock-<timestamp>.bak
     static func backupSettings() throws {
         guard FileManager.default.fileExists(atPath: settingsURL.path) else { return }
         let source = resolvedSettingsURL
         let stamp = Int(Date().timeIntervalSince1970)
         let backup = settingsURL.deletingLastPathComponent()
-            .appendingPathComponent("settings.json.shinydock-\(stamp).bak")
+            .appendingPathComponent("settings.json.smartdock-\(stamp).bak")
         try FileManager.default.copyItem(at: source, to: backup)
     }
 }

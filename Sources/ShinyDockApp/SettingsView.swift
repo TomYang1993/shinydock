@@ -617,7 +617,7 @@ private struct SectionCard: View {
             }
             .font(.caption).foregroundStyle(.secondary)
             if health.state == .needsReview {
-                Label("\(app.name) updated since this source was reviewed and it stopped working. ShinyDock keeps the last good value until it's checked.",
+                Label("\(app.name) updated since this source was reviewed and it stopped working. SmartDock keeps the last good value until it's checked.",
                       systemImage: "exclamationmark.triangle.fill")
                     .font(.caption).foregroundStyle(.orange)
             }
@@ -703,9 +703,9 @@ private struct ClaudeCodeSetup: View {
             }
             return "Last live update \(last.formatted(.relative(presentation: .named)))."
         case .notConnected:
-            return "Not needed. For updates after every reply instead of every 5 minutes, ShinyDock can add itself to Claude Code's status line. It asks first and keeps a backup."
+            return "Not needed. For updates after every reply instead of every 5 minutes, SmartDock can add itself to Claude Code's status line. It asks first and keeps a backup."
         case .changedElsewhere:
-            return "The status line no longer runs ShinyDock. A dotfiles sync, another tool or a manual edit replaced it."
+            return "The status line no longer runs SmartDock. A dotfiles sync, another tool or a manual edit replaced it."
         case .managedOverride:
             return "Your organization's Claude Code settings set the status line, so live mode is off. Usage still works."
         case .readOnly:
@@ -784,7 +784,7 @@ private struct GeneralTab: View {
                     get: { delegate.launchAtLogin },
                     set: { delegate.launchAtLogin = $0 }))
                 Toggle("Show menu bar icon", isOn: $showMenuBarIcon)
-                Text("If you hide it, open ShinyDock again from Applications to bring it back.")
+                Text("If you hide it, open SmartDock again from Applications to bring it back.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             // Collapsed by default, like the Advanced rows in System Settings.

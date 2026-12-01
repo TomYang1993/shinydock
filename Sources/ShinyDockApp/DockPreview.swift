@@ -96,7 +96,7 @@ struct PreviewIcon: View {
 }
 
 /// A strip of Dock showing one app: at rest, when pointed at, and (for the fill) almost out.
-/// Live values are used when ShinyDock has them, otherwise sample ones.
+/// Live values are used when SmartDock has them, otherwise sample ones.
 struct DockPreview: View {
     let bundleID: String
     let look: OverlayLook

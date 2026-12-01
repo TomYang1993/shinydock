@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "ShinyDock",
+    name: "SmartDock",
     platforms: [.macOS("15.0")],
     products: [
-        .executable(name: "ShinyDock", targets: ["ShinyDockApp"]),
+        .executable(name: "SmartDock", targets: ["ShinyDockApp"]),
         .library(name: "ShinyDockCore", targets: ["ShinyDockCore"]),
         .library(name: "ShinyDockProviders", targets: ["ShinyDockProviders"]),
     ],
