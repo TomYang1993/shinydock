@@ -213,6 +213,14 @@ final class UsageSourceTests: XCTestCase {
         XCTAssertEqual(afterReset.metrics, [.gauge(label: "Wk", fraction: 0, resetsAt: nil)])
     }
 
+    func testLimitLabelsReadInWords() {
+        XCTAssertEqual(Metric.displayName("Wk"), "Weekly")
+        XCTAssertEqual(Metric.displayName("5h"), "5-hour")
+        XCTAssertTrue(Metric.isLimitWindow("5h"))
+        XCTAssertTrue(Metric.isLimitWindow("Wk"))
+        XCTAssertFalse(Metric.isLimitWindow("Used"))
+    }
+
     func testAntigravityUsageParse() throws {
         let json = #"""
         {"status": "SUCCESS", "command": {"name": "usage", "data": {"groups": [

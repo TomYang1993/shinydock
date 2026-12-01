@@ -47,6 +47,23 @@ public enum Metric: Hashable, Codable, Sendable {
     case status(Status, message: String)
 }
 
+extension Metric {
+    /// Words for a metric label in the interface. Labels stay short internally ("5h", "Wk")
+    /// because settings and providers key on them; people read "5-hour" and "Weekly".
+    public static func displayName(_ label: String) -> String {
+        switch label {
+        case "Wk": return "Weekly"
+        case "5h": return "5-hour"
+        default: return label
+        }
+    }
+
+    /// Usage-limit windows ("5h", "Wk", "30m"…) as opposed to other gauges like storage.
+    public static func isLimitWindow(_ label: String) -> Bool {
+        label == "Wk" || label.range(of: #"^\d+[mhd]$"#, options: .regularExpression) != nil
+    }
+}
+
 public struct Snapshot: Hashable, Codable, Sendable {
     public var providerID: String
     public var target: TileTarget

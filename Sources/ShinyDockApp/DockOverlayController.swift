@@ -524,7 +524,7 @@ struct ChipView: View, Equatable {
                         .font(.system(size: 12, weight: .heavy, design: .rounded))
                         .foregroundStyle(tint(for: window.fraction) ?? appearance.text)
                         .fixedSize()
-                    Text(window.label)
+                    Text(Metric.displayName(window.label))
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
                         .opacity(0.8)
                         .fixedSize()
@@ -572,7 +572,7 @@ struct ChipView: View, Equatable {
     private func text(for metric: Metric) -> Text {
         switch metric {
         case .gauge(let label, let fraction, _):
-            return Text("\(label) \(Int((fraction * 100).rounded()))%")
+            return Text("\(Metric.displayName(label)) \(Int((fraction * 100).rounded()))%")
         case .quantity(_, let value, let unit):
             return Text("\(value, specifier: value >= 100 ? "%.0f" : "%.1f")\(String(unit.prefix(1)))")
         case .text(_, let value):

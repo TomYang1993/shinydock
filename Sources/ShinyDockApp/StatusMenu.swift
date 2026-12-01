@@ -29,11 +29,16 @@ struct StatusMenu: View {
 }
 
 extension Snapshot {
-    /// One-line text for the menu, e.g. "5h 42% · Week 18%".
+    /// One line of text, e.g. "5-hour 58% left · Weekly 82% left", in the same terms as the
+    /// Dock fill (what's left).
     var summary: String {
         metrics.map { metric in
             switch metric {
-            case .gauge(let label, let fraction, _): return "\(label) \(Int((fraction * 100).rounded()))%"
+            case .gauge(let label, let fraction, _):
+                if Metric.isLimitWindow(label) {
+                    return "\(Metric.displayName(label)) \(Int(((1 - fraction) * 100).rounded()))% left"
+                }
+                return "\(label) \(Int((fraction * 100).rounded()))%"
             case .quantity(let label, let value, let unit): return "\(label) \(String(format: "%.2f", value)) \(unit)"
             case .text(let label, let value): return "\(label) \(value)"
             case .badge(let value): return value
