@@ -78,6 +78,8 @@ public actor RefreshScheduler {
             return true
         } catch {
             await store.recordError(providerID: provider.id, message: String(describing: error))
+            // "Waiting for data" is not a failure: keep the normal interval, no backoff.
+            if case ProviderError.waiting = error { return true }
             return false
         }
     }
