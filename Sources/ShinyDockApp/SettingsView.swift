@@ -20,7 +20,7 @@ struct SettingsView: View {
             GeneralTab(delegate: delegate)
                 .tabItem { Label("General", systemImage: "gearshape") }
         }
-        .frame(width: 680, height: 580)
+        .frame(minWidth: 860, idealWidth: 900, minHeight: 620, idealHeight: 680)
     }
 }
 
@@ -137,15 +137,17 @@ private struct AppsTab: View {
                 Text("Not installed").font(.callout).foregroundStyle(.tertiary)
             } else if isConnected {
                 Button { path = [.connected, .app(app.bundleID)] } label: {
-                    Label("Connected", systemImage: "checkmark").labelStyle(.titleAndIcon)
+                    Label("Connected", systemImage: "checkmark").labelStyle(.titleAndIcon).fixedSize()
                 }
-                .buttonStyle(CapsuleButtonStyle(prominent: false))
+                .glassButton(prominent: false)
             } else {
-                Button("Connect") {
+                Button {
                     delegate.setApp(app, enabled: true)
                     path = [.connected, .app(app.bundleID)]
+                } label: {
+                    Text("Connect").fixedSize()
                 }
-                .buttonStyle(CapsuleButtonStyle(prominent: true))
+                .glassButton(prominent: true)
             }
         }
     }
@@ -183,10 +185,9 @@ private struct AppsTab: View {
                 HStack(spacing: 6) {
                     Button { path.removeLast() } label: {
                         Image(systemName: "chevron.left").font(.body.weight(.semibold))
-                            .frame(width: 26, height: 26)
-                            .background(Circle().fill(Color.primary.opacity(0.06)))
                     }
-                    .buttonStyle(.plain)
+                    .glassButton(prominent: false)
+                    .keyboardShortcut(.cancelAction)
                     Text(title).font(.title2.weight(.semibold))
                 }
                 content()
@@ -247,7 +248,7 @@ private struct AppRow<Accessory: View>: View {
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
-            accessory
+            accessory.layoutPriority(1)
         }
         .contentShape(Rectangle())
     }
@@ -269,16 +270,33 @@ private struct Pill: View {
     }
 }
 
-private struct CapsuleButtonStyle: ButtonStyle {
-    let prominent: Bool
+extension View {
+    /// Liquid Glass buttons on macOS 26 (built with the macOS 26 SDK); standard bordered
+    /// capsule buttons before that. Labels never wrap.
+    @ViewBuilder
+    func glassButton(prominent: Bool) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            if prominent {
+                self.buttonStyle(.glassProminent).controlSize(.large)
+            } else {
+                self.buttonStyle(.glass).controlSize(.large)
+            }
+        } else {
+            fallbackButton(prominent: prominent)
+        }
+        #else
+        fallbackButton(prominent: prominent)
+        #endif
+    }
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.callout.weight(.medium))
-            .padding(.horizontal, 16).padding(.vertical, 6)
-            .background(Capsule().fill(Color.primary.opacity(prominent ? 0.12 : 0.05)))
-            .foregroundStyle(prominent ? .primary : .secondary)
-            .opacity(configuration.isPressed ? 0.6 : 1)
+    @ViewBuilder
+    private func fallbackButton(prominent: Bool) -> some View {
+        if prominent {
+            self.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
+        } else {
+            self.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
+        }
     }
 }
 
