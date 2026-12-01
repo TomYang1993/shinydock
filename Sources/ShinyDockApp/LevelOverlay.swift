@@ -5,13 +5,12 @@ import SwiftUI
 /// The one hover look for AI tools: the icon fills like a battery with what's LEFT in the
 /// shortest window (green, red at 20% left or less, like Apple's battery), as tinted glass with a bright
 /// straight top edge. The fill is masked by the app's real icon, so it hugs the artwork's exact
-/// shape and corners. One bold number; the weekly window is a small ring, no captions.
+/// shape and corners. One bold number, nothing else.
 struct LevelOverlay: View {
     let windows: [UsageWindow]
     let bundleID: String
 
     private var primary: UsageWindow { windows[0] }
-    private var weekly: UsageWindow? { windows.count > 1 ? windows.last : nil }
     private var left: Double { max(0, min(1, 1 - primary.fraction)) }
     private var color: Color { Self.levelColor(used: primary.fraction) }
 
@@ -45,12 +44,6 @@ struct LevelOverlay: View {
                     .frame(width: art.width * 0.9)
                     .position(x: art.midX, y: art.midY)
 
-                if let weekly {
-                    UsageRing(fraction: 1 - weekly.fraction, tint: Self.levelColor(used: weekly.fraction), track: .white)
-                        .frame(width: art.width * 0.18, height: art.width * 0.18)
-                        .shadow(color: .black.opacity(0.45), radius: 1.5)
-                        .position(x: art.minX + art.width * 0.17, y: art.minY + art.width * 0.17)
-                }
             }
         }
         .animation(.easeInOut(duration: 0.35), value: left)
