@@ -135,7 +135,8 @@ To verify on a Mac: Activity Monitor (CPU, Energy Impact, Idle Wake Ups) with th
 ### Rendering principles (usefulness over animation)
 
 - At most two values on a resting icon (e.g. `5h 42% · W 10%`), up to four on hover. The menu shows one line per source.
-- Color means state: neutral normally, orange ≥ 75 % used or low balance, red ≥ 90 %.
+- **The icon is never covered.** Text sits directly on the icon's lower edge. Its color is picked per icon from the icon's own pixels (black on light icons like Grok, white on dark or colorful ones like Claude), with a thin halo and soft drop shadow so it lifts off the artwork, and a faint fade behind the text only. Per-app overrides live in `config.json` `styles`.
+- State is a small dot (orange ≥ 75 % used or low balance, red ≥ 90 %), not colored text, which would vanish on matching icons.
 - Animate only changes: fade-in after the Dock settles, hover expand, value tick, threshold-crossing pulse. No idle animation, and nothing animates while the Dock is moving.
 
 ## 5. Roadmap

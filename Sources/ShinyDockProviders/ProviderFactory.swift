@@ -6,8 +6,6 @@ public enum ProviderFactory {
     public static func make(_ config: ProviderConfig) throws -> any Provider {
         let interval = config.refreshInterval
         switch config.kind {
-        case "demo":
-            return DemoProvider(id: config.id, target: config.target, refreshInterval: interval ?? 20)
         case "deepseek.balance":
             return DeepSeekBalanceProvider(
                 id: config.id, target: config.target, refreshInterval: interval ?? 1800,

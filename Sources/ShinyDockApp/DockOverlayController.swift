@@ -41,8 +41,11 @@ final class DockOverlayController {
     private let settleInterval: TimeInterval = 0.3
     private let safetyInterval: TimeInterval = 5
 
-    init(store: SnapshotStore) {
+    private let styles: [String: ChipStyle]
+
+    init(store: SnapshotStore, styles: [String: ChipStyle] = [:]) {
         self.store = store
+        self.styles = styles
     }
 
     // MARK: - Lifecycle
@@ -211,7 +214,8 @@ final class DockOverlayController {
             seen.insert(bundleID)
 
             let expanded = bundleID == hoveredBundleID
-            let view = ChipView(snapshots: snapshots, expanded: expanded)
+            let appearance = ChipAppearance.resolve(bundleID: bundleID, style: styles[bundleID])
+            let view = ChipView(snapshots: snapshots, expanded: expanded, appearance: appearance)
             let target = chipFrame(in: cocoaRect(for: item.frame), expanded: expanded)
             let panel = panels[bundleID] ?? makePanel()
             panels[bundleID] = panel
@@ -278,61 +282,86 @@ final class DockOverlayController {
     }
 }
 
-/// The on-icon rendering. Usefulness over animation: two values collapsed, up to four on hover.
+/// The on-icon rendering: text sits directly on the icon, no badge-like box.
+/// Readability comes from adaptive text color, a thin halo with a soft drop shadow (a light
+/// "lifted" look rather than heavy 3D), and a faint fade behind the text only. The icon
+/// itself is never covered. Warning/critical shows as a small colored dot, since colored
+/// text would vanish on matching icons (orange on Claude).
 struct ChipView: View, Equatable {
     let snapshots: [Snapshot]
     var expanded = false
+    var appearance: ChipAppearance = .fallback
 
     var body: some View {
         let metrics = snapshots.flatMap(\.metrics)
         let worst = snapshots.map(\.overallStatus).max() ?? .ok
-        Group {
-            if expanded {
-                VStack(alignment: .leading, spacing: 1) {
-                    ForEach(Array(metrics.prefix(4).enumerated()), id: \.offset) { _, metric in
-                        chip(for: metric)
-                    }
-                }
-            } else {
-                HStack(spacing: 3) {
-                    ForEach(Array(metrics.prefix(2).enumerated()), id: \.offset) { _, metric in
-                        chip(for: metric)
-                    }
-                }
+        ZStack(alignment: .bottom) {
+            if let scrim = appearance.scrim {
+                LinearGradient(colors: [scrim.opacity(0), scrim.opacity(appearance.scrimOpacity)],
+                               startPoint: .top, endPoint: .bottom)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
             }
+            content(metrics: metrics, worst: worst)
+                .padding(.horizontal, 3)
+                .padding(.bottom, 2)
         }
-        .font(.system(size: 8, weight: .semibold, design: .rounded))
-        .foregroundStyle(.white)
-        .padding(.horizontal, 3)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(tint(worst).opacity(0.85), in: RoundedRectangle(cornerRadius: expanded ? 6 : 9))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         // The only animation: values ticking and the hover expand, never idle motion.
         .animation(.easeInOut(duration: 0.3), value: metrics)
         .animation(.easeOut(duration: 0.15), value: expanded)
     }
 
     @ViewBuilder
-    private func chip(for metric: Metric) -> some View {
-        switch metric {
-        case .gauge(let label, let fraction, _):
-            Text("\(label) \(Int((fraction * 100).rounded()))%")
-        case .quantity(_, let value, let unit):
-            Text("\(value, specifier: value >= 100 ? "%.0f" : "%.1f")\(unit.prefix(1))")
-        case .text(_, let value):
-            Text(value).lineLimit(1).truncationMode(.tail)
-        case .badge(let value):
-            Text(value)
-        case .status(let status, let message):
-            Text(status == .ok ? "✓" : String(message.prefix(10)))
+    private func content(metrics: [Metric], worst: Status) -> some View {
+        let lines = Group {
+            if expanded {
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(Array(metrics.prefix(4).enumerated()), id: \.offset) { _, metric in
+                        text(for: metric)
+                    }
+                }
+            } else {
+                HStack(spacing: 3) {
+                    ForEach(Array(metrics.prefix(2).enumerated()), id: \.offset) { _, metric in
+                        text(for: metric)
+                    }
+                }
+            }
         }
+        HStack(spacing: 2) {
+            if worst >= .warning {
+                Circle().fill(worst == .critical ? Color.red : Color.orange)
+                    .frame(width: 5, height: 5)
+                    .overlay(Circle().stroke(appearance.halo ?? .clear, lineWidth: 0.5))
+            }
+            lines
+        }
+        .font(.system(size: 9, weight: .bold, design: .rounded))
+        .monospacedDigit()
+        .foregroundStyle(appearance.text)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        // Halo: tight shadow acts as an outline; the second, offset one gives the lift.
+        .shadow(color: (appearance.halo ?? .clear).opacity(0.9), radius: 0.6)
+        .shadow(color: (appearance.halo ?? .clear).opacity(0.5), radius: 1.2, x: 0, y: 0.8)
     }
 
-    private func tint(_ status: Status) -> Color {
-        switch status {
-        case .ok: return .black
-        case .info: return .blue
-        case .warning: return .orange
-        case .critical: return .red
+    private func text(for metric: Metric) -> Text {
+        switch metric {
+        case .gauge(let label, let fraction, let resetsAt):
+            let value = Text("\(label) \(Int((fraction * 100).rounded()))%")
+            if expanded, let resetsAt {
+                return value + Text(" · \(resetsAt.formatted(.relative(presentation: .numeric, unitsStyle: .narrow)))")
+            }
+            return value
+        case .quantity(_, let value, let unit):
+            return Text("\(value, specifier: value >= 100 ? "%.0f" : "%.1f")\(String(unit.prefix(1)))")
+        case .text(_, let value):
+            return Text(value)
+        case .badge(let value):
+            return Text(value)
+        case .status(let status, let message):
+            return Text(status == .ok ? "✓" : String(message.prefix(10)))
         }
     }
 }

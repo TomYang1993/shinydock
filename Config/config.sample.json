@@ -1,16 +1,6 @@
 {
   "providers": [
     {
-      "id": "demo",
-      "kind": "demo",
-      "target": {
-        "app": {
-          "bundleID": "com.apple.finder"
-        }
-      },
-      "refreshInterval": 20
-    },
-    {
       "id": "deepseek",
       "kind": "deepseek.balance",
       "target": {
@@ -70,7 +60,7 @@
         }
       },
       "refreshInterval": 60,
-      "enabled": false
+      "enabled": true
     },
     {
       "id": "claude-usage",
@@ -111,5 +101,13 @@
         "command": "df -k / | awk 'NR==2 {printf \"{\\\"metrics\\\":[{\\\"type\\\":\\\"gauge\\\",\\\"label\\\":\\\"Disk\\\",\\\"fraction\\\":%.2f}]}\", $3/$2}'"
       }
     }
-  ]
+  ],
+  "styles": {
+    "com.anysphere.sand": {
+      "text": "black"
+    },
+    "com.anthropic.claudefordesktop": {
+      "scrimOpacity": 0.25
+    }
+  }
 }

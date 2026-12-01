@@ -23,10 +23,35 @@ public struct ProviderConfig: Codable, Sendable, Hashable {
     public func option(_ key: String) -> String? { options?[key] }
 }
 
+/// Optional per-app look for chips, keyed by bundle id in config.json `styles`.
+/// Anything left out is chosen automatically from the icon's own colors.
+public struct ChipStyle: Codable, Sendable, Hashable {
+    /// "auto" (default), "black", "white", or a hex color like "#1A1A1A".
+    public var text: String?
+    /// "auto" (default), "none", or a hex color for the soft fade behind the text.
+    public var scrim: String?
+    /// 0...1, strength of the scrim. Default 0.35.
+    public var scrimOpacity: Double?
+    /// Thin outline + soft shadow so text lifts off the icon. Default true.
+    public var halo: Bool?
+
+    public init(text: String? = nil, scrim: String? = nil, scrimOpacity: Double? = nil, halo: Bool? = nil) {
+        self.text = text
+        self.scrim = scrim
+        self.scrimOpacity = scrimOpacity
+        self.halo = halo
+    }
+}
+
 public struct AppConfig: Codable, Sendable {
     public var providers: [ProviderConfig]
+    /// Per-app chip overrides, keyed by bundle id. Optional.
+    public var styles: [String: ChipStyle]?
 
-    public init(providers: [ProviderConfig]) { self.providers = providers }
+    public init(providers: [ProviderConfig], styles: [String: ChipStyle]? = nil) {
+        self.providers = providers
+        self.styles = styles
+    }
 
     /// ~/Library/Application Support/ShinyDock/config.json
     public static var defaultURL: URL {
@@ -46,11 +71,9 @@ public struct AppConfig: Codable, Sendable {
         try encoder.encode(self).write(to: url, options: .atomic)
     }
 
-    /// Mirrors Config/config.sample.json; written on first launch. Only the demo and Xcode
-    /// providers are on by default, so a first run needs no API keys.
+    /// Mirrors Config/config.sample.json; written on first launch. Only Xcode and the
+    /// Keychain-free Claude Code provider are on by default, so a first run needs no API keys.
     public static let sample = AppConfig(providers: [
-        ProviderConfig(id: "demo", kind: "demo", target: .app(bundleID: "com.apple.finder"),
-                       refreshInterval: 20),
         ProviderConfig(id: "xcode-project", kind: "xcode.activeWorkspace", target: .app(bundleID: "com.apple.dt.Xcode"),
                        refreshInterval: 300),
         ProviderConfig(id: "deepseek", kind: "deepseek.balance", target: .virtual(id: "deepseek"),
@@ -60,7 +83,7 @@ public struct AppConfig: Codable, Sendable {
         ProviderConfig(id: "codex-usage", kind: "codex.usage", target: .app(bundleID: "com.openai.codex"),
                        refreshInterval: 300, enabled: false),
         ProviderConfig(id: "claude-code", kind: "claude.statusline", target: .app(bundleID: "com.anthropic.claudefordesktop"),
-                       refreshInterval: 60, enabled: false),
+                       refreshInterval: 60),
         ProviderConfig(id: "claude-usage", kind: "claude.usage", target: .app(bundleID: "com.anthropic.claudefordesktop"),
                        refreshInterval: 300, enabled: false),
         ProviderConfig(id: "pikpak-storage", kind: "rclone.about", target: .virtual(id: "pikpak"),

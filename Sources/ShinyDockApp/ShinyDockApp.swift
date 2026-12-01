@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private var scheduler: RefreshScheduler?
     private var overlay: DockOverlayController?
     private var observers: [NSObjectProtocol] = []
+    private var styles: [String: ChipStyle] = [:]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)  // no Dock icon of our own
@@ -56,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             config = AppConfig.sample
             try? config.save()
         }
+        styles = config.styles ?? [:]
         let built = ProviderFactory.makeAll(config)
         for (id, message) in built.errors { store.recordError(providerID: id, message: message) }
 
@@ -95,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
     private func startOverlay() {
         guard overlay == nil else { return }
-        let overlay = DockOverlayController(store: store)
+        let overlay = DockOverlayController(store: store, styles: styles)
         overlay.start()
         self.overlay = overlay
     }
