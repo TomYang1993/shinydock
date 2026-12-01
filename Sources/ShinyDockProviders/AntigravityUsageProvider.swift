@@ -24,18 +24,19 @@ public struct AntigravityUsageProvider: Provider {
         self.refreshInterval = refreshInterval
     }
 
-    /// agy installs to ~/.local/bin, which a login shell may not have on PATH.
-    static var command: String {
+    /// Where agy installs (its own installer uses ~/.local/bin). Run directly, without a shell.
+    static var executable: URL? {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let candidates = ["\(home)/.local/bin/agy", "/opt/homebrew/bin/agy", "/usr/local/bin/agy"]
-        let agy = candidates.first { FileManager.default.isExecutableFile(atPath: $0) }.map { "'\($0)'" } ?? "agy"
-        return "\(agy) -p /usage --output-format json"
+        return ["\(home)/.local/bin/agy", "/opt/homebrew/bin/agy", "/usr/local/bin/agy"]
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
+            .map { URL(fileURLWithPath: $0) }
     }
 
     public func fetch() async throws -> Snapshot {
         let data: Data
         do {
-            data = try await Shell.run(Self.command, timeout: 60)
+            guard let agy = Self.executable else { throw ProviderError.notImplemented("agy") }
+            data = try await Shell.exec(agy, arguments: ["-p", "/usage", "--output-format", "json"], timeout: 60)
         } catch {
             throw ProviderError.waiting("Needs Antigravity's agy tool, signed in (run agy once in Terminal)")
         }

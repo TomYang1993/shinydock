@@ -5,11 +5,17 @@ import ShinyDockCore
 /// Runs a command through a login zsh so Homebrew/user PATH entries are available.
 public enum Shell {
     public static func run(_ command: String, timeout: TimeInterval = 20) async throws -> Data {
+        try await exec(URL(fileURLWithPath: "/bin/zsh"), arguments: ["-lc", command], timeout: timeout)
+    }
+
+    /// Runs a program directly, with fixed arguments: no shell, no profile scripts, nothing
+    /// in the arguments is ever interpreted.
+    public static func exec(_ executable: URL, arguments: [String], timeout: TimeInterval = 20) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 let process = Process()
-                process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-                process.arguments = ["-lc", command]
+                process.executableURL = executable
+                process.arguments = arguments
                 let stdout = Pipe()
                 process.standardOutput = stdout
                 process.standardError = FileHandle.nullDevice
@@ -71,19 +77,30 @@ public enum VersionCompare {
 }
 
 enum HTTP {
+    /// No disk cache and no cookie jar: responses can carry account data, and requests carry
+    /// sign-in tokens, so nothing is kept after the app quits.
+    static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: configuration)
+    }()
+
     /// GET that hands back the status code instead of throwing on non-2xx, so callers can
     /// tell "signed out" (401/403) from "slow down" (429).
     static func get(_ url: URL, headers: [String: String] = [:]) async throws -> (Data, Int) {
         var request = URLRequest(url: url, timeoutInterval: 20)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
         return (data, (response as? HTTPURLResponse)?.statusCode ?? -1)
     }
 
     static func getJSON(_ url: URL, headers: [String: String] = [:]) async throws -> Data {
         var request = URLRequest(url: url, timeoutInterval: 20)
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             let code = (response as? HTTPURLResponse)?.statusCode ?? -1
             throw ProviderError.badResponse("HTTP \(code) from \(url.host ?? "?")")
