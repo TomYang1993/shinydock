@@ -3,28 +3,17 @@ import ShinyDockCore
 import ShinyDockProviders
 import SwiftUI
 
-/// The whole menu-bar UI: one status line per provider, then a few settings.
+/// The whole menu-bar UI: show or hide the chips, Settings, Quit. The numbers live on the Dock.
 struct StatusMenu: View {
     @ObservedObject var delegate: AppDelegate
     @ObservedObject var store: SnapshotStore
     @Environment(\.openWindow) private var openWindow
-
-    private var providerIDs: [String] {
-        Array(Set(store.snapshots.keys).union(store.errors.keys)).sorted()
-    }
 
     var body: some View {
         if !DockAccessibility.isTrusted {
             Button("Allow Accessibility to show chips…") { DockAccessibility.requestTrust() }
             Divider()
         }
-        ForEach(providerIDs, id: \.self) { id in
-            Text(line(for: id))
-        }
-        if providerIDs.isEmpty {
-            Text("No connections yet")
-        }
-        Divider()
         Button(delegate.overlayEnabled ? "Hide Dock Chips" : "Show Dock Chips") {
             delegate.setOverlay(enabled: !delegate.overlayEnabled)
         }
@@ -36,16 +25,6 @@ struct StatusMenu: View {
         Divider()
         Button("Quit ShinyDock") { NSApplication.shared.terminate(nil) }
             .keyboardShortcut("q")
-    }
-
-    private func line(for id: String) -> String {
-        let name = delegate.config.providers.first { $0.id == id }
-            .map { ProviderCatalog.info(for: $0.kind).title } ?? id
-        if let snapshot = store.snapshots[id] {
-            let stale = store.errors[id] != nil ? " (stale)" : ""
-            return "\(name): \(snapshot.summary)\(stale)"
-        }
-        return "\(name): \(store.errors[id] ?? "waiting")"
     }
 }
 
