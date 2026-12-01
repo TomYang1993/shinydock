@@ -210,3 +210,32 @@ final class UsageSourceTests: XCTestCase {
         XCTAssertEqual(GrokBotUsageProvider.decodedName(url), "sand.client.slice.account.grok|u1.weekly-usage.cache")
     }
 }
+
+final class AppCatalogTests: XCTestCase {
+    func testEveryAppBuildsAndIsCurated() throws {
+        for app in AppCatalog.apps {
+            var options: [String: String]? = nil
+            if app.kind == "rclone.about" { options = ["remote": "pikpak:"] }
+            let config = ProviderConfig(id: app.providerID, kind: app.kind, target: .app(bundleID: app.bundleID),
+                                        options: options)
+            XCTAssertNoThrow(try ProviderFactory.make(config), app.name)
+            XCTAssertTrue(AppCatalog.isAppKind(app.kind))
+            XCTAssertFalse(app.info.isEmpty, app.name)
+        }
+        XCTAssertFalse(AppCatalog.isAppKind("deepseek.balance"))
+    }
+
+    func testFilteredProviderHidesLabels() async throws {
+        struct Stub: Provider {
+            let id = "s", displayName = "s", target = TileTarget.virtual(id: "s"), refreshInterval: TimeInterval = 60
+            let requiredPermissions: Set<Permission> = []
+            func fetch() async throws -> Snapshot {
+                Snapshot(providerID: id, target: target, metrics: [
+                    .gauge(label: "5h", fraction: 0.5, resetsAt: nil), .gauge(label: "Wk", fraction: 0.2, resetsAt: nil),
+                ], reliability: .local)
+            }
+        }
+        let snapshot = try await FilteredProvider(base: Stub(), hidden: ["5h"]).fetch()
+        XCTAssertEqual(snapshot.metrics, [.gauge(label: "Wk", fraction: 0.2, resetsAt: nil)])
+    }
+}

@@ -3,7 +3,8 @@ import ShinyDockCore
 import ShinyDockProviders
 import SwiftUI
 
-/// The Settings window: Connections (data sources), Appearance (per-icon chip look), General.
+/// The Settings window: Apps (grid of supported apps, each with its info and look),
+/// More Sources (API keys, scripts), General.
 struct SettingsView: View {
     static let windowID = "settings"
 
@@ -12,14 +13,14 @@ struct SettingsView: View {
 
     var body: some View {
         TabView {
+            AppsTab(delegate: delegate, store: store)
+                .tabItem { Label("Apps", systemImage: "square.grid.2x2") }
             ConnectionsTab(delegate: delegate, store: store)
-                .tabItem { Label("Connections", systemImage: "cable.connector") }
-            AppearanceTab(delegate: delegate)
-                .tabItem { Label("Appearance", systemImage: "paintbrush") }
+                .tabItem { Label("More Sources", systemImage: "cable.connector") }
             GeneralTab(delegate: delegate)
                 .tabItem { Label("General", systemImage: "gearshape") }
         }
-        .frame(width: 640, height: 520)
+        .frame(width: 680, height: 580)
     }
 }
 
@@ -45,6 +46,227 @@ struct DockApp: Hashable {
     }
 }
 
+// MARK: - Apps grid
+
+/// Every supported app as a tile; click one to choose what its chip shows and how it looks.
+/// Only curated, reviewed info is offered (AppCatalog, docs/AUDIT.md).
+private struct AppsTab: View {
+    @ObservedObject var delegate: AppDelegate
+    @ObservedObject var store: SnapshotStore
+    @State private var selected: String = AppCatalog.apps.first?.bundleID ?? ""
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10)], spacing: 10) {
+                    ForEach(AppCatalog.apps) { app in
+                        AppTile(app: app, health: health(for: app), selected: app.bundleID == selected)
+                            .onTapGesture { selected = app.bundleID }
+                    }
+                }
+                if let app = AppCatalog.app(bundleID: selected) {
+                    AppDetail(app: app, delegate: delegate, health: health(for: app))
+                }
+            }
+            .padding(16)
+        }
+    }
+
+    private func health(for app: SupportedApp) -> AppHealth {
+        AppHealth.evaluate(app: app, entry: delegate.entry(for: app),
+                           snapshot: delegate.entry(for: app).flatMap { store.snapshots[$0.id] },
+                           error: delegate.entry(for: app).flatMap { store.errors[$0.id] })
+    }
+}
+
+/// What the grid and detail say about one app, from config, the last fetch and the audit.
+struct AppHealth {
+    enum State { case notInstalled, off, working, waiting, stale, needsReview, failing }
+    let state: State
+    let summary: String
+    let message: String?
+    let snapshot: Snapshot?
+
+    static func evaluate(app: SupportedApp, entry: ProviderConfig?, snapshot: Snapshot?, error: String?) -> AppHealth {
+        guard InstalledApp.url(bundleID: app.bundleID) != nil else {
+            return AppHealth(state: .notInstalled, summary: "Not installed", message: nil, snapshot: nil)
+        }
+        guard let entry, entry.enabled ?? true else {
+            return AppHealth(state: .off, summary: "Off", message: nil, snapshot: nil)
+        }
+        let updatedSinceReview = AppCatalog.isNewerThanAudit(app) == true
+        switch (snapshot, error) {
+        case (let snapshot?, nil):
+            return AppHealth(state: .working, summary: snapshot.summary, message: nil, snapshot: snapshot)
+        case (let snapshot?, let error?):
+            return AppHealth(state: updatedSinceReview ? .needsReview : .stale, summary: snapshot.summary + " (old)",
+                             message: error, snapshot: snapshot)
+        case (nil, let error?):
+            if updatedSinceReview { return AppHealth(state: .needsReview, summary: "Needs review", message: error, snapshot: nil) }
+            let waiting = error.hasPrefix("Waiting") || error.hasPrefix("Open") || error.hasPrefix("Sign in")
+                || error.contains("Keychain") || error.contains("expired")
+            return AppHealth(state: waiting ? .waiting : .failing, summary: waiting ? "Needs a step" : "Not working",
+                             message: error, snapshot: nil)
+        case (nil, nil):
+            return AppHealth(state: .waiting, summary: "Checking…", message: nil, snapshot: nil)
+        }
+    }
+
+    var color: Color {
+        switch state {
+        case .working: .green
+        case .notInstalled, .off: .secondary
+        case .waiting, .stale, .needsReview: .orange
+        case .failing: .red
+        }
+    }
+}
+
+private struct AppTile: View {
+    let app: SupportedApp
+    let health: AppHealth
+    let selected: Bool
+
+    var body: some View {
+        VStack(spacing: 6) {
+            AppIcon(bundleID: app.bundleID)
+                .frame(width: 48, height: 48)
+                .opacity(health.state == .notInstalled || health.state == .off ? 0.45 : 1)
+            Text(app.name).font(.callout.weight(.medium)).lineLimit(1)
+            HStack(spacing: 4) {
+                Circle().fill(health.color).frame(width: 6, height: 6)
+                Text(health.summary).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 10)
+            .fill(selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.04)))
+        .overlay(RoundedRectangle(cornerRadius: 10)
+            .stroke(selected ? Color.accentColor : .clear, lineWidth: 1.5))
+        .contentShape(Rectangle())
+    }
+}
+
+private struct AppIcon: View {
+    let bundleID: String
+
+    var body: some View {
+        if let url = InstalledApp.url(bundleID: bundleID) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().interpolation(.high)
+        } else {
+            RoundedRectangle(cornerRadius: 11).fill(Color.primary.opacity(0.08))
+                .overlay(Image(systemName: "questionmark.app.dashed").font(.title2).foregroundStyle(.secondary))
+        }
+    }
+}
+
+/// A titled, rounded group used in the app detail (a Form can't size itself inside a ScrollView).
+private struct Card<Content: View>: View {
+    let title: String?
+    @ViewBuilder let content: Content
+
+    init(_ title: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let title { Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary) }
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.04)))
+    }
+}
+
+private struct AppDetail: View {
+    let app: SupportedApp
+    @ObservedObject var delegate: AppDelegate
+    let health: AppHealth
+
+    private var entry: ProviderConfig? { delegate.entry(for: app) }
+    private var enabled: Bool { entry.map { $0.enabled ?? true } ?? false }
+    private var hidden: Set<String> {
+        Set((entry?.option("hide") ?? "").split(separator: ",").map(String.init))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Card {
+                HStack(spacing: 12) {
+                    AppIcon(bundleID: app.bundleID).frame(width: 36, height: 36)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(app.name).font(.title3.weight(.semibold))
+                        Text("\(app.category.title): \(app.category.trait.lowercased())")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Toggle("Show on Dock", isOn: Binding(
+                        get: { enabled }, set: { delegate.setApp(app, enabled: $0) }))
+                        .toggleStyle(.switch)
+                        .disabled(health.state == .notInstalled)
+                }
+                HStack(spacing: 6) {
+                    Circle().fill(health.color).frame(width: 7, height: 7)
+                    Text(statusLine).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+                if let requirement = app.requirement, health.state != .working {
+                    Label(requirement, systemImage: "wrench.and.screwdriver").font(.caption)
+                }
+            }
+
+            if enabled {
+                Card("Show") {
+                    ForEach(app.info) { option in
+                        let shown = !hidden.contains(option.label)
+                        let lastShown = shown && app.info.filter { !hidden.contains($0.label) }.count == 1
+                        Toggle(option.title, isOn: Binding(
+                            get: { shown }, set: { delegate.setInfo(app, label: option.label, shown: $0) }))
+                            .disabled(lastShown)
+                    }
+                }
+                if app.kind == "claude.usage" {
+                    Card("Live mode") { ClaudeCodeSetup(delegate: delegate) }
+                }
+                Card("Look") {
+                    StyleEditor(bundleID: app.bundleID,
+                                style: delegate.config.styles?[app.bundleID] ?? ChipStyle(), delegate: delegate)
+                }
+            }
+
+            Card("Source") {
+                Text(app.audit.source).font(.caption)
+                HStack {
+                    Text("Reviewed \(app.audit.reviewed) with \(app.audit.appVersion)")
+                    if let installed = InstalledApp.shortVersion(bundleID: app.bundleID) {
+                        Text("· you have \(installed)")
+                    }
+                }
+                .font(.caption).foregroundStyle(.secondary)
+                if health.state == .needsReview {
+                    Label("\(app.name) updated since this source was reviewed and it stopped working. ShinyDock keeps the last good value until it's checked.",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+            }
+        }
+    }
+
+    private var statusLine: String {
+        switch health.state {
+        case .notInstalled: return "\(app.name) isn't installed on this Mac."
+        case .off: return "Off. Turn it on to show info on the \(app.name) icon."
+        case .working:
+            let when = health.snapshot.map { " · updated \($0.fetchedAt.formatted(.relative(presentation: .named)))" } ?? ""
+            return "Working: \(health.summary)\(when)"
+        default: return health.message ?? health.summary
+        }
+    }
+}
+
 // MARK: - Connections
 
 private struct ConnectionsTab: View {
@@ -54,7 +276,8 @@ private struct ConnectionsTab: View {
 
     /// Connections grouped by app category, in category order (docs/DESIGN.md, section 2).
     private var groups: [(category: ProviderCategory, entries: [ProviderConfig])] {
-        let byCategory = Dictionary(grouping: delegate.config.providers) {
+        let others = delegate.config.providers.filter { !AppCatalog.isAppKind($0.kind) }
+        let byCategory = Dictionary(grouping: others) {
             ProviderCatalog.info(for: $0.kind).category
         }
         return ProviderCategory.allCases.compactMap { category in
@@ -79,7 +302,7 @@ private struct ConnectionsTab: View {
                 }
             }
             Section {
-                Text("Turn a source on, choose which Dock icon shows it, and finish any setup it needs.")
+                Text("Sources without their own app: API credit, update checks and your own scripts. Choose which Dock icon shows each one.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -330,39 +553,6 @@ private struct OptionField: View {
 }
 
 // MARK: - Appearance
-
-private struct AppearanceTab: View {
-    @ObservedObject var delegate: AppDelegate
-
-    /// Apps that currently have a chip (enabled providers bound to an app icon).
-    private var bundleIDs: [String] {
-        let ids = delegate.config.providers.compactMap { entry -> String? in
-            guard entry.enabled ?? true, case .app(let id) = entry.target else { return nil }
-            return id
-        }
-        return Array(Set(ids)).sorted { DockApp.name(for: $0) < DockApp.name(for: $1) }
-    }
-
-    var body: some View {
-        Form {
-            if bundleIDs.isEmpty {
-                Text("Turn on a connection with a Dock icon to style its chip here.")
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(bundleIDs, id: \.self) { bundleID in
-                Section(DockApp.name(for: bundleID)) {
-                    StyleEditor(bundleID: bundleID, style: delegate.config.styles?[bundleID] ?? ChipStyle(),
-                                delegate: delegate)
-                }
-            }
-            Section {
-                Text("Auto picks black or white text from each icon's own colors, with a thin outline and a faint fade behind the text.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
-    }
-}
 
 private struct StyleEditor: View {
     let bundleID: String

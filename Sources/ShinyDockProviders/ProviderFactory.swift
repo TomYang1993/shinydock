@@ -42,7 +42,13 @@ public enum ProviderFactory {
         var providers: [any Provider] = []
         var errors: [String: String] = [:]
         for entry in config.providers where entry.enabled ?? true {
-            do { providers.append(try make(entry)) } catch { errors[entry.id] = String(describing: error) }
+            do {
+                let provider = try make(entry)
+                let hidden = Set((entry.option("hide") ?? "").split(separator: ",").map(String.init))
+                providers.append(hidden.isEmpty ? provider : FilteredProvider(base: provider, hidden: hidden))
+            } catch {
+                errors[entry.id] = String(describing: error)
+            }
         }
         return (providers, errors)
     }

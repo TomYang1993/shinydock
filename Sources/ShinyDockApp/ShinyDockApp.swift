@@ -110,6 +110,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         saveAndReloadProviders()
     }
 
+    // MARK: - Supported apps (Settings grid)
+
+    func entry(for app: SupportedApp) -> ProviderConfig? {
+        config.providers.first { $0.id == app.providerID } ?? config.providers.first { $0.kind == app.kind }
+    }
+
+    func setApp(_ app: SupportedApp, enabled: Bool) {
+        if let existing = entry(for: app) {
+            updateProvider(existing.id) { $0.enabled = enabled }
+        } else {
+            config.providers.append(ProviderConfig(
+                id: app.providerID, kind: app.kind, target: .app(bundleID: app.bundleID), enabled: enabled,
+                options: app.kind == "rclone.about" ? ["remote": "pikpak:"] : nil))
+            saveAndReloadProviders()
+        }
+    }
+
+    /// Show or hide one piece of info (a metric label) on an app's chip.
+    func setInfo(_ app: SupportedApp, label: String, shown: Bool) {
+        guard let existing = entry(for: app) else { return }
+        updateProvider(existing.id) { config in
+            var hidden = Set((config.option("hide") ?? "").split(separator: ",").map(String.init))
+            if shown { hidden.remove(label) } else { hidden.insert(label) }
+            var options = config.options ?? [:]
+            options["hide"] = hidden.isEmpty ? nil : hidden.sorted().joined(separator: ",")
+            config.options = options.isEmpty ? nil : options
+        }
+    }
+
     func updateStyle(bundleID: String, _ change: (inout ChipStyle) -> Void) {
         var styles = config.styles ?? [:]
         var style = styles[bundleID] ?? ChipStyle()
