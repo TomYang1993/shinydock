@@ -72,7 +72,7 @@ public enum AppCatalog {
             info: [.init(label: "5h", title: "5-hour limit"), .init(label: "Wk", title: "Weekly limit")],
             audit: .init(appVersion: "2.36.0 (agy 1.5.16)", reviewed: "2026-12-01",
                          source: "Google's agy tool: agy -p /usage --output-format json (unofficial format, runs no model turn)."),
-            requirement: "Needs Google's agy tool, signed in."),
+            requirement: "Needs Google's Antigravity CLI (agy), a separate install from the app: see antigravity.google/docs/getting-started, then run agy once to sign in."),
         SupportedApp(
             name: "DeepSeek Harness", bundleID: "com.deepseek.dsh", category: .aiTools,
             kind: "dsh.usage", providerID: "dsh-balance",
@@ -88,6 +88,15 @@ public enum AppCatalog {
                          source: "Xcode's own scripting interface (asks once to control Xcode)."),
             requirement: nil),
     ]
+
+    /// Whether a source can run on this Mac at all (its helper tool is installed). When it
+    /// can't, the app falls back to CPU & memory and its card says what's missing.
+    public static func isAvailable(kind: String) -> Bool {
+        switch kind {
+        case "antigravity.usage": return AntigravityUsageProvider.executable != nil
+        default: return true
+        }
+    }
 
     public static func app(bundleID: String) -> SupportedApp? {
         apps.first { $0.bundleID == bundleID }

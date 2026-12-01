@@ -35,10 +35,14 @@ public struct AntigravityUsageProvider: Provider {
     public func fetch() async throws -> Snapshot {
         let data: Data
         do {
-            guard let agy = Self.executable else { throw ProviderError.notImplemented("agy") }
+            guard let agy = Self.executable else {
+                throw ProviderError.waiting("Antigravity CLI (agy) isn't installed")
+            }
             data = try await Shell.exec(agy, arguments: ["-p", "/usage", "--output-format", "json"], timeout: 60)
+        } catch let error as ProviderError {
+            throw error
         } catch {
-            throw ProviderError.waiting("Needs Antigravity's agy tool, signed in (run agy once in Terminal)")
+            throw ProviderError.waiting("agy didn't answer. Run agy once in Terminal to sign in")
         }
         guard let metrics = Self.parse(data), !metrics.isEmpty else {
             throw ProviderError.badResponse("agy's usage report changed format")

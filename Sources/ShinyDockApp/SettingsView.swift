@@ -162,7 +162,10 @@ private struct AppsTab: View {
         return AppRow(app: app) {
             // On turns on the app's main section; off turns every section off.
             Toggle("", isOn: Binding(get: { isConnected }, set: { on in
-                if on { delegate.setApp(app, enabled: true) }
+                // The first card that can run here: the app's own info, else CPU & memory.
+                if on, let first = parts.first(where: { AppCatalog.isAvailable(kind: $0.kind) }) {
+                    delegate.setApp(first, enabled: true)
+                }
                 else { for part in parts where delegate.entry(for: part)?.enabled == true { delegate.setApp(part, enabled: false) } }
             }))
                 .toggleStyle(.switch)
@@ -489,6 +492,12 @@ private struct AppDetail: View {
     private func keepOneOn() {
         let on = sections.map(\.app).filter { delegate.entry(for: $0)?.enabled == true }
         for extra in on.dropFirst() { delegate.setApp(extra, enabled: false) }
+        // A card whose tool went missing (e.g. agy uninstalled) falls back to CPU & memory.
+        if let only = on.first, !AppCatalog.isAvailable(kind: only.kind),
+           let fallback = sections.map(\.app).first(where: { $0.kind == "process.usage" }) {
+            delegate.setApp(only, enabled: false)
+            delegate.setApp(fallback, enabled: true)
+        }
     }
 
 }
@@ -507,6 +516,8 @@ private struct SectionCard: View {
         Set((entry?.option("hide") ?? "").split(separator: ",").map(String.init))
     }
     private var isProcess: Bool { app.kind == "process.usage" }
+    /// Its helper tool is installed (e.g. agy for Antigravity).
+    private var available: Bool { AppCatalog.isAvailable(kind: app.kind) }
     private var title: String { isProcess ? "CPU & memory" : app.category.title }
     private var subtitle: String {
         isProcess ? "How hard \(app.name) is working your Mac" : app.category.trait
@@ -528,13 +539,13 @@ private struct SectionCard: View {
                 Toggle("Show on Dock", isOn: Binding(
                     get: { enabled }, set: { setEnabled($0) }))
                     .toggleStyle(.switch)
-                    .disabled(health.state == .notInstalled)
+                    .disabled(health.state == .notInstalled || (!enabled && !available))
             }
             HStack(spacing: 6) {
                 Circle().fill(health.color).frame(width: 7, height: 7)
                 Text(statusLine).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
-            if let requirement = app.requirement, health.state != .working {
+            if let requirement = app.requirement, health.state != .working || !available {
                 Label(requirement, systemImage: "wrench.and.screwdriver").font(.caption)
             }
             if enabled, app.category == .aiTools, OverlayLook(kind: app.kind) == .fill {
