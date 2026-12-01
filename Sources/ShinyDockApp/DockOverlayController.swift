@@ -310,12 +310,22 @@ final class DockOverlayController {
     /// running-app dot below the icon, and low enough to leave the top-right badge corner free.
     /// The Dock item's AX frame is the whole tile; the icon is the top-aligned square in it,
     /// and macOS icon artwork fills about 80% of that square (Apple's icon grid).
-    /// The icon square inside a Dock tile. Measured on a bottom Dock (macOS 27): the AX tile is
-    /// as wide as the icon and taller by the room for the running dot, split evenly above and
-    /// below, so the icon is the width-sized square centered vertically in the tile.
+    /// The icon square inside a Dock tile. The AX tile is wider than the drawn icon: it includes
+    /// the gap to the next icon. Measured on Tom's bottom Dock (macOS 27, 2x display): the drawn
+    /// icon is about 89% of the tile's width, centered in the tile both ways. An undocumented
+    /// default `dockIconScale` overrides the factor for calibration.
+    static var iconScale: CGFloat {
+        let stored = UserDefaults.standard.double(forKey: "dockIconScale")
+        return stored > 0.5 && stored <= 1 ? CGFloat(stored) : 0.893
+    }
+
     private func iconFrame(in tileRect: NSRect) -> NSRect {
-        let side = min(tileRect.width, tileRect.height)
-        return NSRect(x: tileRect.midX - side / 2, y: tileRect.midY - side / 2, width: side, height: side)
+        let side = min(tileRect.width, tileRect.height) * Self.iconScale
+        // Snap to the backing pixel grid so the mask edge lands where the Dock draws.
+        let scale = NSScreen.screens.first { $0.frame.intersects(tileRect) }?.backingScaleFactor ?? 2
+        func snap(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
+        return NSRect(x: snap(tileRect.midX - side / 2), y: snap(tileRect.midY - side / 2),
+                      width: snap(side), height: snap(side))
     }
 
     private func chipFrame(in tileRect: NSRect, expanded: Bool) -> NSRect {
