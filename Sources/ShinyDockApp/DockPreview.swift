@@ -7,12 +7,14 @@ import SwiftUI
 /// by picture: the glass fill for usage and storage, activity rings for CPU and memory.
 enum OverlayLook: Equatable {
     /// `cpu` and `memory` are the rings with only one metric chosen (used by the guide).
-    case fill, rings, cpu, memory, label
+    /// `storage` is the fill in neutral grey, for cloud drives.
+    case fill, storage, rings, cpu, memory, label
 
     init(kind: String) {
         switch kind {
         case "process.usage": self = .rings
-        case "claude.usage", "claude.statusline", "codex.usage", "grokbot.usage", "rclone.about": self = .fill
+        case "claude.usage", "claude.statusline", "codex.usage", "grokbot.usage": self = .fill
+        case "rclone.about": self = .storage
         default: self = .label
         }
     }
@@ -71,8 +73,9 @@ struct PreviewIcon: View {
 
     @ViewBuilder private var overlay: some View {
         switch look {
-        case .fill:
-            LevelOverlay(windows: [UsageWindow(label: "5h", fraction: used, resetsAt: nil, minutes: 300)],
+        case .fill, .storage:
+            LevelOverlay(windows: [UsageWindow(label: look == .storage ? "Used" : "5h", fraction: used,
+                                               resetsAt: nil, minutes: 300)],
                          bundleID: bundleID)
         case .rings:
             ActivityRings(cpuPercent: cpu, memoryBytes: memoryBytes)
@@ -116,6 +119,8 @@ struct DockPreview: View {
             switch look {
             case .fill:
                 frame("Almost out") { PreviewIcon(bundleID: bundleID, look: .fill, pointing: true, used: 0.88) }
+            case .storage:
+                frame("Almost full") { PreviewIcon(bundleID: bundleID, look: .storage, pointing: true, used: 0.88) }
             case .rings, .cpu, .memory:
                 VStack(alignment: .leading, spacing: 8) {
                     legend("CPU", color: ActivityRings.cpuColor)
@@ -156,7 +161,7 @@ struct DockPreview: View {
 /// Every look side by side, each on an app from your own Dock where possible, played as a
 /// short loop so the meaning is obvious without words: the cursor glides onto the icon, the
 /// overlay appears, the value moves, then the cursor leaves and the icon is plain again.
-/// - AI tools: usage drains and turns red. Cloud drives: storage fills up.
+/// - AI tools: usage drains and turns red. Cloud drives: storage fills up in neutral grey.
 /// - CPU & memory gets three icons so the colours teach themselves: CPU only (blue ring and
 ///   blue number), memory only (purple), and both, where memory climbs past CPU and the
 ///   number switches to purple: the higher one is always the one shown.
@@ -200,8 +205,9 @@ struct LooksGuide: View {
         var used = 0.0, cpu = 0.0, memory = 0.0
         switch example.look {
         case .fill:
-            used = index == 0 ? 0.10 + 0.78 * p   // 90% left draining to 12%: turns red
-                              : 0.25 + 0.40 * p   // storage filling up
+            used = 0.10 + 0.78 * p   // 90% left draining to 12%: turns red
+        case .storage:
+            used = 0.25 + 0.40 * p   // storage filling up, always the same grey
         case .cpu:
             cpu = (8 + 60 * p) + 6 * wobble * p
         case .memory:

@@ -5,7 +5,8 @@ import SwiftUI
 /// The one hover look for AI tools: the icon fills like a battery with what's LEFT in the
 /// shortest window (green, red at 20% left or less, like Apple's battery), as tinted glass with a bright
 /// straight top edge. The fill is masked by the app's real icon, so it hugs the artwork's exact
-/// shape and corners. One bold number, nothing else.
+/// shape and corners. One bold number, nothing else. Cloud-drive storage uses the same glass in
+/// one neutral grey that never changes colour.
 ///
 /// Low (20% left or less) also needs a signal that works on red and orange icons, where a red
 /// fill alone disappears. The person picks one in General: a red pill behind the number
@@ -24,8 +25,11 @@ struct LevelOverlay: View {
 
     private var primary: UsageWindow { windows[0] }
     private var left: Double { max(0, min(1, 1 - primary.fraction)) }
-    private var color: Color { Self.levelColor(used: primary.fraction) }
-    private var isLow: Bool { primary.fraction >= 0.8 }
+    /// Cloud-drive storage ("Used" gauge) is one neutral glass at every level: a full drive
+    /// isn't an emergency the way running out of AI usage is.
+    private var neutral: Bool { primary.isStorage }
+    private var color: Color { neutral ? Self.storageColor : Self.levelColor(used: primary.fraction) }
+    private var isLow: Bool { !neutral && primary.fraction >= 0.8 }
     @AppStorage(LowQuotaStyle.defaultsKey) private var lowStyle = LowQuotaStyle.pill.rawValue
     private var pulses: Bool { isLow && lowStyle == LowQuotaStyle.pulse.rawValue }
     private var pill: Bool { isLow && lowStyle != LowQuotaStyle.pulse.rawValue }
@@ -90,6 +94,9 @@ struct LevelOverlay: View {
         }
         .animation(.easeInOut(duration: 0.35), value: left)
     }
+
+    /// Storage: a light, neutral grey glass, the same at every level.
+    static let storageColor = Color(white: 0.82)
 
     /// Like Apple's battery: green, then red at 20% left or less.
     static func levelColor(used: Double) -> Color {

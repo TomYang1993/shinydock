@@ -607,6 +607,9 @@ struct UsageWindow: Equatable {
 
     var percent: Int { Int((fraction * 100).rounded()) }
 
+    /// Storage gauges ("Used", from cloud drives) rather than usage limits.
+    var isStorage: Bool { label == "Used" }
+
     static func from(_ metrics: [Metric]) -> [UsageWindow] {
         metrics.compactMap { metric -> UsageWindow? in
             guard case .gauge(let label, let fraction, let resetsAt) = metric else { return nil }
