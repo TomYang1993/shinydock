@@ -105,21 +105,21 @@ public struct AppConfig: Codable, Sendable {
         try encoder.encode(self).write(to: url, options: .atomic)
     }
 
-    /// Mirrors Config/config.sample.json; written on first launch. Xcode, Claude Code and Codex
-    /// usage are on by default; none of them needs an API key.
+    /// Mirrors Config/config.sample.json; written on first launch. Everything starts switched
+    /// off: people turn on only the apps they care about in Connect apps.
     public static let sample = AppConfig(providers: [
         ProviderConfig(id: "xcode-project", kind: "xcode.activeWorkspace", target: .app(bundleID: "com.apple.dt.Xcode"),
-                       refreshInterval: 300),
+                       refreshInterval: 300, enabled: false),
         ProviderConfig(id: "deepseek", kind: "deepseek.balance", target: .virtual(id: "deepseek"),
                        refreshInterval: 1800, enabled: false, options: ["keychainAccount": "deepseek"]),
         ProviderConfig(id: "godot-update", kind: "github.release", target: .app(bundleID: "org.godotengine.godot"),
                        refreshInterval: 86_400, enabled: false, options: ["repo": "godotengine/godot"]),
         ProviderConfig(id: "codex-usage", kind: "codex.usage", target: .app(bundleID: "com.openai.codex"),
-                       refreshInterval: 300),
+                       refreshInterval: 300, enabled: false),
         ProviderConfig(id: "claude-usage", kind: "claude.usage", target: .app(bundleID: "com.anthropic.claudefordesktop"),
-                       refreshInterval: 300),
+                       refreshInterval: 300, enabled: false),
         ProviderConfig(id: "grokbot-usage", kind: "grokbot.usage", target: .app(bundleID: "com.anysphere.sand"),
-                       refreshInterval: 300),
+                       refreshInterval: 300, enabled: false),
         ProviderConfig(id: "pikpak-storage", kind: "rclone.about", target: .virtual(id: "pikpak"),
                        refreshInterval: 3600, enabled: false, options: ["remote": "pikpak:"]),
     ])

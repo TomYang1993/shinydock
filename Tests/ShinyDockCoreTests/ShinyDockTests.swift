@@ -15,6 +15,15 @@ final class ShinyDockTests: XCTestCase {
         XCTAssertTrue(config.providers.contains { $0.target == .app(bundleID: "org.godotengine.godot") })
     }
 
+    func testNewInstallsStartWithNothingOn() throws {
+        XCTAssertTrue(AppConfig.sample.providers.allSatisfy { $0.enabled == false })
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Config/config.sample.json")
+        let file = try JSONDecoder().decode(AppConfig.self, from: Data(contentsOf: url))
+        XCTAssertTrue(file.providers.allSatisfy { $0.enabled == false })
+    }
+
     func testEveryProviderKindInSampleIsKnown() throws {
         let built = ProviderFactory.makeAll(AppConfig(providers: AppConfig.sample.providers.map { entry -> ProviderConfig in
             var copy = entry

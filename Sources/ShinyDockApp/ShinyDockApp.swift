@@ -63,14 +63,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         NSApp.setActivationPolicy(.accessory)  // no Dock icon of our own
         signal(SIGPIPE, SIG_IGN)  // a helper (codex app-server) quitting early must not kill us
 
+        // Once: switch older configs to the read-only login method for Claude and Codex.
+        let migrationKey = "migratedUsageSources3"
         do {
             config = try AppConfig.load()
         } catch {
+            // First run: nothing is switched on, and the upgrade for older configs must not
+            // turn Claude or Codex on behind the person's back.
             config = AppConfig.sample
             try? config.save()
+            UserDefaults.standard.set(true, forKey: migrationKey)
         }
-        // Once: switch older configs to the read-only login method for Claude and Codex.
-        let migrationKey = "migratedUsageSources3"
         if !UserDefaults.standard.bool(forKey: migrationKey) {
             if config.migrateUsageSources() { try? config.save() }
             UserDefaults.standard.set(true, forKey: migrationKey)

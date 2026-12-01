@@ -38,7 +38,7 @@
         }
       },
       "refreshInterval": 300,
-      "enabled": true
+      "enabled": false
     },
     {
       "id": "codex-usage",
@@ -49,7 +49,7 @@
         }
       },
       "refreshInterval": 300,
-      "enabled": true
+      "enabled": false
     },
     {
       "id": "claude-usage",
@@ -60,7 +60,7 @@
         }
       },
       "refreshInterval": 300,
-      "enabled": true
+      "enabled": false
     },
     {
       "id": "grokbot-usage",
@@ -71,7 +71,7 @@
         }
       },
       "refreshInterval": 300,
-      "enabled": true
+      "enabled": false
     },
     {
       "id": "pikpak-storage",

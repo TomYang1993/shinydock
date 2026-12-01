@@ -47,7 +47,7 @@ docs/DESIGN.md, docs/mockup/
 
 ## Claude Code and Codex usage
 
-Both are on by default and read-only. Neither needs an API key.
+Both are read-only and neither needs an API key. A new install starts with every app switched off; turn them on in Settings > Connect apps.
 
 - **Claude Code**: reads the login Claude Code already saved (`~/.claude/.credentials.json`, or the Keychain item `Claude Code-credentials` via `/usr/bin/security`) and asks Anthropic's usage endpoint, the same one Claude Code's `/usage` view uses. macOS may ask once whether `security` can read the item; choose **Always Allow**. ShinyDock never renews or rewrites the token: if it has expired, the chip asks you to open Claude Code. The endpoint is undocumented, so Settings marks it **Unofficial**.
 - **Live mode (optional)**: Settings > Connections > Claude Code usage > **Turn On…** adds ShinyDock in front of Claude Code's status line (it asks first, keeps a backup, and **Turn Off** restores your old status line). Usage then updates after every Claude Code reply from the documented status-line data, with no network call.
