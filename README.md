@@ -4,22 +4,25 @@ Small info chips on your real macOS Dock icons: AI usage limits, API credit, upd
 
 See **[docs/DESIGN.md](docs/DESIGN.md)** for the design and the efficiency budget, and [docs/mockup/chips.html](docs/mockup/chips.html) for the chip look.
 
-## Try it on your Mac (macOS 14+, Xcode 15+ or Swift 5.9+ toolchain)
+## Try it on your Mac (macOS 14+, Xcode 15+)
 
 ```sh
 git clone https://github.com/TomYang1993/shinydock.git
 cd shinydock
-swift build
 swift test
-swift run ShinyDock
+./scripts/run-app.sh        # builds ~/Applications/ShinyDock.app, signs it, opens it
 ```
+
+After every code change, run `./scripts/run-app.sh` again: it quits the running copy, rebuilds, and reopens.
 
 What to expect on first run:
 
-1. A Dock-looking icon appears in the menu bar. There is no Dock icon of ShinyDock's own.
-2. macOS asks to allow **Accessibility**. Because `swift run` starts from a terminal, macOS lists your **terminal app** (Terminal, iTerm, Ghostty…) in System Settings > Privacy & Security > Accessibility. Turn it on, then quit and rerun `swift run ShinyDock`.
-3. A **demo chip** appears on the bottom edge of the **Finder** icon showing a fake 5h usage that rises every 20 s, turning orange at 75% and red at 90%.
-4. If Xcode is open, its chip shows the open project's name. The first time, macOS asks to let your terminal control Xcode (**Automation**); allow it.
+1. A Dock-looking icon appears in the menu bar. ShinyDock has no Dock icon of its own.
+2. macOS asks to allow **Accessibility** for **ShinyDock**. Turn it on in System Settings > Privacy & Security > Accessibility, then run `./scripts/run-app.sh` again.
+3. A **demo chip** appears on the bottom edge of the **Finder** icon, showing a fake 5h usage that rises every 20 s and turns orange at 75% and red at 90%.
+4. If Xcode is open, its chip shows the open project's name. The first time, macOS asks to let ShinyDock control Xcode (**Automation**); allow it.
+
+The grant survives rebuilds when the script can sign with your "Apple Development" certificate (Xcode > Settings > Accounts creates one). Without it, builds are signed ad-hoc and you may need to switch ShinyDock off and on in the Accessibility list after a rebuild.
 
 Things to try:
 
