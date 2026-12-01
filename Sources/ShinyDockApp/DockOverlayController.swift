@@ -51,6 +51,9 @@ final class DockOverlayController {
     // MARK: - Lifecycle
 
     /// Apply new per-app styles from Settings without restarting the overlay.
+    /// Show a chip only on the hovered icon (default), or on every connected icon.
+    static var hoverOnly: Bool { UserDefaults.standard.object(forKey: "chipsOnHoverOnly") as? Bool ?? true }
+
     func update(styles: [String: ChipStyle]) {
         self.styles = styles
         rendered.removeAll()
@@ -218,11 +221,17 @@ final class DockOverlayController {
             guard let bundleID = item.bundleID else { continue }
             let snapshots = store.snapshots(for: .app(bundleID: bundleID))
             guard !snapshots.isEmpty else { continue }
-            seen.insert(bundleID)
 
-            let expanded = bundleID == hoveredBundleID
+            let hovered = bundleID == hoveredBundleID
+            let worst = snapshots.map(\.overallStatus).max() ?? .ok
+            // Hover-only (default): nothing at rest except a small dot when a limit is close.
+            let alertOnly = Self.hoverOnly && !hovered
+            if alertOnly && worst < .warning { continue }
+            let expanded = hovered
+            seen.insert(bundleID)
             let appearance = ChipAppearance.resolve(bundleID: bundleID, style: styles[bundleID])
-            let view = ChipView(snapshots: snapshots, expanded: expanded, appearance: appearance)
+            let view = ChipView(snapshots: snapshots, expanded: expanded, appearance: appearance,
+                                alertOnly: alertOnly)
             let target = chipFrame(in: cocoaRect(for: item.frame), expanded: expanded)
             let panel = panels[bundleID] ?? makePanel()
             panels[bundleID] = panel
@@ -306,8 +315,26 @@ struct ChipView: View, Equatable {
     let snapshots: [Snapshot]
     var expanded = false
     var appearance: ChipAppearance = .fallback
+    /// At rest in hover-only mode: just a small amber/red dot when a limit is close.
+    var alertOnly = false
 
     var body: some View {
+        if alertOnly { alertDot } else { chip }
+    }
+
+    private var alertDot: some View {
+        let worst = snapshots.map(\.overallStatus).max() ?? .ok
+        return Circle()
+            .fill(worst == .critical ? Color(red: 1, green: 0.27, blue: 0.23) : Color(red: 1, green: 0.62, blue: 0.04))
+            .frame(width: 8, height: 8)
+            .overlay(Circle().stroke(appearance.halo ?? .black.opacity(0.4), lineWidth: 1))
+            .shadow(color: .black.opacity(0.3), radius: 1, y: 0.5)
+            .padding(3)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+    }
+
+    @ViewBuilder
+    private var chip: some View {
         let metrics = snapshots.flatMap(\.metrics)
         let worst = snapshots.map(\.overallStatus).max() ?? .ok
         ZStack(alignment: .bottom) {

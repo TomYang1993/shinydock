@@ -789,6 +789,7 @@ private struct StyleEditor: View {
 private struct GeneralTab: View {
     @ObservedObject var delegate: AppDelegate
     @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
+    @AppStorage("chipsOnHoverOnly") private var chipsOnHoverOnly = true
 
     var body: some View {
         Form {
@@ -796,6 +797,14 @@ private struct GeneralTab: View {
                 Toggle("Show chips on Dock icons", isOn: Binding(
                     get: { delegate.overlayEnabled },
                     set: { delegate.setOverlay(enabled: $0) }))
+                Picker("Show info", selection: Binding(
+                    get: { chipsOnHoverOnly },
+                    set: { chipsOnHoverOnly = $0; delegate.refreshOverlay() })) {
+                    Text("When I point at an icon").tag(true)
+                    Text("Always").tag(false)
+                }
+                Text("When you point at an icon, only that icon shows its info. A small amber or red dot still appears when a limit is close.")
+                    .font(.caption).foregroundStyle(.secondary)
                 LabeledContent("Accessibility") {
                     if DockAccessibility.isTrusted {
                         Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)

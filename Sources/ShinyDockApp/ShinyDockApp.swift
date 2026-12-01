@@ -149,6 +149,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         overlay?.update(styles: styles)
     }
 
+    func refreshOverlay() {
+        overlay?.update(styles: config.styles ?? [:])
+    }
+
     func resetStyle(bundleID: String) {
         config.styles?[bundleID] = nil
         try? config.save()
