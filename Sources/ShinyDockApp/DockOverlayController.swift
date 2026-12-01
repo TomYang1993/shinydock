@@ -6,17 +6,26 @@ import SwiftUI
 
 /// Draws small info "chips" over native Dock icons in click-through panels.
 ///
-/// Design choice (see docs/DESIGN.md): we do NOT chase the Dock's magnification at 60 Hz.
-/// We poll geometry cheaply and simply hide chips while the Dock is magnifying, animating or
-/// hidden, then show them again once it settles. Chips sit on the bottom-left of the icon so
-/// they never collide with Apple's top-right badge.
+/// Chips are for a resting Dock only (see docs/DESIGN.md, "Overlay behavior"):
+/// - Dock static: chips fade in on the bottom edge of each decorated icon.
+/// - Icons moving, being added/removed/dragged, Dock magnifying or auto-hidden: chips hide
+///   at once and come back ~0.5 s after the Dock settles. We never chase Dock animations.
+/// - Hover (magnification off): the hovered icon's chip grows into a small detail card over
+///   the lower half of the icon. With magnification on, hovering hides chips like any change.
+/// Chips sit on the bottom edge so they never collide with Apple's top-right badge, and
+/// panels ignore the mouse, so every click, drag and right-click still reaches the real Dock.
 @MainActor
 final class DockOverlayController {
     private let store: SnapshotStore
     private var panels: [String: NSPanel] = [:]  // keyed by bundle id
     private var timer: Timer?
     private var cancellable: AnyCancellable?
+    private var tracker = DockSettleTracker(ticksToSettle: 2)
     private var lastItems: [DockItem] = []
+    private var visible = false
+
+    /// 0.25 s polls: chips return ~0.5 s after the Dock settles and hover feels immediate.
+    private let pollInterval: TimeInterval = 0.25
 
     init(store: SnapshotStore) {
         self.store = store
@@ -24,12 +33,12 @@ final class DockOverlayController {
 
     func start() {
         cancellable = store.$snapshots.receive(on: RunLoop.main).sink { [weak self] _ in
-            self?.layout()
+            self?.render()
         }
         // TODO: replace polling with AXObserver notifications on the Dock list
-        // (kAXUIElementDestroyedNotification, kAXCreatedNotification, position changes).
-        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.layout() }
+        // (kAXCreatedNotification, kAXUIElementDestroyedNotification, kAXMovedNotification).
+        timer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
         }
     }
 
@@ -40,36 +49,62 @@ final class DockOverlayController {
         panels.removeAll()
     }
 
-    private func layout() {
-        let items = DockAccessibility.items().filter { $0.subrole == "AXApplicationDockItem" }
-        let geometryStable = items == lastItems
-        lastItems = items
+    private func tick() {
+        lastItems = DockAccessibility.items().filter { $0.subrole == "AXApplicationDockItem" }
+        let phase = tracker.update(lastItems)
+        if phase == .changing {
+            hideAll()
+        } else {
+            render()
+        }
+    }
 
-        // Magnification check: icons of very different widths means the user is hovering.
-        let widths = items.map(\.frame.width)
-        let magnifying = (widths.max() ?? 0) > (widths.min() ?? 0) * 1.08
+    private func hideAll() {
+        guard visible else { return }
+        visible = false
+        panels.values.forEach { $0.orderOut(nil) }  // instant: no fade while the Dock moves
+    }
+
+    private func render() {
+        guard tracker.phase == .settled else { return }
+        let mouse = NSEvent.mouseLocation
+        let fadeIn = !visible
+        visible = true
 
         var seen = Set<String>()
-        for item in items {
+        for item in lastItems {
             guard let bundleID = item.bundleID else { continue }
             let snapshots = store.snapshots(for: .app(bundleID: bundleID))
             guard !snapshots.isEmpty else { continue }
             seen.insert(bundleID)
 
+            let iconRect = cocoaRect(for: item.frame)
+            let hovered = iconRect.contains(mouse)
             let panel = panels[bundleID] ?? makePanel()
             panels[bundleID] = panel
+
+            let view = ChipView(snapshots: snapshots, expanded: hovered)
             if let hosting = panel.contentView as? NSHostingView<ChipView> {
-                hosting.rootView = ChipView(snapshots: snapshots)
+                hosting.rootView = view
             } else {
-                panel.contentView = NSHostingView(rootView: ChipView(snapshots: snapshots))
+                panel.contentView = NSHostingView(rootView: view)
             }
 
-            if magnifying || !geometryStable {
-                panel.orderOut(nil)
-                continue
+            let target = chipFrame(in: iconRect, expanded: hovered)
+            if panel.frame != target {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.15
+                    panel.animator().setFrame(target, display: true)
+                }
             }
-            panel.setFrame(chipFrame(for: item.frame), display: true)
-            panel.orderFrontRegardless()
+            if fadeIn || !panel.isVisible {
+                panel.alphaValue = 0
+                panel.orderFrontRegardless()
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.2
+                    panel.animator().alphaValue = 1
+                }
+            }
         }
         for (bundleID, panel) in panels where !seen.contains(bundleID) {
             panel.orderOut(nil)
@@ -78,12 +113,17 @@ final class DockOverlayController {
     }
 
     /// AX frames use a top-left origin on the primary display; AppKit uses bottom-left.
-    private func chipFrame(for axFrame: CGRect) -> NSRect {
+    private func cocoaRect(for axFrame: CGRect) -> NSRect {
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
-        let iconRect = NSRect(x: axFrame.minX, y: primaryHeight - axFrame.maxY,
-                              width: axFrame.width, height: axFrame.height)
+        return NSRect(x: axFrame.minX, y: primaryHeight - axFrame.maxY,
+                      width: axFrame.width, height: axFrame.height)
+    }
+
+    /// Collapsed: a strip on the bottom ~28% of the icon. Hovered: the bottom half.
+    private func chipFrame(in iconRect: NSRect, expanded: Bool) -> NSRect {
         // TODO: handle left/right Dock orientation (read com.apple.dock "orientation").
-        let height = max(12, iconRect.height * 0.28)
+        let fraction: CGFloat = expanded ? 0.55 : 0.28
+        let height = max(12, iconRect.height * fraction)
         return NSRect(x: iconRect.minX + 2, y: iconRect.minY + 2, width: iconRect.width - 4, height: height)
     }
 
@@ -100,24 +140,37 @@ final class DockOverlayController {
     }
 }
 
-/// The compact on-icon rendering. Usefulness over animation: one or two numbers max.
+/// The on-icon rendering. Usefulness over animation: two values collapsed, up to four on hover.
 struct ChipView: View {
     let snapshots: [Snapshot]
+    var expanded = false
 
     var body: some View {
         let metrics = snapshots.flatMap(\.metrics)
         let worst = snapshots.map(\.overallStatus).max() ?? .ok
-        HStack(spacing: 3) {
-            ForEach(Array(metrics.prefix(2).enumerated()), id: \.offset) { _, metric in
-                chip(for: metric)
+        Group {
+            if expanded {
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(Array(metrics.prefix(4).enumerated()), id: \.offset) { _, metric in
+                        chip(for: metric)
+                    }
+                }
+            } else {
+                HStack(spacing: 3) {
+                    ForEach(Array(metrics.prefix(2).enumerated()), id: \.offset) { _, metric in
+                        chip(for: metric)
+                    }
+                }
             }
         }
         .font(.system(size: 8, weight: .semibold, design: .rounded))
         .foregroundStyle(.white)
         .padding(.horizontal, 3)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(tint(worst).opacity(0.85), in: Capsule())
+        .background(tint(worst).opacity(0.85), in: RoundedRectangle(cornerRadius: expanded ? 6 : 9))
+        // The only animation: values ticking and the hover expand, never idle motion.
         .animation(.easeInOut(duration: 0.3), value: metrics)
+        .animation(.easeOut(duration: 0.15), value: expanded)
     }
 
     @ViewBuilder

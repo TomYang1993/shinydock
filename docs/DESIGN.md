@@ -17,7 +17,7 @@ The goal is usefulness, not animation. iconswapper.app is visual inspiration onl
 ### Where I agree and disagree with the pasted analysis
 
 - **Agree:** a full replacement carries a large hidden tax (launching, window lists, drag-and-drop, Trash, context menus, Stacks, minimized windows) and loses `visibleFrame` reservation. That alone rules it out for anything other than a personal power-user build.
-- **Disagree that the overlay "must sync AXPosition/AXSize at 60 Hz and fight magnification".** It doesn't have to. Poll (or observe) the Dock's AX tree a couple of times a second, and **hide chips while the Dock is magnifying, animating, or auto-hidden**, then show them again once it settles. You lose the chip for the second the cursor is over the Dock. That's the right trade: the information matters when you glance at it, not while you're hovering. This removes the hardest part of the overlay approach.
+- **Disagree that the overlay "must sync AXPosition/AXSize at 60 Hz and fight magnification".** It doesn't have to. Poll (or observe) the Dock's AX tree a few times a second, and **show chips only while the Dock is at rest**: hide them while it is magnifying, animating, rearranging or auto-hidden, then show them again once it settles (see "Overlay behavior"). With magnification on, you lose the chip while the cursor is over the Dock; with it off, hovering expands the chip instead. That's the right trade: the information matters when you glance at a resting Dock. This removes the hardest part of the overlay approach.
 - **Badge collision is trivial:** Apple's badge lives top-right. Put chips on the bottom edge (or bottom-left). No need to re-render native badges in overlay mode, just read them (`AXStatusLabel`) for the panel roll-up.
 - **Non-app tiles don't need a dummy stub to be hacked onto another icon.** There's a clean, public option: a tiny helper `.app` the user pins in the Dock, which sets `NSApp.dockTile.contentView` to a live view. That's how apps like activity monitors draw live icons. Cost: one small extra process per virtual tile while it runs (an `NSDockTilePlugIn` can keep a badge updated while it's not running; whether it can draw full custom content is to be verified).
 - **Missing from the analysis:** the hard part is not rendering, it's *data*. Several of the sources you want have no official API (below). The architecture must assume sources break, and show stale/unofficial data honestly.
@@ -94,19 +94,32 @@ Notes:
 - **`SnapshotStore`**: latest snapshot and last error per provider; keeps stale data on failure.
 - **Renderers** are swappable. The engine is identical whether output goes to the overlay, the panel, a widget, or a future custom Dock.
 
-### Overlay details
+### Overlay behavior: chips only on a resting Dock
 
-- Read `AXDockItem` frames from the Dock process (`AXList` children). Match items to bundle IDs via `AXURL`.
-- One borderless, transparent, `ignoresMouseEvents` `NSPanel` per decorated icon, at Dock level + 1, joined to all Spaces. All clicks, drags, right-click menus still hit the real Dock.
-- Hide chips when: icon widths differ (magnification), geometry changed since last poll (animation), Dock auto-hidden, or full-screen app without Dock.
-- Chip placement: bottom edge of the icon, away from Apple's top-right badge. Handle left/right Dock orientation.
-- Later: replace polling with `AXObserver` notifications.
+Decided 2026-11-30: the overlay is for the static Dock only. We never try to follow the Dock while it moves.
+
+| Dock state | Chips |
+|---|---|
+| **Resting** (geometry unchanged for 2 polls, about 0.5 s) | Fade in (0.2 s) on the bottom edge of each decorated icon |
+| Icon added, removed, or dragged to a new slot | Hide instantly, return once settled |
+| Dock resizing, moving screens, auto-hidden, full-screen app | Hide instantly, return once settled |
+| Magnification while hovering (if turned on in System Settings) | Hide instantly, same as any movement |
+| **Hover with magnification off** | The hovered icon's chip grows to the bottom half of the icon (0.15 s) and shows up to four values, e.g. 5h %, weekly %, reset time. Back to the strip when the cursor leaves |
+| Badge count changes (Notion, Slack) | Not a geometry change, chips stay |
+
+Implementation (`DockSettleTracker`, `DockOverlayController`):
+
+- Poll the Dock's AX tree every 0.25 s (later: `AXObserver` notifications). Read `AXDockItem` frames from the `AXList`, match items to bundle IDs via `AXURL`.
+- `DockSettleTracker` compares each poll's geometry (item identity + frame) with the previous one. Any difference, or icons of unequal width (magnification), resets it to `changing`. Two unchanged polls make it `settled`. Unit-tested.
+- One borderless, transparent, `ignoresMouseEvents` `NSPanel` per decorated icon, at Dock level + 1, on all Spaces. Every click, drag and right-click still hits the real Dock.
+- Hover is detected from `NSEvent.mouseLocation` against icon frames, so panels never need to take mouse events. The expanded chip stays inside the icon's lower half, clear of Apple's app-name tooltip above the icon and the red badge top-right.
+- Still to do: left/right Dock orientation, multiple displays, Stage Manager.
 
 ### Rendering principles (usefulness over animation)
 
-- At most two values on an icon (e.g. `5h 42% · W 10%`). Detail lives in the panel.
+- At most two values on a resting icon (e.g. `5h 42% · W 10%`), up to four on hover. Full detail lives in the panel.
 - Color means state: neutral normally, orange ≥ 75 % used or low balance, red ≥ 90 %.
-- Animate only changes: value tick, threshold crossing pulse. No idle animation.
+- Animate only changes: fade-in after the Dock settles, hover expand, value tick, threshold-crossing pulse. No idle animation, and nothing animates while the Dock is moving.
 
 ## 5. Roadmap
 

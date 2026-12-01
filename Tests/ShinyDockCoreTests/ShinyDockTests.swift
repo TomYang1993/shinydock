@@ -67,3 +67,38 @@ final class ShinyDockTests: XCTestCase {
         XCTAssertEqual(snap.overallStatus, .critical)
     }
 }
+
+final class DockSettleTrackerTests: XCTestCase {
+    private func item(_ name: String, x: CGFloat, width: CGFloat = 64, badge: String? = nil) -> DockItem {
+        DockItem(title: name, url: URL(fileURLWithPath: "/Applications/\(name).app"),
+                 frame: CGRect(x: x, y: 1000, width: width, height: width), badge: badge,
+                 subrole: "AXApplicationDockItem")
+    }
+
+    func testSettlesAfterStableTicksAndHidesOnMoveAndMagnify() {
+        var tracker = DockSettleTracker(ticksToSettle: 2)
+        let rest = [item("A", x: 0), item("B", x: 70)]
+        XCTAssertEqual(tracker.update(rest), .changing)  // first sight
+        XCTAssertEqual(tracker.update(rest), .changing)  // 1 stable tick
+        XCTAssertEqual(tracker.update(rest), .settled)   // 2 stable ticks
+
+        // Icon dragged to a new slot.
+        XCTAssertEqual(tracker.update([item("B", x: 0), item("A", x: 70)]), .changing)
+
+        // Magnification: same items, different widths.
+        var t2 = DockSettleTracker(ticksToSettle: 1)
+        let magnified = [item("A", x: 0, width: 64), item("B", x: 70, width: 96)]
+        t2.update(magnified); t2.update(magnified)
+        XCTAssertEqual(t2.phase, .changing)
+
+        // Icon removed.
+        XCTAssertEqual(tracker.update([item("A", x: 0)]), .changing)
+    }
+
+    func testBadgeChangeDoesNotHideChips() {
+        var tracker = DockSettleTracker(ticksToSettle: 1)
+        tracker.update([item("Notion", x: 0)])
+        XCTAssertEqual(tracker.update([item("Notion", x: 0)]), .settled)
+        XCTAssertEqual(tracker.update([item("Notion", x: 0, badge: "3")]), .settled)
+    }
+}
