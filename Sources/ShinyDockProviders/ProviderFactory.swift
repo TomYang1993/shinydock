@@ -24,6 +24,8 @@ public enum ProviderFactory {
             return ClaudeUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 300)
         case "grokbot.usage":
             return GrokBotUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 300)
+        case "antigravity.usage":
+            return AntigravityUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 600)
         case "dsh.usage":
             return DeepSeekHarnessUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 300)
         case "process.usage":

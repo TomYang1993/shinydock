@@ -83,6 +83,11 @@ public enum ProviderCatalog {
                                 detail: "Weekly allowance used, from the usage meter Grok Bot saves on this Mac. "
                                     + "No login or network; as fresh as Grok Bot's last check.",
                                 setup: .none, unofficial: true, category: .aiTools)
+        case "antigravity.usage":
+            return ProviderInfo(title: "Antigravity usage",
+                                detail: "5-hour and weekly limits from the usage report of Google's agy tool. "
+                                    + "Uses agy's own sign-in; ShinyDock never reads Antigravity's login.",
+                                setup: .none, unofficial: true, category: .aiTools)
         case "dsh.usage":
             return ProviderInfo(title: "DeepSeek balance",
                                 detail: "Money left on your DeepSeek account, and today's spend, from the meter "

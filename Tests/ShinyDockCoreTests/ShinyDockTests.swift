@@ -213,6 +213,28 @@ final class UsageSourceTests: XCTestCase {
         XCTAssertEqual(afterReset.metrics, [.gauge(label: "Wk", fraction: 0, resetsAt: nil)])
     }
 
+    func testAntigravityUsageParse() throws {
+        let json = #"""
+        {"status": "SUCCESS", "command": {"name": "usage", "data": {"groups": [
+          {"name": "Gemini Models", "buckets": [
+            {"name": "Weekly Limit Remaining", "window": "weekly", "remaining_fraction": 1, "reset_time": "2026-12-08T19:39:05Z"},
+            {"name": "Five Hour Limit Remaining", "window": "5h", "remaining_fraction": 0.75, "reset_time": "2026-12-02T00:39:05Z"}]},
+          {"name": "Claude and GPT models", "buckets": [
+            {"window": "5h", "remaining_fraction": 0.4, "reset_time": "2026-12-02T01:00:00Z"}]}]}}}
+        """#
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-01T20:00:00Z"))
+        let metrics = try XCTUnwrap(AntigravityUsageProvider.parse(Data(json.utf8), now: now))
+        XCTAssertEqual(metrics.count, 2)
+        guard case .gauge(let label, let used, _) = metrics[0], case .gauge(let weekly, let weekUsed, _) = metrics[1] else {
+            return XCTFail("expected gauges")
+        }
+        XCTAssertEqual(label, "5h")
+        XCTAssertEqual(used, 0.6, accuracy: 0.0001)  // the group nearest its limit
+        XCTAssertEqual(weekly, "Wk")
+        XCTAssertEqual(weekUsed, 0, accuracy: 0.0001)
+        XCTAssertNil(AntigravityUsageProvider.parse(Data("{}".utf8)))
+    }
+
     func testDeepSeekHarnessUsageParse() throws {
         let json = #"{"date": "2026-12-01", "lastBalance": 91.801474, "todayUsage": 1.2, "history": {}}"#
         var calendar = Calendar(identifier: .gregorian)

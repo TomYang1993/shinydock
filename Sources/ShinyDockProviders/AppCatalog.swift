@@ -67,6 +67,13 @@ public enum AppCatalog {
                          source: "The weekly-usage cache Grok Bot saves on this Mac (unofficial, no network)."),
             requirement: nil),
         SupportedApp(
+            name: "Antigravity", bundleID: "com.google.antigravity", category: .aiTools,
+            kind: "antigravity.usage", providerID: "antigravity-usage",
+            info: [.init(label: "5h", title: "5-hour limit"), .init(label: "Wk", title: "Weekly limit")],
+            audit: .init(appVersion: "2.36.0 (agy 1.5.16)", reviewed: "2026-12-01",
+                         source: "Google's agy tool: agy -p /usage --output-format json (unofficial format, runs no model turn)."),
+            requirement: "Needs Google's agy tool, signed in."),
+        SupportedApp(
             name: "DeepSeek Harness", bundleID: "com.deepseek.dsh", category: .aiTools,
             kind: "dsh.usage", providerID: "dsh-balance",
             info: [.init(label: "Balance", title: "Balance left"), .init(label: "Today", title: "Spent today")],
