@@ -63,6 +63,17 @@
       "enabled": true
     },
     {
+      "id": "grokbot-usage",
+      "kind": "grokbot.usage",
+      "target": {
+        "app": {
+          "bundleID": "com.anysphere.sand"
+        }
+      },
+      "refreshInterval": 300,
+      "enabled": true
+    },
+    {
       "id": "pikpak-storage",
       "kind": "rclone.about",
       "target": {

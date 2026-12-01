@@ -70,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             try? config.save()
         }
         // Once: switch older configs to the read-only login method for Claude and Codex.
-        let migrationKey = "migratedUsageSources2"
+        let migrationKey = "migratedUsageSources3"
         if !UserDefaults.standard.bool(forKey: migrationKey) {
             if config.migrateUsageSources() { try? config.save() }
             UserDefaults.standard.set(true, forKey: migrationKey)

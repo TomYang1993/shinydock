@@ -82,6 +82,11 @@ public struct AppConfig: Codable, Sendable {
             }
             changed = true
         }
+        if !providers.contains(where: { $0.kind == "grokbot.usage" }),
+           let grok = AppConfig.sample.providers.first(where: { $0.kind == "grokbot.usage" }) {
+            providers.append(grok)
+            changed = true
+        }
         for index in providers.indices where ["claude.usage", "codex.usage"].contains(providers[index].kind) {
             if providers[index].enabled == false { providers[index].enabled = true; changed = true }
         }
@@ -108,6 +113,8 @@ public struct AppConfig: Codable, Sendable {
         ProviderConfig(id: "codex-usage", kind: "codex.usage", target: .app(bundleID: "com.openai.codex"),
                        refreshInterval: 300),
         ProviderConfig(id: "claude-usage", kind: "claude.usage", target: .app(bundleID: "com.anthropic.claudefordesktop"),
+                       refreshInterval: 300),
+        ProviderConfig(id: "grokbot-usage", kind: "grokbot.usage", target: .app(bundleID: "com.anysphere.sand"),
                        refreshInterval: 300),
         ProviderConfig(id: "pikpak-storage", kind: "rclone.about", target: .virtual(id: "pikpak"),
                        refreshInterval: 3600, enabled: false, options: ["remote": "pikpak:"]),

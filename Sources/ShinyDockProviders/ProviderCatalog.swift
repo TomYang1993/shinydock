@@ -33,6 +33,11 @@ public enum ProviderCatalog {
                                 detail: "5-hour and weekly limits from Codex's own app server, falling back "
                                     + "to its saved login and session logs.",
                                 setup: .none, unofficial: true)
+        case "grokbot.usage":
+            return ProviderInfo(title: "Grok Bot usage",
+                                detail: "Weekly allowance used, from the usage meter Grok Bot saves on this Mac. "
+                                    + "No login or network; as fresh as Grok Bot's last check.",
+                                setup: .none, unofficial: true)
         case "xcode.activeWorkspace":
             return ProviderInfo(title: "Xcode project",
                                 detail: "Name of the project open in Xcode. Asks once to control Xcode.",

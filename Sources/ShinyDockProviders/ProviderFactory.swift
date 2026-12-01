@@ -22,6 +22,8 @@ public enum ProviderFactory {
             return CodexUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 300)
         case "claude.usage", "claude.statusline":  // statusline = old config; live mode is built in now
             return ClaudeUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 300)
+        case "grokbot.usage":
+            return GrokBotUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 300)
         case "rclone.about":
             guard let remote = config.option("remote") else { throw ProviderError.missingOption("remote") }
             return RcloneAboutProvider(id: config.id, target: config.target, remote: remote,

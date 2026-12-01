@@ -53,6 +53,8 @@ Both are on by default and read-only. Neither needs an API key.
 - **Live mode (optional)**: Settings > Connections > Claude Code usage > **Turn On…** adds ShinyDock in front of Claude Code's status line (it asks first, keeps a backup, and **Turn Off** restores your old status line). Usage then updates after every Claude Code reply from the documented status-line data, with no network call.
 - **Codex**: asks `codex app-server` (Codex's own interface) for the account's rate limits; if that isn't available it uses `~/.codex/auth.json` with ChatGPT's usage endpoint, then the newest session log.
 
+- **Grok Bot**: reads the weekly-usage reading the Grok Bot app saves for its own meter (`~/Library/Application Support/Grok Bot/sand-client-persistence`). No login, Keychain or network; it's as fresh as Grok Bot's last check, and the chip drops to 0% once the reset time passes. Undocumented format, so it's marked **Unofficial**.
+
 Usage refreshes every 5 minutes while you're using the Mac and hourly when you're away, with backoff on errors.
 
 ## Chip look per app

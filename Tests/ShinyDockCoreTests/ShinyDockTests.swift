@@ -188,9 +188,24 @@ final class UsageSourceTests: XCTestCase {
             ProviderConfig(id: "codex-usage", kind: "codex.usage", target: .app(bundleID: "c"), enabled: false),
         ])
         XCTAssertTrue(config.migrateUsageSources())
-        XCTAssertEqual(config.providers.map(\.id), ["claude-usage", "codex-usage"])
+        XCTAssertEqual(config.providers.map(\.id), ["claude-usage", "codex-usage", "grokbot-usage"])
         XCTAssertEqual(config.providers[0].target, .app(bundleID: "a"))
         XCTAssertTrue(config.providers.allSatisfy { $0.enabled == true })
         XCTAssertFalse(config.migrateUsageSources())
+    }
+
+    func testGrokBotCacheParse() throws {
+        let json = #"{"schemaVersion":1,"value":{"kind":"x","expiresAtMs":0,"reading":{"readAtMs":1000000,"usage":{"percentUsed":25.0,"nextResetMs":5000000,"wouldRefuseSend":false}}}}"#
+        let reading = try XCTUnwrap(GrokBotUsageProvider.parse(Data(json.utf8), now: Date(timeIntervalSince1970: 2000)))
+        XCTAssertEqual(reading.metrics, [.gauge(label: "Wk", fraction: 0.25, resetsAt: Date(timeIntervalSince1970: 5000))])
+        XCTAssertEqual(reading.readAt, Date(timeIntervalSince1970: 1000))
+        let afterReset = try XCTUnwrap(GrokBotUsageProvider.parse(Data(json.utf8), now: Date(timeIntervalSince1970: 6000)))
+        XCTAssertEqual(afterReset.metrics, [.gauge(label: "Wk", fraction: 0, resetsAt: nil)])
+    }
+
+    func testGrokBotBlobNameDecode() {
+        // base32("sand.client.slice.account.grok%7Cu1.weekly-usage.cache")
+        let url = URL(fileURLWithPath: "/tmp/ONQW4ZBOMNWGSZLOOQXHG3DJMNSS4YLDMNXXK3TUFZTXE33LEU3UG5JRFZ3WKZLLNR4S25LTMFTWKLTDMFRWQZI.blob")
+        XCTAssertEqual(GrokBotUsageProvider.decodedName(url), "sand.client.slice.account.grok|u1.weekly-usage.cache")
     }
 }
