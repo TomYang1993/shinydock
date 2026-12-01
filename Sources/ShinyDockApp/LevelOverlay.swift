@@ -6,6 +6,18 @@ import SwiftUI
 /// shortest window (green, red at 20% left or less, like Apple's battery), as tinted glass with a bright
 /// straight top edge. The fill is masked by the app's real icon, so it hugs the artwork's exact
 /// shape and corners. One bold number, nothing else.
+///
+/// Low (20% left or less) also needs a signal that works on red and orange icons, where a red
+/// fill alone disappears. The person picks one in General: a red pill behind the number
+/// (default) or a gentle pulse of the whole icon while pointing at it.
+enum LowQuotaStyle: String, CaseIterable {
+    case pill, pulse
+    static let defaultsKey = "lowQuotaStyle"
+    static var current: LowQuotaStyle {
+        UserDefaults.standard.string(forKey: defaultsKey).flatMap(LowQuotaStyle.init(rawValue:)) ?? .pill
+    }
+}
+
 struct LevelOverlay: View {
     let windows: [UsageWindow]
     let bundleID: String
@@ -14,6 +26,9 @@ struct LevelOverlay: View {
     private var left: Double { max(0, min(1, 1 - primary.fraction)) }
     private var color: Color { Self.levelColor(used: primary.fraction) }
     private var isLow: Bool { primary.fraction >= 0.8 }
+    @AppStorage(LowQuotaStyle.defaultsKey) private var lowStyle = LowQuotaStyle.pill.rawValue
+    private var pulses: Bool { isLow && lowStyle == LowQuotaStyle.pulse.rawValue }
+    private var pill: Bool { isLow && lowStyle != LowQuotaStyle.pulse.rawValue }
 
     var body: some View {
         GeometryReader { geometry in
@@ -34,24 +49,41 @@ struct LevelOverlay: View {
                 .frame(width: size.width, height: size.height, alignment: .bottom)
                 .mask { IconMask(bundleID: bundleID) }
 
-                // Low: the used part goes dark, like an empty battery, so the red sliver
-                // reads on any icon colour (red on Claude's orange alone is nearly invisible).
-                if isLow {
-                    Color.black.opacity(0.58)
-                        .frame(height: max(0, size.height - level - (size.height - art.maxY)))
-                        .frame(width: size.width, height: size.height, alignment: .top)
+                // Pulse: the whole icon glows red and fades, about once a second and a half,
+                // and the fill brightens with it. Runs only while this low icon is pointed at.
+                if pulses {
+                    TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+                        let phase = context.date.timeIntervalSinceReferenceDate * 2 * .pi / 1.5
+                        let glow = (sin(phase) + 1) / 2
+                        ZStack(alignment: .bottom) {
+                            Color(red: 1, green: 0.23, blue: 0.19).opacity(0.38 * glow)
+                            Color(red: 1, green: 0.23, blue: 0.19).opacity(0.55 * glow)
+                                .frame(height: level + (size.height - art.maxY))
+                        }
+                        .frame(width: size.width, height: size.height)
                         .mask { IconMask(bundleID: bundleID) }
+                    }
                 }
 
                 Text("\(Int((left * 100).rounded()))%")
-                    .font(.system(size: art.width * 0.32, weight: .heavy, design: .rounded))
+                    .font(.system(size: art.width * (pill ? 0.28 : 0.32), weight: .heavy, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
-                    .shadow(color: .black.opacity(0.25), radius: 5)
+                    .shadow(color: .black.opacity(pill ? 0 : 0.55), radius: 2, y: 1)
+                    .shadow(color: .black.opacity(pill ? 0 : 0.25), radius: 5)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                    .frame(width: art.width * 0.9)
+                    .padding(.horizontal, pill ? art.width * 0.08 : 0)
+                    .padding(.vertical, pill ? art.width * 0.01 : 0)
+                    .background {
+                        // Pill: solid red with a white edge reads on any icon colour.
+                        if pill {
+                            Capsule().fill(Color(red: 1, green: 0.23, blue: 0.19))
+                                .overlay(Capsule().strokeBorder(.white, lineWidth: max(1.5, art.width * 0.025)))
+                                .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
+                        }
+                    }
+                    .frame(width: art.width * 0.98)
                     .position(x: art.midX, y: art.midY)
 
             }

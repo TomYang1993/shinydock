@@ -653,6 +653,7 @@ private struct GeneralTab: View {
     @AppStorage("chipsOnHoverOnly") private var chipsOnHoverOnly = true
     @AppStorage("limitAlertsAtRest") private var limitAlertsAtRest = false
     @State private var advancedExpanded = false
+    @AppStorage(LowQuotaStyle.defaultsKey) private var lowQuotaStyle = LowQuotaStyle.pill.rawValue
 
     var body: some View {
         Form {
@@ -671,6 +672,15 @@ private struct GeneralTab: View {
                         get: { limitAlertsAtRest },
                         set: { limitAlertsAtRest = $0; delegate.refreshOverlay() }))
                 }
+                Picker("When an AI tool is almost out", selection: Binding(
+                    get: { lowQuotaStyle },
+                    set: { lowQuotaStyle = $0; delegate.refreshOverlay() })) {
+                    Text("Red pill").tag(LowQuotaStyle.pill.rawValue)
+                    Text("Gentle pulse").tag(LowQuotaStyle.pulse.rawValue)
+                }
+                PreviewIcon(bundleID: "com.anthropic.claudefordesktop", look: .fill, pointing: true, used: 0.88, size: 56)
+                    .id(lowQuotaStyle)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 Text("When you point at an icon, only that icon shows its info. Nothing else appears on the Dock unless you turn on the dot.")
                     .font(.caption).foregroundStyle(.secondary)
                 LabeledContent("Accessibility") {
