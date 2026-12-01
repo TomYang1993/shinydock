@@ -291,8 +291,8 @@ final class DockOverlayController {
             // The Dock draws icons at fractional positions, but a window can only sit on whole
             // points. So the panel is the whole-point box around the exact rect, and the chip is
             // placed inside it at the exact fractional offset.
-            let exact = wholeIcon ? iconFrame(in: cocoaRect(for: item.frame))
-                : chipFrame(in: cocoaRect(for: item.frame), expanded: expanded)
+            let icon = cocoaRect(for: Self.drawnIcon(inTile: item.frame))
+            let exact = wholeIcon ? icon : chipFrame(icon: icon, expanded: expanded)
             let target = NSIntegralRect(exact.insetBy(dx: -1, dy: -1))
             let view = PlacedChip(chip: chip, rect: CGRect(x: exact.minX - target.minX, y: target.maxY - exact.maxY,
                                                            width: exact.width, height: exact.height))
@@ -379,16 +379,23 @@ final class DockOverlayController {
         return min(w, max(w * 0.8, 1.5 * w - 0.5 * h + 4))
     }
 
-    private func iconFrame(in tileRect: NSRect) -> NSRect {
-        // Bottom Dock: tiles are taller than wide. Side Dock: wider than tall.
-        let across = min(tileRect.width, tileRect.height), along = max(tileRect.width, tileRect.height)
-        let side = Self.iconSide(tileWidth: across, tileHeight: along)
-        return NSRect(x: tileRect.midX - side / 2, y: tileRect.midY - side / 2, width: side, height: side)
+    /// Where the Dock actually draws the icon for a tile, in AX coordinates (top-left origin).
+    /// The Dock snaps every icon to whole points: its size is the rounded `iconSide`, and its
+    /// origin is the exact centered origin rounded to the nearest point. Checked against all
+    /// 36 icons in a full-screen capture on Tom's Mac: every icon center matches to the pixel
+    /// (before this, icons sat up to a pixel either side of their tile's exact center).
+    static func drawnIcon(inTile tile: CGRect) -> CGRect {
+        let across = min(tile.width, tile.height), along = max(tile.width, tile.height)
+        let exact = iconSide(tileWidth: across, tileHeight: along)
+        let side = exact.rounded()
+        func snap(_ value: CGFloat) -> CGFloat { (value + 0.5).rounded(.down) }
+        return CGRect(x: snap(tile.minX + (tile.width - exact) / 2),
+                      y: snap(tile.minY + (tile.height - exact) / 2),
+                      width: side, height: side)
     }
 
-    private func chipFrame(in tileRect: NSRect, expanded: Bool) -> NSRect {
+    private func chipFrame(icon: NSRect, expanded: Bool) -> NSRect {
         // TODO: handle left/right Dock orientation (read com.apple.dock "orientation").
-        let icon = iconFrame(in: tileRect)
         let side = icon.width
         let art = icon.insetBy(dx: side * 0.1, dy: side * 0.1)
         let height = art.height * (expanded ? 0.58 : 0.34)

@@ -223,3 +223,4 @@ ShinyDock reads each Dock item's frame (the "tile") through Accessibility. Tiles
 - Usually tile = icon + 2 pt across, + 14 pt down. The 36-item state is taller than that and its icon smaller; `1.5w − 0.5h + 4` fits all rows.
 - Windows sit on whole points, so the chip is drawn at the exact fractional offset inside a whole-point panel.
 - The Dock resizes icons a beat after a launch or quit; ShinyDock re-reads at 0.35–4 s afterwards and on every hover change.
+- **The Dock snaps icons to whole points.** Size = the formula above rounded (43.24 → 43 pt), origin = the exact centered origin rounded to the nearest point. Verified on all 36 icons of a full-screen capture (11:09, 2x): every predicted icon center matched the measured one to the pixel. Without the snapping, icons were up to 1 px either side of the tile's exact center (Claude −0.9 px, ChatGPT +0.6 px).
