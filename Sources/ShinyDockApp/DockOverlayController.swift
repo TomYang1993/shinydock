@@ -269,11 +269,19 @@ final class DockOverlayController {
     }
 
     /// Collapsed: a strip on the bottom ~28% of the icon. Hovered: the bottom half.
-    private func chipFrame(in iconRect: NSRect, expanded: Bool) -> NSRect {
+    /// The chip sits inside the icon's own artwork, never past its edge: not over the
+    /// running-app dot below the icon, and low enough to leave the top-right badge corner free.
+    /// The Dock item's AX frame is the whole tile; the icon is the top-aligned square in it,
+    /// and macOS icon artwork fills about 80% of that square (Apple's icon grid).
+    private func chipFrame(in tileRect: NSRect, expanded: Bool) -> NSRect {
         // TODO: handle left/right Dock orientation (read com.apple.dock "orientation").
-        let fraction: CGFloat = expanded ? 0.62 : 0.3
-        let height = max(12, iconRect.height * fraction)
-        return NSRect(x: iconRect.minX + 2, y: iconRect.minY + 2, width: iconRect.width - 4, height: height)
+        let side = min(tileRect.width, tileRect.height)
+        let icon = NSRect(x: tileRect.midX - side / 2, y: tileRect.maxY - side, width: side, height: side)
+        let art = icon.insetBy(dx: side * 0.1, dy: side * 0.1)
+        let height = art.height * (expanded ? 0.58 : 0.34)
+        let inset = art.width * 0.05
+        return NSRect(x: art.minX + inset, y: art.minY + art.height * 0.04,
+                      width: art.width - inset * 2, height: max(10, height)).integral
     }
 
     private func makePanel() -> NSPanel {
@@ -306,7 +314,7 @@ struct ChipView: View, Equatable {
             if let scrim = appearance.scrim {
                 LinearGradient(colors: [scrim.opacity(0), scrim.opacity(appearance.scrimOpacity)],
                                startPoint: .top, endPoint: .bottom)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))  // follows the icon corners
             }
             content(metrics: metrics, worst: worst)
                 .padding(.horizontal, 3)
