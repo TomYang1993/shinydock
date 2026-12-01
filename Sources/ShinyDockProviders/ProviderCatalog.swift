@@ -35,6 +35,14 @@ public enum ProviderCategory: Int, CaseIterable, Sendable, Comparable {
     }
 
     public static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+
+    /// Stable name for config.json ("aiTools", "productivity", …).
+    public var key: String { String(describing: self) }
+
+    public init?(key: String) {
+        guard let match = Self.allCases.first(where: { $0.key == key }) else { return nil }
+        self = match
+    }
 }
 
 /// Human-facing description of each provider kind, for the Settings window.

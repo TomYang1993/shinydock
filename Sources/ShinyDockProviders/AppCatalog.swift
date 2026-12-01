@@ -35,6 +35,12 @@ public struct SupportedApp: Identifiable, Sendable {
     public let requirement: String?
 
     public var id: String { bundleID }
+
+    /// The same app listed under another category (the user moved it).
+    public func with(category: ProviderCategory) -> SupportedApp {
+        SupportedApp(name: name, bundleID: bundleID, category: category, kind: kind, providerID: providerID,
+                     info: info, audit: audit, requirement: requirement)
+    }
 }
 
 public enum AppCatalog {

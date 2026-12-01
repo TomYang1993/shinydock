@@ -60,6 +60,8 @@ private struct AppsTab: View {
     @State private var query = ""
     @State private var category: ProviderCategory?
     @State private var dockApps: [DockApp] = []
+    @State private var dropTarget: ProviderCategory?
+    @AppStorage("buttonLook") private var buttonLook = ButtonLook.standard.rawValue
 
     var body: some View {
         Group {
@@ -67,7 +69,7 @@ private struct AppsTab: View {
             case nil: catalog
             case .connected: connectedList
             case .app(let providerID):
-                if let app = allApps.first(where: { $0.providerID == providerID }) {
+                if let app = (allApps + connected).first(where: { $0.providerID == providerID }) {
                     page(title: app.name) { AppDetail(app: app, delegate: delegate, health: health(for: app)) }
                 }
             }
@@ -109,8 +111,13 @@ private struct AppsTab: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         Pill(title: "All", selected: category == nil) { category = nil }
-                        ForEach(categories, id: \.self) { item in
-                            Pill(title: item.title, selected: category == item) { category = item }
+                        ForEach(ProviderCategory.allCases, id: \.self) { item in
+                            Pill(title: item.title, selected: category == item, highlighted: dropTarget == item) {
+                                category = item
+                            }
+                            .dropDestination(for: String.self) { ids, _ in move(ids, to: item) } isTargeted: {
+                                dropTarget = $0 ? item : (dropTarget == item ? nil : dropTarget)
+                            }
                         }
                     }
                 }
@@ -119,13 +126,27 @@ private struct AppsTab: View {
                         Text(section.category.title).font(.headline)
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 20), GridItem(.flexible(), spacing: 20)],
                                   alignment: .leading, spacing: 12) {
-                            ForEach(section.apps, id: \.providerID) { app in catalogRow(app) }
+                            ForEach(section.apps, id: \.providerID) { app in
+                                catalogRow(app)
+                                    .draggable(app.bundleID) {
+                                        AppIcon(bundleID: app.bundleID).frame(width: 40, height: 40)
+                                    }
+                            }
                         }
+                    }
+                    .padding(10)
+                    .background(RoundedRectangle(cornerRadius: 12)
+                        .fill(Color.accentColor.opacity(dropTarget == section.category ? 0.12 : 0)))
+                    .dropDestination(for: String.self) { ids, _ in move(ids, to: section.category) } isTargeted: {
+                        dropTarget = $0 ? section.category : (dropTarget == section.category ? nil : dropTarget)
                     }
                 }
                 if sections.isEmpty {
-                    Text("No supported app matches \u{201C}\(query)\u{201D}.").foregroundStyle(.secondary)
+                    Text(dockApps.isEmpty ? "No apps found in your Dock." : "No app in your Dock matches \u{201C}\(query)\u{201D}.")
+                        .foregroundStyle(.secondary)
                 }
+                Text("Drag an app onto another category, or onto a category button above, to move it.")
+                    .font(.caption).foregroundStyle(.tertiary)
             }
             .padding(20)
         }
@@ -141,15 +162,19 @@ private struct AppsTab: View {
                 Button { path = [.connected, .app(app.providerID)] } label: {
                     Label("Connected", systemImage: "checkmark").labelStyle(.titleAndIcon).fixedSize()
                 }
-                .glassButton(prominent: false)
+                .glassButton(prominent: false, look: look)
             } else {
                 Button {
                     delegate.setApp(app, enabled: true)
                     path = [.connected, .app(app.providerID)]
                 } label: {
-                    Text("Connect").fixedSize()
+                    if look == .icons {
+                        Label("Connect", systemImage: "plus").labelStyle(.titleAndIcon).fixedSize()
+                    } else {
+                        Text("Connect").fixedSize()
+                    }
                 }
-                .glassButton(prominent: true)
+                .glassButton(prominent: true, look: look)
             }
         }
     }
@@ -188,7 +213,7 @@ private struct AppsTab: View {
                     Button { path.removeLast() } label: {
                         Image(systemName: "chevron.left").font(.body.weight(.semibold))
                     }
-                    .glassButton(prominent: false)
+                    .glassButton(prominent: false, look: look)
                     .keyboardShortcut(.cancelAction)
                     Text(title).font(.title2.weight(.semibold))
                 }
@@ -200,24 +225,33 @@ private struct AppsTab: View {
 
     // MARK: Data
 
-    /// Curated apps, plus every app in the Dock (and any already connected) for CPU & memory.
+    private var look: ButtonLook { ButtonLook(rawValue: buttonLook) ?? .standard }
+
+    /// Only apps in the Dock, each once: its curated entry (Claude, Codex…) when there is one,
+    /// otherwise the CPU & memory fallback; listed under its (possibly user-chosen) category.
     private var allApps: [SupportedApp] {
         var seen = Set<String>()
-        // Apps with a curated entry (Claude, Codex…) appear once, with their own trait.
-        AppCatalog.apps.forEach { seen.insert($0.bundleID) }
-        let processApps = (dockApps.map { AppCatalog.processApp(bundleID: $0.bundleID, name: $0.title) }
-                           + delegate.processApps)
-            .filter { seen.insert($0.bundleID).inserted }
-        return AppCatalog.apps + processApps
+        return dockApps.compactMap { dockApp in
+            guard seen.insert(dockApp.bundleID).inserted else { return nil }
+            let app = AppCatalog.app(bundleID: dockApp.bundleID)
+                ?? AppCatalog.processApp(bundleID: dockApp.bundleID, name: dockApp.title)
+            return delegate.categorized(app)
+        }
     }
 
+    /// Everything connected, in the Dock or not (so it can still be turned off).
     private var connected: [SupportedApp] {
-        allApps.filter { delegate.entry(for: $0)?.enabled ?? false }
+        (AppCatalog.apps + delegate.processApps)
+            .filter { delegate.entry(for: $0)?.enabled ?? false }
+            .map { delegate.categorized($0) }
     }
 
-    private var categories: [ProviderCategory] {
-        ProviderCategory.allCases.filter { item in allApps.contains { $0.category == item } }
+    private func move(_ bundleIDs: [String], to category: ProviderCategory) -> Bool {
+        for id in bundleIDs { delegate.setCategory(bundleID: id, to: category) }
+        dropTarget = nil
+        return !bundleIDs.isEmpty
     }
+
 
     private var sections: [(category: ProviderCategory, apps: [SupportedApp])] {
         let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -271,6 +305,7 @@ private struct AppRow<Accessory: View>: View {
 private struct Pill: View {
     let title: String
     let selected: Bool
+    var highlighted = false
     let action: () -> Void
 
     var body: some View {
@@ -279,22 +314,62 @@ private struct Pill: View {
                 .padding(.horizontal, 14).padding(.vertical, 6)
                 .foregroundStyle(selected ? Color(nsColor: .windowBackgroundColor) : Color.primary)
                 .background(Capsule().fill(selected ? Color.primary : Color.primary.opacity(0.07)))
+                .overlay(Capsule().strokeBorder(Color.accentColor, lineWidth: highlighted ? 2 : 0))
         }
         .buttonStyle(.plain)
     }
 }
 
+/// Liquid Glass button variations, chosen in Settings > General while we settle on one.
+enum ButtonLook: String, CaseIterable, Identifiable {
+    case standard, tinted, clear, icons
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .standard: "Glass"
+        case .tinted: "Tinted glass"
+        case .clear: "Clear glass"
+        case .icons: "Glass with icons"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .standard: "Apple's standard glass buttons; Connect is filled with the accent color."
+        case .tinted: "Frosted glass with a soft accent tint that brightens as you press."
+        case .clear: "See-through glass that lets the window show through, bold label."
+        case .icons: "Standard glass with a + or ✓ symbol."
+        }
+    }
+}
+
 extension View {
-    /// Liquid Glass buttons on macOS 26 (built with the macOS 26 SDK); standard bordered
+    /// Liquid Glass buttons on macOS 26+ (built with the macOS 26 SDK); standard bordered
     /// capsule buttons before that. Labels never wrap.
     @ViewBuilder
-    func glassButton(prominent: Bool) -> some View {
+    func glassButton(prominent: Bool, look: ButtonLook = .standard) -> some View {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            if prominent {
-                self.buttonStyle(.glassProminent).controlSize(.large)
-            } else {
-                self.buttonStyle(.glass).controlSize(.large)
+            switch look {
+            case .standard, .icons:
+                if prominent {
+                    self.buttonStyle(.glassProminent).controlSize(.large)
+                } else {
+                    self.buttonStyle(.glass).controlSize(.large)
+                }
+            case .tinted:
+                self.buttonStyle(.plain)
+                    .font(.callout.weight(.medium))
+                    .padding(.horizontal, 16).padding(.vertical, 7)
+                    .glassEffect(prominent ? .regular.tint(.accentColor.opacity(0.55)).interactive()
+                                           : .regular.interactive(), in: Capsule())
+            case .clear:
+                self.buttonStyle(.plain)
+                    .font(.callout.weight(.semibold))
+                    .padding(.horizontal, 16).padding(.vertical, 7)
+                    .glassEffect(prominent ? .clear.tint(.accentColor.opacity(0.35)).interactive()
+                                           : .clear.interactive(), in: Capsule())
             }
         } else {
             fallbackButton(prominent: prominent)
@@ -310,6 +385,33 @@ extension View {
             self.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
         } else {
             self.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
+        }
+    }
+}
+
+/// Side-by-side samples of each button look, to pick one.
+private struct ButtonLookPicker: View {
+    @AppStorage("buttonLook") private var buttonLook = ButtonLook.standard.rawValue
+
+    var body: some View {
+        ForEach(ButtonLook.allCases) { look in
+            HStack(spacing: 12) {
+                Image(systemName: buttonLook == look.rawValue ? "largecircle.fill.circle" : "circle")
+                    .foregroundStyle(buttonLook == look.rawValue ? Color.accentColor : .secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(look.title)
+                    Text(look.detail).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {} label: {
+                    if look == .icons { Label("Connect", systemImage: "plus").fixedSize() } else { Text("Connect").fixedSize() }
+                }
+                .glassButton(prominent: true, look: look)
+                Button {} label: { Label("Connected", systemImage: "checkmark").fixedSize() }
+                    .glassButton(prominent: false, look: look)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { buttonLook = look.rawValue }
         }
     }
 }
@@ -833,6 +935,9 @@ private struct GeneralTab: View {
                         Button("Allow…") { DockAccessibility.requestTrust() }
                     }
                 }
+            }
+            Section("Button style (pick one)") {
+                ButtonLookPicker()
             }
             Section("App") {
                 Toggle("Open at login", isOn: Binding(

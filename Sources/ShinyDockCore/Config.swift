@@ -47,10 +47,14 @@ public struct AppConfig: Codable, Sendable {
     public var providers: [ProviderConfig]
     /// Per-app chip overrides, keyed by bundle id. Optional.
     public var styles: [String: ChipStyle]?
+    /// Categories the user picked by dragging in Settings, keyed by bundle id. Optional.
+    public var categories: [String: String]?
 
-    public init(providers: [ProviderConfig], styles: [String: ChipStyle]? = nil) {
+    public init(providers: [ProviderConfig], styles: [String: ChipStyle]? = nil,
+                categories: [String: String]? = nil) {
         self.providers = providers
         self.styles = styles
+        self.categories = categories
     }
 
     /// ~/Library/Application Support/ShinyDock/config.json

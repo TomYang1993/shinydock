@@ -132,6 +132,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
 
+    /// The app with the category the user chose for it, if they moved it.
+    func categorized(_ app: SupportedApp) -> SupportedApp {
+        guard let key = config.categories?[app.bundleID], let category = ProviderCategory(key: key) else { return app }
+        return app.with(category: category)
+    }
+
+    /// One app, one category: moving it replaces any earlier choice.
+    func setCategory(bundleID: String, to category: ProviderCategory) {
+        var categories = config.categories ?? [:]
+        categories[bundleID] = category.key
+        config.categories = categories
+        try? config.save()
+    }
+
     /// Apps connected for CPU & memory, as catalog entries.
     var processApps: [SupportedApp] {
         config.providers.compactMap { entry in

@@ -48,7 +48,7 @@ Apps fall into a few categories, and within a category people want the same one 
 
 Supported apps are **curated**: Settings lists them in a "Connect apps" catalog, and each app offers only the info we have checked we can read (`AppCatalog`). Each app records the version and date it was last reviewed; when an app updates and its source stops working, its tile says **Needs review**. The process is in [AUDIT.md](AUDIT.md).
 
-Every app in the Dock is listed by **what it is** (curated bundle-id map, then name hints, then the app's App Store category), never by a metric. An app whose category has no curated trait yet, or an AI tool we can't read limits for (Antigravity), shows CPU & memory.
+Connect apps lists **only the apps in the user's Dock** (simplest possible first version), each by **what it is** (curated bundle-id map, then name hints, then the app's App Store category), never by a metric. Users can drag an app onto another category to move it; one app, one category (saved as `categories` in config.json). An app whose category has no curated trait yet, or an AI tool we can't read limits for (Antigravity), shows CPU & memory.
 
 Rules that follow from it:
 - **One trait, one look.** Same metric type, label style and warning thresholds within a category (AI tools turn red at 20% left, like Apple's battery).
