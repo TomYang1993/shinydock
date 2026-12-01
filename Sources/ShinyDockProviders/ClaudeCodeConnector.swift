@@ -49,6 +49,37 @@ public enum ClaudeCodeConnector {
         try writeSettings(settings)
     }
 
+    /// Run at launch. If Claude Code is connected, keep it working without user action:
+    /// refresh the installed bridge from the app bundle (picks up script updates), and if the
+    /// status line points at some other copy of the bridge (an older install, a hand-made setup
+    /// pointing into the repo), re-point it at the installed copy, keeping the wrapped command.
+    /// Returns true if anything changed.
+    @discardableResult
+    public static func repairIfNeeded(bundledBridge: URL) throws -> Bool {
+        var settings = try readSettings()
+        guard isBridge(settings["statusLine"]),
+              let command = (settings["statusLine"] as? [String: Any])?["command"] as? String else { return false }
+        var changed = false
+        let fm = FileManager.default
+        let bundled = try Data(contentsOf: bundledBridge)
+        if (try? Data(contentsOf: installedBridgeURL)) != bundled {
+            try fm.createDirectory(at: supportDir, withIntermediateDirectories: true)
+            try bundled.write(to: installedBridgeURL, options: .atomic)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: installedBridgeURL.path)
+            changed = true
+        }
+        let expected = wrappedCommand(bridgePath: installedBridgeURL.path, previous: previousCommand(from: command))
+        if command != expected {
+            try backupSettings()
+            var statusLine = settings["statusLine"] as? [String: Any] ?? [:]
+            statusLine["command"] = expected
+            settings["statusLine"] = statusLine
+            try writeSettings(settings)
+            changed = true
+        }
+        return changed
+    }
+
     public static func disconnect() throws {
         var settings = try readSettings()
         guard isBridge(settings["statusLine"]) else { return }

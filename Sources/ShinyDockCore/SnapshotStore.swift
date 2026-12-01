@@ -19,6 +19,12 @@ public final class SnapshotStore: ObservableObject {
         errors[providerID] = message
     }
 
+    /// Drops data for providers that were removed or turned off.
+    public func retain(providerIDs: Set<String>) {
+        snapshots = snapshots.filter { providerIDs.contains($0.key) }
+        errors = errors.filter { providerIDs.contains($0.key) }
+    }
+
     public func snapshots(for target: TileTarget) -> [Snapshot] {
         snapshots.values.filter { $0.target == target }.sorted { $0.providerID < $1.providerID }
     }

@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import ShinyDockCore
 import ShinyDockProviders
 import SwiftUI
@@ -9,14 +10,20 @@ struct ShinyDockApp: App {
     @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
 
     var body: some Scene {
-        // Deliberately tiny: a native menu (no custom window, nothing rendered until opened).
-        // The product is the Dock overlay; this is only status + settings.
+        // A native menu: status lines plus "Settings…". The product is the Dock overlay.
         MenuBarExtra(isInserted: $showMenuBarIcon) {
             StatusMenu(delegate: appDelegate, store: appDelegate.store)
         } label: {
             MenuBarIcon()
         }
         .menuBarExtraStyle(.menu)
+
+        // All configuration lives here: connections, per-icon look, general options.
+        Window("ShinyDock Settings", id: SettingsView.windowID) {
+            SettingsView(delegate: appDelegate, store: appDelegate.store)
+        }
+        .windowResizability(.contentSize)
+        .defaultLaunchBehavior(.suppressed)
     }
 }
 
@@ -41,30 +48,33 @@ private struct MenuBarIcon: View {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     let store = SnapshotStore()
+    @Published private(set) var config = AppConfig(providers: [])
     @Published private(set) var overlayEnabled = UserDefaults.standard.object(forKey: "overlayEnabled") as? Bool ?? true
+    @Published private(set) var claudeCodeConnected = ClaudeCodeConnector.isConnected
     private var scheduler: RefreshScheduler?
     private var overlay: DockOverlayController?
     private var observers: [NSObjectProtocol] = []
-    private var styles: [String: ChipStyle] = [:]
+
+    private var bundledBridge: URL? {
+        Bundle.main.url(forResource: "claude-statusline-bridge", withExtension: "sh")
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)  // no Dock icon of our own
 
-        let config: AppConfig
         do {
             config = try AppConfig.load()
         } catch {
             config = AppConfig.sample
             try? config.save()
         }
-        styles = config.styles ?? [:]
-        let built = ProviderFactory.makeAll(config)
-        for (id, message) in built.errors { store.recordError(providerID: id, message: message) }
 
-        let scheduler = RefreshScheduler(providers: built.providers, store: store)
-        self.scheduler = scheduler
-        Task { await scheduler.start() }
-        observeSystemEvents(scheduler: scheduler)
+        // Keep Claude Code connected across app moves, reinstalls and script updates.
+        if let bundledBridge { try? ClaudeCodeConnector.repairIfNeeded(bundledBridge: bundledBridge) }
+        claudeCodeConnected = ClaudeCodeConnector.isConnected
+
+        startProviders()
+        observeSystemEvents()
 
         if !DockAccessibility.isTrusted { DockAccessibility.requestTrust() }
         if overlayEnabled { startOverlay() }
@@ -80,32 +90,81 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         overlay?.stop()
     }
 
+    // MARK: - Config changes from Settings
+
+    func updateProvider(_ id: String, _ change: (inout ProviderConfig) -> Void) {
+        guard let index = config.providers.firstIndex(where: { $0.id == id }) else { return }
+        change(&config.providers[index])
+        saveAndReloadProviders()
+    }
+
+    func updateStyle(bundleID: String, _ change: (inout ChipStyle) -> Void) {
+        var styles = config.styles ?? [:]
+        var style = styles[bundleID] ?? ChipStyle()
+        change(&style)
+        styles[bundleID] = style
+        config.styles = styles
+        try? config.save()
+        overlay?.update(styles: styles)
+    }
+
+    func resetStyle(bundleID: String) {
+        config.styles?[bundleID] = nil
+        try? config.save()
+        overlay?.update(styles: config.styles ?? [:])
+    }
+
+    private func saveAndReloadProviders() {
+        try? config.save()
+        startProviders()
+    }
+
+    private func startProviders() {
+        if let old = scheduler { Task { await old.stop() } }
+        let built = ProviderFactory.makeAll(config)
+        store.retain(providerIDs: Set(built.providers.map(\.id)).union(built.errors.keys))
+        for (id, message) in built.errors { store.recordError(providerID: id, message: message) }
+        let scheduler = RefreshScheduler(providers: built.providers, store: store)
+        self.scheduler = scheduler
+        Task { await scheduler.start() }
+    }
+
+    // MARK: - Overlay
+
     func setOverlay(enabled: Bool) {
         overlayEnabled = enabled
         UserDefaults.standard.set(enabled, forKey: "overlayEnabled")
         if enabled { startOverlay() } else { overlay?.stop(); overlay = nil }
     }
 
+    private func startOverlay() {
+        guard overlay == nil else { return }
+        let overlay = DockOverlayController(store: store, styles: config.styles ?? [:])
+        overlay.start()
+        self.overlay = overlay
+    }
+
     // MARK: - Claude Code connection
 
-    @Published private(set) var claudeCodeConnected = ClaudeCodeConnector.isConnected
-
     func connectClaudeCode() {
-        guard let bridge = Bundle.main.url(forResource: "claude-statusline-bridge", withExtension: "sh") else {
+        guard let bundledBridge else {
             showMessage("Can't find the bridge script", "Build ShinyDock with scripts/run-app.sh so the script is bundled.")
             return
         }
         let confirmed = confirm(
             title: "Connect Claude Code?",
-            message: """
-            ShinyDock will change one setting in ~/.claude/settings.json: the status line.             Your current status line keeps working; ShinyDock only reads the 5-hour and weekly             usage numbers Claude Code passes to it. A backup of settings.json is saved next to it,             and "Disconnect Claude Code" puts everything back.
-            """,
+            message: "ShinyDock will change one setting in ~/.claude/settings.json: the status line. "
+                + "Your current status line keeps working; ShinyDock only saves the 5-hour and weekly "
+                + "usage numbers Claude Code passes to it. A backup of settings.json is saved next to it, "
+                + "and Disconnect puts everything back.",
             button: "Connect")
         guard confirmed else { return }
         do {
-            try ClaudeCodeConnector.connect(bundledBridge: bridge)
+            try ClaudeCodeConnector.connect(bundledBridge: bundledBridge)
             claudeCodeConnected = ClaudeCodeConnector.isConnected
-            showMessage("Claude Code connected", "Usage appears after Claude Code's next reply.")
+            if let entry = config.providers.first(where: { $0.kind == "claude.statusline" }), entry.enabled == false {
+                updateProvider(entry.id) { $0.enabled = true }
+            }
         } catch {
             showMessage("Couldn't connect Claude Code", String(describing: error))
         }
@@ -117,6 +176,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             claudeCodeConnected = ClaudeCodeConnector.isConnected
         } catch {
             showMessage("Couldn't disconnect Claude Code", String(describing: error))
+        }
+    }
+
+    // MARK: - Misc
+
+    func refreshAll() {
+        guard let scheduler else { return }
+        Task { await scheduler.refreshAll() }
+    }
+
+    func openConfigFile() {
+        NSWorkspace.shared.open(AppConfig.defaultURL)
+    }
+
+    var launchAtLogin: Bool {
+        get { SMAppService.mainApp.status == .enabled }
+        set {
+            objectWillChange.send()
+            if newValue { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
         }
     }
 
@@ -138,36 +216,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         alert.runModal()
     }
 
-    func refreshAll() {
-        guard let scheduler else { return }
-        Task { await scheduler.refreshAll() }
-    }
-
-    func openSettingsFile() {
-        NSWorkspace.shared.open(AppConfig.defaultURL)
-    }
-
-    private func startOverlay() {
-        guard overlay == nil else { return }
-        let overlay = DockOverlayController(store: store, styles: styles)
-        overlay.start()
-        self.overlay = overlay
-    }
-
     /// Event-driven refresh: pause network work while the screens sleep, and refresh an
     /// app's providers when you switch to that app (e.g. Xcode's project name).
-    private func observeSystemEvents(scheduler: RefreshScheduler) {
+    private func observeSystemEvents() {
         let center = NSWorkspace.shared.notificationCenter
-        observers.append(center.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { _ in
-            Task { await scheduler.setPaused(true) }
+        observers.append(center.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let scheduler = self?.scheduler else { return }
+                Task { await scheduler.setPaused(true) }
+            }
         })
-        observers.append(center.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { _ in
-            Task { await scheduler.setPaused(false) }
+        observers.append(center.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let scheduler = self?.scheduler else { return }
+                Task { await scheduler.setPaused(false) }
+            }
         })
-        observers.append(center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { note in
+        observers.append(center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                   let bundleID = app.bundleIdentifier else { return }
-            Task { await scheduler.refreshNow(target: .app(bundleID: bundleID), ifOlderThan: 5) }
+            MainActor.assumeIsolated {
+                guard let scheduler = self?.scheduler else { return }
+                Task { await scheduler.refreshNow(target: .app(bundleID: bundleID), ifOlderThan: 5) }
+            }
         })
     }
 }

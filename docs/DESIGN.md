@@ -11,7 +11,8 @@ The goal is usefulness with almost no cost: a tiny background app that people fo
 | Part | Role | Status |
 |---|---|---|
 | **Dock overlay chips** | The product. One or two values on the bottom edge of an icon, shown only when the Dock is at rest | Core |
-| **Menu-bar icon** | A plain native menu: one status line per source, show/hide chips, refresh, open settings, quit. Can be hidden entirely | Core, minimal |
+| **Menu-bar icon** | A plain native menu: one status line per source, show/hide chips, Settings…, quit. Can be hidden entirely | Core, minimal |
+| **Settings window** | Connections (turn sources on, pick the Dock icon, one-click setup such as Connect Claude Code, API keys into the Keychain), Appearance (per-icon chip look), General (Accessibility, open at login) | Core |
 | Detail panel, helper "tile apps" for things with no app (DeepSeek), WidgetKit widgets, full Dock replacement | Not in the core. Revisit only if needed | Optional, later |
 
 ### Why chips instead of replacing the Dock

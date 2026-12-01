@@ -7,6 +7,7 @@ import SwiftUI
 struct StatusMenu: View {
     @ObservedObject var delegate: AppDelegate
     @ObservedObject var store: SnapshotStore
+    @Environment(\.openWindow) private var openWindow
 
     private var providerIDs: [String] {
         Array(Set(store.snapshots.keys).union(store.errors.keys)).sorted()
@@ -20,29 +21,31 @@ struct StatusMenu: View {
         ForEach(providerIDs, id: \.self) { id in
             Text(line(for: id))
         }
+        if providerIDs.isEmpty {
+            Text("No connections yet")
+        }
         Divider()
         Button(delegate.overlayEnabled ? "Hide Dock Chips" : "Show Dock Chips") {
             delegate.setOverlay(enabled: !delegate.overlayEnabled)
         }
-        if delegate.claudeCodeConnected {
-            Button("Disconnect Claude Code") { delegate.disconnectClaudeCode() }
-        } else {
-            Button("Connect Claude Code…") { delegate.connectClaudeCode() }
+        Button("Settings…") {
+            NSApp.activate(ignoringOtherApps: true)
+            openWindow(id: SettingsView.windowID)
         }
-        Button("Refresh Now") { delegate.refreshAll() }
-        Button("Open Settings File…") { delegate.openSettingsFile() }
-        Button("Hide Menu Bar Icon") { UserDefaults.standard.set(false, forKey: "showMenuBarIcon") }
+        .keyboardShortcut(",")
         Divider()
         Button("Quit ShinyDock") { NSApplication.shared.terminate(nil) }
             .keyboardShortcut("q")
     }
 
     private func line(for id: String) -> String {
+        let name = delegate.config.providers.first { $0.id == id }
+            .map { ProviderCatalog.info(for: $0.kind).title } ?? id
         if let snapshot = store.snapshots[id] {
             let stale = store.errors[id] != nil ? " (stale)" : ""
-            return "\(id): \(snapshot.summary)\(stale)"
+            return "\(name): \(snapshot.summary)\(stale)"
         }
-        return "\(id): ⚠︎ \(store.errors[id] ?? "waiting")"
+        return "\(name): \(store.errors[id] ?? "waiting")"
     }
 }
 

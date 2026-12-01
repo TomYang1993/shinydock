@@ -29,7 +29,7 @@ Things to try:
 - Drag an icon to a new place, or add/remove one: chips hide and come back about half a second after the Dock stops moving.
 - Activity Monitor: ShinyDock should sit near 0% CPU with the Dock untouched.
 
-Config is written to `~/Library/Application Support/ShinyDock/config.json` on first launch (menu > Open Settings File…). Set `"enabled": true` on other providers there and relaunch.
+Everything is set up in **Settings…** (menu bar icon): **Connections** turns sources on and picks the Dock icon for each, **Appearance** adjusts each icon's chip, **General** has Accessibility status, open at login and the menu bar icon. Settings are stored in `~/Library/Application Support/ShinyDock/config.json`.
 
 ## Layout
 
@@ -47,7 +47,7 @@ docs/DESIGN.md, docs/mockup/
 
 ## Claude Code usage (no Keychain, no network)
 
-Menu bar > **Connect Claude Code…**. ShinyDock asks first, then changes only the `statusLine` setting in `~/.claude/settings.json` (backup saved as `settings.json.shinydock-<time>.bak`). Your existing status line keeps working: the bridge script saves the 5-hour and weekly usage Claude Code passes to it, then runs your old command. Usage appears after Claude Code's next reply (Pro/Max plans). **Disconnect Claude Code** restores your previous status line exactly.
+Menu bar > **Settings…** > **Connections** > Claude Code usage > **Connect Claude Code…**. ShinyDock asks first, then changes only the `statusLine` setting in `~/.claude/settings.json` (backup saved as `settings.json.shinydock-<time>.bak`). Your existing status line keeps working: the bridge script saves the 5-hour and weekly usage Claude Code passes to it, then runs your old command. Usage appears after Claude Code's next reply (Pro/Max plans). **Disconnect** restores your previous status line exactly. You never need to reconnect after moving or reinstalling ShinyDock: on every launch it checks the connection and re-points it if needed.
 
 ## Chip look per app
 

@@ -41,7 +41,7 @@ final class DockOverlayController {
     private let settleInterval: TimeInterval = 0.3
     private let safetyInterval: TimeInterval = 5
 
-    private let styles: [String: ChipStyle]
+    private var styles: [String: ChipStyle]
 
     init(store: SnapshotStore, styles: [String: ChipStyle] = [:]) {
         self.store = store
@@ -49,6 +49,13 @@ final class DockOverlayController {
     }
 
     // MARK: - Lifecycle
+
+    /// Apply new per-app styles from Settings without restarting the overlay.
+    func update(styles: [String: ChipStyle]) {
+        self.styles = styles
+        rendered.removeAll()
+        render()
+    }
 
     func start() {
         cancellable = store.$snapshots.receive(on: RunLoop.main).sink { [weak self] _ in
