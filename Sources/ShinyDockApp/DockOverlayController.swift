@@ -233,9 +233,13 @@ final class DockOverlayController {
             let expanded = hovered
             seen.insert(bundleID)
             let appearance = ChipAppearance.resolve(bundleID: bundleID, style: styles[bundleID])
+            let look = HoverLook.current
+            // A hovered usage chip covers the whole icon (battery-level look); others stay low.
+            let wholeIcon = expanded && look != .rows && !UsageWindow.from(snapshots.flatMap(\.metrics)).isEmpty
             let view = ChipView(snapshots: snapshots, expanded: expanded, appearance: appearance,
-                                alertOnly: alertOnly)
-            let target = chipFrame(in: cocoaRect(for: item.frame), expanded: expanded)
+                                alertOnly: alertOnly, look: look)
+            let target = wholeIcon ? iconArtFrame(in: cocoaRect(for: item.frame))
+                : chipFrame(in: cocoaRect(for: item.frame), expanded: expanded)
             let panel = panels[bundleID] ?? makePanel()
             panels[bundleID] = panel
 
@@ -285,6 +289,13 @@ final class DockOverlayController {
     /// running-app dot below the icon, and low enough to leave the top-right badge corner free.
     /// The Dock item's AX frame is the whole tile; the icon is the top-aligned square in it,
     /// and macOS icon artwork fills about 80% of that square (Apple's icon grid).
+    /// The icon artwork itself: the top-aligned square of the tile, inset for Apple's icon grid.
+    private func iconArtFrame(in tileRect: NSRect) -> NSRect {
+        let side = min(tileRect.width, tileRect.height)
+        let icon = NSRect(x: tileRect.midX - side / 2, y: tileRect.maxY - side, width: side, height: side)
+        return icon.insetBy(dx: side * 0.1, dy: side * 0.1).integral
+    }
+
     private func chipFrame(in tileRect: NSRect, expanded: Bool) -> NSRect {
         // TODO: handle left/right Dock orientation (read com.apple.dock "orientation").
         let side = min(tileRect.width, tileRect.height)
@@ -320,9 +331,17 @@ struct ChipView: View, Equatable {
     var appearance: ChipAppearance = .fallback
     /// At rest in hover-only mode: just a small amber/red dot when a limit is close.
     var alertOnly = false
+    var look: HoverLook = .glass
 
     var body: some View {
-        if alertOnly { alertDot } else { chip }
+        let windows = UsageWindow.from(snapshots.flatMap(\.metrics))
+        if alertOnly {
+            alertDot
+        } else if expanded, look != .rows, !windows.isEmpty {
+            LevelOverlay(windows: windows, look: look)
+        } else {
+            chip
+        }
     }
 
     private var alertDot: some View {
