@@ -93,6 +93,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         return false
     }
 
+    /// Closing Settings must never quit: ShinyDock lives in the menu bar and the Dock overlay.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         overlay?.stop()
     }
