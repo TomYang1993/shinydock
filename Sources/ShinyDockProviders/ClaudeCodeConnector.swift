@@ -121,6 +121,18 @@ public enum ClaudeCodeConnector {
 
         settings["statusLine"] = connectedStatusLine(previous: settings["statusLine"], bridgePath: installedBridgeURL.path)
         try writeSettings(settings)
+        // Verify: something (a file guard, a sync tool) may have refused or reverted the write.
+        guard isBridge(try readSettings()["statusLine"]) else { throw ConnectError.notApplied }
+    }
+
+    public enum ConnectError: Error, CustomStringConvertible {
+        case readOnly, notApplied
+        public var description: String {
+            switch self {
+            case .readOnly: return "~/.claude/settings.json can't be written (read-only or locked)."
+            case .notApplied: return "The change didn't stick: something else rewrote ~/.claude/settings.json."
+            }
+        }
     }
 
     /// Run at launch. If Claude Code is connected, keep it working without user action:
