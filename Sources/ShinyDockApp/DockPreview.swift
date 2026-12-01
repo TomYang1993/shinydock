@@ -6,7 +6,8 @@ import SwiftUI
 /// What an app shows on its Dock icon, drawn with the real overlay views so Settings teaches
 /// by picture: the glass fill for usage and storage, activity rings for CPU and memory.
 enum OverlayLook: Equatable {
-    case fill, rings, label
+    /// `cpu` and `memory` are the rings with only one metric chosen (used by the guide).
+    case fill, rings, cpu, memory, label
 
     init(kind: String) {
         switch kind {
@@ -28,8 +29,8 @@ struct PreviewIcon: View {
     var overlayOpacity: Double?
     /// Share used, 0...1, for the fill. Ignored by other looks.
     var used: Double = 0.36
-    var cpu: Double = 38
-    var memoryBytes: Double = Double(ProcessInfo.processInfo.physicalMemory) * 0.18
+    var cpu: Double? = 38
+    var memoryBytes: Double? = Double(ProcessInfo.processInfo.physicalMemory) * 0.18
     var text = "Working"
     var size: CGFloat = 64
 
@@ -75,6 +76,10 @@ struct PreviewIcon: View {
                          bundleID: bundleID)
         case .rings:
             ActivityRings(cpuPercent: cpu, memoryBytes: memoryBytes)
+        case .cpu:
+            ActivityRings(cpuPercent: cpu, memoryBytes: nil)
+        case .memory:
+            ActivityRings(cpuPercent: nil, memoryBytes: memoryBytes)
         case .label:
             Text(text)
                 .font(.system(size: size * 0.15, weight: .semibold, design: .rounded))
@@ -96,21 +101,22 @@ struct DockPreview: View {
     var metrics: [Metric] = []
 
     private var used: Double { UsageWindow.from(metrics).first?.fraction ?? 0.36 }
-    private var rings: (cpu: Double, memory: Double)? { ActivityRings.values(from: metrics) }
+    private var rings: (cpu: Double?, memory: Double?)? { ActivityRings.values(from: metrics) }
 
     var body: some View {
         HStack(alignment: .top, spacing: 28) {
             frame("Resting") { PreviewIcon(bundleID: bundleID, look: look) }
             frame("Pointing") {
                 PreviewIcon(bundleID: bundleID, look: look, pointing: true, used: min(used, 0.79),
-                            cpu: rings?.cpu ?? 38,
-                            memoryBytes: rings?.memory ?? Double(ProcessInfo.processInfo.physicalMemory) * 0.18,
+                            cpu: rings.map { $0.cpu } ?? 38,
+                            memoryBytes: rings.map { $0.memory }
+                                ?? Double(ProcessInfo.processInfo.physicalMemory) * 0.18,
                             text: text)
             }
             switch look {
             case .fill:
                 frame("Almost out") { PreviewIcon(bundleID: bundleID, look: .fill, pointing: true, used: 0.88) }
-            case .rings:
+            case .rings, .cpu, .memory:
                 VStack(alignment: .leading, spacing: 8) {
                     legend("CPU", color: ActivityRings.cpuColor)
                     legend("Memory", color: ActivityRings.memoryColor)
@@ -147,12 +153,13 @@ struct DockPreview: View {
     }
 }
 
-/// The three looks side by side, each on an app from your own Dock where possible, played as
-/// a short loop so the meaning is obvious without words: the cursor glides onto the icon, the
-/// overlay appears, the value moves (usage drains and turns red, storage fills up), then the
-/// cursor leaves and the icon is plain again. The rings take longer to teach their colours:
-/// a CPU-heavy moment (only the outer ring), a memory-heavy one (only the inner ring), then
-/// the everyday look with both, while the matching word in the caption lights up in its colour.
+/// Every look side by side, each on an app from your own Dock where possible, played as a
+/// short loop so the meaning is obvious without words: the cursor glides onto the icon, the
+/// overlay appears, the value moves, then the cursor leaves and the icon is plain again.
+/// - AI tools: usage drains and turns red. Cloud drives: storage fills up.
+/// - CPU & memory gets three icons so the colours teach themselves: CPU only (blue ring and
+///   blue number), memory only (purple), and both, where memory climbs past CPU and the
+///   number switches to purple: the higher one is always the one shown.
 /// Only runs while Settings is open; with Reduce Motion it shows the still "pointing" frame.
 struct LooksGuide: View {
     /// (look, bundle ID of an app that uses it, caption)
@@ -164,21 +171,20 @@ struct LooksGuide: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
             let time = context.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .top, spacing: 26) {
+            HStack(alignment: .top, spacing: 22) {
                 ForEach(Array(examples.enumerated()), id: \.offset) { index, example in
-                    let frame = LoopFrame(time: time + Double(index) * 0.6,
-                                          hold: example.look == .rings ? 7.5 : 3.1)
+                    let frame = LoopFrame(time: time + Double(index) * 0.6, hold: example.look == .rings ? 4.2 : 3.1)
                     VStack(spacing: 6) {
                         icon(example, index: index, frame: frame, time: time)
-                        caption(example, frame: frame)
+                        caption(example)
                             .font(.caption2)
-                            .multilineTextAlignment(.center).frame(width: 92)
+                            .multilineTextAlignment(.center).frame(width: 88)
                     }
                 }
             }
             .transaction { $0.disablesAnimations = true; $0.animation = nil }  // the clock drives every frame
         }
-        .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 8)
+        .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 8)
         .frame(maxWidth: .infinity)
         .background(DockShelf())
     }
@@ -186,62 +192,42 @@ struct LooksGuide: View {
     private func icon(_ example: (look: OverlayLook, bundleID: String, caption: String),
                       index: Int, frame: LoopFrame, time: TimeInterval) -> some View {
         if reduceMotion {
-            return PreviewIcon(bundleID: example.bundleID, look: example.look, pointing: true, size: 52)
+            return PreviewIcon(bundleID: example.bundleID, look: example.look, pointing: true,
+                               cpu: 42, memoryBytes: Self.ram * 0.3, size: 52)
         }
-        let used: Double
-        switch (example.look, index) {
-        case (.fill, 0): used = 0.10 + 0.78 * frame.progress   // 90% left draining to 12%: turns red
-        case (.fill, _): used = 0.25 + 0.40 * frame.progress   // storage filling up
-        default: used = 0
+        let p = frame.progress
+        let wobble = sin(time * 2.3 + Double(index)) * 0.5 + 0.5
+        var used = 0.0, cpu = 0.0, memory = 0.0
+        switch example.look {
+        case .fill:
+            used = index == 0 ? 0.10 + 0.78 * p   // 90% left draining to 12%: turns red
+                              : 0.25 + 0.40 * p   // storage filling up
+        case .cpu:
+            cpu = (8 + 60 * p) + 6 * wobble * p
+        case .memory:
+            memory = 0.05 + 0.55 * p
+        case .rings:
+            // CPU starts higher; memory climbs past it, and the number turns purple.
+            cpu = 46 - 22 * p + 4 * wobble * p
+            memory = 0.12 + 0.50 * p
+        case .label:
+            break
         }
-        let rings = RingsScript(at: frame.held, wobble: sin(time * 2.3) * 0.5 + 0.5)
         return PreviewIcon(bundleID: example.bundleID, look: example.look,
                            cursor: frame.cursor, overlayOpacity: frame.overlay, used: used,
-                           cpu: rings.cpu, memoryBytes: Self.ram * rings.memory, size: 52)
+                           cpu: cpu, memoryBytes: Self.ram * memory, size: 52)
     }
 
-    /// For the rings, "CPU" and "memory" light up in their ring colour while that ring plays.
-    private func caption(_ example: (look: OverlayLook, bundleID: String, caption: String),
-                         frame: LoopFrame) -> Text {
-        guard example.look == .rings else { return Text(example.caption).foregroundStyle(.secondary) }
-        let rings = RingsScript(at: reduceMotion ? 99 : frame.held, wobble: 0.5)
-        let cpu = frame.overlay > 0.5 || reduceMotion ? rings.cpuLit : false
-        let memory = frame.overlay > 0.5 || reduceMotion ? rings.memoryLit : false
-        return Text("Other apps\n").foregroundStyle(.secondary)
-            + Text("CPU").foregroundStyle(cpu ? ActivityRings.cpuColor : .secondary).fontWeight(cpu ? .bold : .regular)
-            + Text(" and ").foregroundStyle(.secondary)
-            + Text("memory").foregroundStyle(memory ? ActivityRings.memoryColor : .secondary)
-                .fontWeight(memory ? .bold : .regular)
-    }
-}
-
-/// The rings' story over the held part of the loop (seconds since the overlay appeared):
-/// CPU-heavy, then memory-heavy, then both at everyday levels.
-struct RingsScript {
-    /// CPU percent and memory as a share of RAM.
-    let cpu: Double
-    let memory: Double
-    let cpuLit: Bool
-    let memoryLit: Bool
-
-    init(at seconds: Double, wobble: Double) {
-        func ramp(_ from: Double, _ to: Double, _ start: Double, _ length: Double) -> Double {
-            let x = max(0, min(1, (seconds - start) / length))
-            return from + (to - from) * x * x * (3 - 2 * x)
-        }
-        switch seconds {
-        case ..<2.5:   // CPU heavy: outer ring sweeps up, memory stays empty
-            cpu = ramp(0, 82, 0, 1.2) + 6 * wobble * min(1, seconds)
-            memory = 0
-            cpuLit = true; memoryLit = false
-        case ..<5:     // memory heavy: CPU falls away, inner ring fills
-            cpu = ramp(82, 3, 2.5, 0.6)
-            memory = ramp(0, 0.72, 2.6, 1.2)
-            cpuLit = false; memoryLit = true
-        default:       // everyday: both, moderate
-            cpu = ramp(3, 24, 5, 0.8) + 10 * wobble * min(1, seconds - 5)
-            memory = ramp(0.72, 0.3, 5, 0.8)
-            cpuLit = true; memoryLit = true
+    /// Ring captions name their metric in its ring colour.
+    private func caption(_ example: (look: OverlayLook, bundleID: String, caption: String)) -> Text {
+        let cpu = Text("CPU").foregroundStyle(ActivityRings.cpuColor).fontWeight(.bold)
+        let memory = Text("memory").foregroundStyle(ActivityRings.memoryColor).fontWeight(.bold)
+        let other = Text("Other apps\n").foregroundStyle(.secondary)
+        switch example.look {
+        case .cpu: return other + cpu
+        case .memory: return other + memory
+        case .rings: return other + cpu + Text(" + ").foregroundStyle(.secondary) + memory
+        default: return Text(example.caption).foregroundStyle(.secondary)
         }
     }
 }
