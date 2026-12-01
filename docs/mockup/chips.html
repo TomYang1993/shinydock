@@ -1,0 +1,186 @@
+<title>ShinyDock Chips</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: a desktop wallpaper strip with a mock Dock, then annotated close-ups and short rationale. */
+:root{
+  --bg:#f3f4f7; --surface:#ffffff; --fg:#16181d; --muted:#5d6370; --line:#dfe2e8;
+  --wall-a:#8aa4d6; --wall-b:#c9a6c9;
+  --dock:rgba(255,255,255,.42); --dock-line:rgba(255,255,255,.55);
+  --chip:rgba(20,22,28,.82); --chip-fg:#fff;
+  --ok:#3a7d5c; --warn:#d9822b; --crit:#d6453d; --info:#3466c2;
+  --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#111318; --surface:#191c22; --fg:#e8eaef; --muted:#9aa1ad; --line:#2a2e37;
+  --wall-a:#26365c; --wall-b:#4a2f4f; --dock:rgba(40,42,50,.5); --dock-line:rgba(255,255,255,.12); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111318; --surface:#191c22; --fg:#e8eaef; --muted:#9aa1ad; --line:#2a2e37;
+  --wall-a:#26365c; --wall-b:#4a2f4f; --dock:rgba(40,42,50,.5); --dock-line:rgba(255,255,255,.12); color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);line-height:1.5}
+.wrap{max-width:980px;margin:0 auto;padding-block:32px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:36px}
+h1,h2{font-family:var(--display);text-wrap:balance;margin:0;font-weight:600}
+h1{font-size:clamp(26px,4vw,36px)} h2{font-size:20px}
+p{margin:0;max-width:65ch;color:var(--muted)}
+.eyebrow{font:600 11px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.head{display:grid;gap:10px}
+
+/* Desktop strip */
+.desk{border-radius:14px;background:linear-gradient(135deg,var(--wall-a),var(--wall-b));padding:56px 12px 14px;display:flex;justify-content:center;overflow-x:auto}
+.dock{display:flex;align-items:flex-end;gap:10px;padding:8px 12px;border-radius:22px;background:var(--dock);border:1px solid var(--dock-line);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.item{display:grid;justify-items:center;gap:4px}
+.icon{position:relative;width:64px;height:64px;border-radius:15px;display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.dot{width:4px;height:4px;border-radius:50%;background:var(--fg);opacity:.7}
+.dot.off{opacity:0}
+.sep{width:1px;align-self:stretch;margin:6px 2px;background:var(--dock-line)}
+
+/* Generic stand-in icons (not real logos) */
+.i-finder{background:linear-gradient(90deg,#7cc4f5 50%,#e9f2fb 50%)}
+.i-claude{background:#d97757}
+.i-claude span{font:600 22px/1 var(--mono);color:#fff7f2}
+.i-grok{background:#0d0d0f}
+.i-grok span{font:600 24px/1 var(--display);color:#f4f4f4;letter-spacing:-.04em}
+.i-notion{background:#fafafa;border:1px solid #ddd}
+.i-notion span{font:700 28px/1 Georgia,serif;color:#111}
+.i-xcode{background:linear-gradient(160deg,#3d8af7,#1d5fd1)}
+.i-xcode span{font:600 26px/1 var(--display);color:#fff}
+
+/* Native Apple badge (top-right) */
+.badge{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#ff3b30;color:#fff;font:600 12px/20px var(--body);text-align:center;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+
+/* ShinyDock chip (bottom edge) */
+.chip{position:absolute;left:3px;right:3px;bottom:3px;height:17px;border-radius:9px;background:var(--chip);color:var(--chip-fg);display:flex;align-items:center;justify-content:center;gap:4px;font:600 9px/1 var(--mono);font-variant-numeric:tabular-nums;backdrop-filter:blur(6px);white-space:nowrap}
+.chip.warn{background:var(--warn)} .chip.crit{background:var(--crit)} .chip.info{background:var(--info)}
+.bars{display:grid;gap:2px;width:22px}
+.bar{height:3px;border-radius:2px;background:rgba(255,255,255,.28);overflow:hidden}
+.bar i{display:block;height:100%;background:#fff;border-radius:2px}
+
+/* Close-ups */
+.states{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
+.state{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;display:grid;gap:12px;align-content:start;min-width:0}
+.state .stage{display:grid;place-items:center;padding:14px 0 6px}
+.big{transform:scale(1.6);transform-origin:center;margin:24px 0}
+.state h3{margin:0;font:600 14px/1.3 var(--body)}
+.state p{font-size:13px}
+.kv{font:500 12px/1.6 var(--mono);color:var(--muted);margin:0;padding:0;list-style:none}
+.kv b{color:var(--fg);font-weight:600}
+
+/* Panel mock */
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+@media (max-width:720px){.split{grid-template-columns:1fr}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:14px;box-shadow:0 10px 30px rgba(0,0,0,.08)}
+.row{display:grid;gap:6px}
+.row-h{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px}
+.tag{font:600 10px/1 var(--mono);padding:3px 6px;border-radius:6px;background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.gauge{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px;font:500 12px/1 var(--mono);font-variant-numeric:tabular-nums}
+.track{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.track i{display:block;height:100%;border-radius:3px;background:var(--ok)}
+.track i.w{background:var(--warn)}
+.sub{font-size:11px;color:var(--muted)}
+.why{display:grid;gap:12px}
+.why table{width:100%;border-collapse:collapse;font-size:13px}
+.why th,.why td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.why th{font:600 11px/1.2 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.tablewrap{overflow-x:auto}
+.note{font-size:12px;color:var(--muted)}
+@media (prefers-reduced-motion:no-preference){.chip{transition:opacity .25s}}
+</style>
+
+<div class="wrap">
+  <header class="head">
+    <div class="eyebrow">ShinyDock · chip design</div>
+    <h1>Info chips on your real Dock</h1>
+    <p>Small labels drawn on the bottom edge of existing Dock icons. The Dock itself stays Apple's: clicks, drag-and-drop, right-click menus and Apple's red badges all keep working. Icons below are plain stand-ins, not the real app logos.</p>
+  </header>
+
+  <section aria-label="Dock mockup">
+    <div class="desk">
+      <div class="dock">
+        <div class="item"><div class="icon i-finder"></div><div class="dot"></div></div>
+        <div class="item">
+          <div class="icon i-claude"><span>&gt;_</span>
+            <div class="chip"><span>5h</span><div class="bars"><div class="bar"><i style="width:42%"></i></div><div class="bar"><i style="width:18%"></i></div></div><span>42%</span></div>
+          </div><div class="dot"></div>
+        </div>
+        <div class="item">
+          <div class="icon i-grok"><span>G/</span>
+            <div class="chip"><span>$12.40</span></div>
+          </div><div class="dot"></div>
+        </div>
+        <div class="item">
+          <div class="icon i-xcode"><span>⌘</span>
+            <div class="chip"><span>MyGame</span></div>
+          </div><div class="dot"></div>
+        </div>
+        <div class="item">
+          <div class="icon i-notion"><span>N</span><div class="badge">3</div></div><div class="dot"></div>
+        </div>
+      </div>
+    </div>
+    <p class="note" style="margin-top:10px">Notion keeps Apple's own badge (top-right). ShinyDock only adds chips at the bottom, so the two never overlap.</p>
+  </section>
+
+  <section class="states" aria-label="Chip states">
+    <div class="state">
+      <div class="eyebrow">Claude Code · normal</div>
+      <div class="stage"><div class="big"><div class="icon i-claude"><span>&gt;_</span>
+        <div class="chip"><span>5h</span><div class="bars"><div class="bar"><i style="width:42%"></i></div><div class="bar"><i style="width:18%"></i></div></div><span>42%</span></div></div></div></div>
+      <ul class="kv"><li>top bar <b>5h window 42%</b></li><li>bottom bar <b>weekly 18%</b></li><li>number <b>the fuller of the two</b></li></ul>
+    </div>
+    <div class="state">
+      <div class="eyebrow">Claude Code · near limit</div>
+      <div class="stage"><div class="big"><div class="icon i-claude"><span>&gt;_</span>
+        <div class="chip crit"><span>5h</span><div class="bars"><div class="bar"><i style="width:93%"></i></div><div class="bar"><i style="width:61%"></i></div></div><span>93%</span></div></div></div></div>
+      <ul class="kv"><li>turns orange at <b>75%</b>, red at <b>90%</b></li><li>one soft pulse when it crosses</li></ul>
+    </div>
+    <div class="state">
+      <div class="eyebrow">Grok · credit</div>
+      <div class="stage"><div class="big"><div class="icon i-grok"><span>G/</span>
+        <div class="chip warn"><span>$3.10</span></div></div></div></div>
+      <ul class="kv"><li>API credit left <b>$3.10</b></li><li>orange below your threshold (<b>$5</b>)</li></ul>
+    </div>
+    <div class="state">
+      <div class="eyebrow">While you hover</div>
+      <div class="stage"><div class="big"><div class="icon i-claude" style="transform:scale(1.25)"><span>&gt;_</span></div></div></div>
+      <ul class="kv"><li>Dock magnifying → <b>chips hide</b></li><li>back ~0.5 s after it settles</li></ul>
+    </div>
+  </section>
+
+  <section class="split">
+    <div class="why">
+      <div class="eyebrow">Menu-bar panel</div>
+      <h2>Details live one click away</h2>
+      <p>The chip shows one or two numbers. The menu-bar panel shows everything: both windows, reset times, and which numbers come from unofficial sources.</p>
+    </div>
+    <div class="panel" aria-label="Panel mockup">
+      <div class="row">
+        <div class="row-h">Claude Code <span class="tag">unofficial</span></div>
+        <div class="gauge"><span>5h</span><div class="track"><i style="width:42%"></i></div><span>42%</span></div>
+        <div class="gauge"><span>Week</span><div class="track"><i style="width:18%"></i></div><span>18%</span></div>
+        <div class="sub">5h window resets in 2 h 14 min · updated 1 min ago</div>
+      </div>
+      <div class="row">
+        <div class="row-h">Grok API</div>
+        <div class="gauge"><span>Credit</span><div class="track"><i class="w" style="width:31%"></i></div><span>$3.10</span></div>
+        <div class="sub">Low-credit alert below $5 · updated 12 min ago</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="why">
+    <div class="eyebrow">Why chips first</div>
+    <h2>Chips are the smaller build</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th></th><th>Chips on the real Dock</th><th>Replacing the Dock</th></tr></thead>
+      <tbody>
+        <tr><td>What we draw</td><td>A few small click-through labels</td><td>The whole Dock</td></tr>
+        <tr><td>Launch, quit, drag files, right-click, Trash, minimized windows</td><td>Still Apple's, nothing to build</td><td>All rebuilt by us</td></tr>
+        <tr><td>Maximized windows</td><td>Still stop above the Dock</td><td>Overlap our Dock (no public API to reserve space)</td></tr>
+        <tr><td>Hard part</td><td>Finding icon positions (Accessibility) and hiding during magnification</td><td>Everything above, plus Spaces, multiple displays, full screen</td></tr>
+        <tr><td>If it breaks after a macOS update</td><td>Chips disappear; Dock and panel keep working</td><td>You may have no working Dock</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">Claude Code runs in a terminal, so its chip goes on whichever icon you choose (your terminal app or the Claude app). Where Grok's credit number comes from is still to confirm, since xAI's billing data may not be readable with an API key.</p>
+  </section>
+</div>
