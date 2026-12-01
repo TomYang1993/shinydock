@@ -454,7 +454,7 @@ private struct Card<Content: View>: View {
 
 /// One app's page: a card per kind of info it can show (its category's trait first, then
 /// CPU & memory, which every app has), each with its own switch, options and source.
-/// When both are on, pointing at the icon shows the trait; CPU & memory shows when it's alone.
+/// Only one card can be on at a time: turning one on turns the others off.
 private struct AppDetail: View {
     let app: SupportedApp
     @ObservedObject var delegate: AppDelegate
@@ -474,7 +474,7 @@ private struct AppDetail: View {
             }
             ForEach(sections.indices, id: \.self) { index in
                 SectionCard(app: sections[index].app, delegate: delegate, health: sections[index].health,
-                            note: note(for: sections[index].app))
+                            others: sections.indices.filter { $0 != index }.map { sections[$0].app })
             }
             if anyOn {
                 if app.kind == "claude.usage" {
@@ -486,14 +486,15 @@ private struct AppDetail: View {
                 }
             }
         }
+        .onAppear(perform: keepOneOn)
     }
 
-    /// Says which one the hover shows when two sections are on.
-    private func note(for section: SupportedApp) -> String? {
-        guard sections.count > 1, section.kind == "process.usage",
-              sections.allSatisfy({ delegate.entry(for: $0.app)?.enabled == true }) else { return nil }
-        return "While \(sections[0].app.category.title) is on too, pointing at the icon shows that instead."
+    /// Settings saved before cards were exclusive may have two on: keep the first.
+    private func keepOneOn() {
+        let on = sections.map(\.app).filter { delegate.entry(for: $0)?.enabled == true }
+        for extra in on.dropFirst() { delegate.setApp(extra, enabled: false) }
     }
+
 }
 
 /// One kind of info for one app: title, switch, status, what to show, and where it comes from.
@@ -501,7 +502,8 @@ private struct SectionCard: View {
     let app: SupportedApp
     @ObservedObject var delegate: AppDelegate
     let health: AppHealth
-    var note: String?
+    /// The app's other cards; turning this one on turns them off.
+    var others: [SupportedApp] = []
 
     private var entry: ProviderConfig? { delegate.entry(for: app) }
     private var enabled: Bool { entry.map { $0.enabled ?? true } ?? false }
@@ -528,7 +530,7 @@ private struct SectionCard: View {
                 }
                 Spacer()
                 Toggle("Show on Dock", isOn: Binding(
-                    get: { enabled }, set: { delegate.setApp(app, enabled: $0) }))
+                    get: { enabled }, set: { setEnabled($0) }))
                     .toggleStyle(.switch)
                     .disabled(health.state == .notInstalled)
             }
@@ -538,9 +540,6 @@ private struct SectionCard: View {
             }
             if let requirement = app.requirement, health.state != .working {
                 Label(requirement, systemImage: "wrench.and.screwdriver").font(.caption)
-            }
-            if let note {
-                Label(note, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
             }
             if enabled, app.info.count > 1 {
                 Divider().padding(.vertical, 2)
@@ -555,6 +554,16 @@ private struct SectionCard: View {
             DisclosureGroup("Source") { source.padding(.top, 4) }
                 .font(.caption)
         }
+    }
+
+    /// One card per app on the Dock at a time.
+    private func setEnabled(_ on: Bool) {
+        if on {
+            for other in others where delegate.entry(for: other)?.enabled == true {
+                delegate.setApp(other, enabled: false)
+            }
+        }
+        delegate.setApp(app, enabled: on)
     }
 
     private var symbol: String {
