@@ -68,7 +68,7 @@ public struct Snapshot: Hashable, Codable, Sendable {
         metrics.reduce(Status.ok) { worst, metric in
             switch metric {
             case .status(let s, _): return max(worst, s)
-            case .gauge(_, let f, _): return max(worst, f >= 0.9 ? .critical : f >= 0.75 ? .warning : .ok)
+            case .gauge(_, let f, _): return max(worst, f >= 0.8 ? .critical : .ok)  // like Apple's battery: red at 20% left
             default: return worst
             }
         }

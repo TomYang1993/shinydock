@@ -327,7 +327,7 @@ struct ChipView: View, Equatable {
     let snapshots: [Snapshot]
     var expanded = false
     var appearance: ChipAppearance = .fallback
-    /// At rest in hover-only mode: just a small amber/red dot when a limit is close.
+    /// At rest in hover-only mode (opt-in): a small red dot at 20% left or less.
     var alertOnly = false
     var bundleID = ""
 
@@ -433,9 +433,9 @@ struct ChipView: View, Equatable {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Amber from 75%, red from 90%; nil means "use the normal text color".
+    /// Red at 20% left (Apple's battery rule); nil means "use the normal text color".
     private func tint(for fraction: Double) -> Color? {
-        fraction >= 0.9 ? Color(red: 1, green: 0.27, blue: 0.23) : fraction >= 0.75 ? Color(red: 1, green: 0.62, blue: 0.04) : nil
+        fraction >= 0.8 ? Color(red: 1, green: 0.27, blue: 0.23) : nil
     }
 
     /// "2h", "3d", "45m": the time left until a reset, as short as possible.

@@ -3,7 +3,7 @@ import ShinyDockCore
 import SwiftUI
 
 /// The one hover look for AI tools: the icon fills like a battery with what's LEFT in the
-/// shortest window (green, amber from 75% used, red from 90%), as tinted glass with a bright
+/// shortest window (green, red at 20% left or less, like Apple's battery), as tinted glass with a bright
 /// straight top edge. The fill is masked by the app's real icon, so it hugs the artwork's exact
 /// shape and corners. One bold number; the weekly window is a small ring, no captions.
 struct LevelOverlay: View {
@@ -56,11 +56,9 @@ struct LevelOverlay: View {
         .animation(.easeInOut(duration: 0.35), value: left)
     }
 
-    /// Green while plenty is left, amber from 75% used, red from 90% used.
+    /// Like Apple's battery: green, then red at 20% left or less.
     static func levelColor(used: Double) -> Color {
-        used >= 0.9 ? Color(red: 1, green: 0.27, blue: 0.23)
-            : used >= 0.75 ? Color(red: 1, green: 0.66, blue: 0.1)
-            : Color(red: 0.2, green: 0.84, blue: 0.42)
+        used >= 0.8 ? Color(red: 1, green: 0.27, blue: 0.23) : Color(red: 0.2, green: 0.84, blue: 0.42)
     }
 }
 

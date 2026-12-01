@@ -48,7 +48,7 @@ Apps fall into a few categories, and within a category people want the same one 
 Supported apps are **curated**: Settings lists them in a "Connect apps" catalog, and each app offers only the info we have checked we can read (`AppCatalog`). Each app records the version and date it was last reviewed; when an app updates and its source stops working, its tile says **Needs review**. The process is in [AUDIT.md](AUDIT.md).
 
 Rules that follow from it:
-- **One trait, one look.** Same metric type, label style and warning thresholds within a category (AI tools turn amber at 75% and red at 90%; cloud drives at 85% and 95%).
+- **One trait, one look.** Same metric type, label style and warning thresholds within a category (AI tools turn red at 20% left, like Apple's battery).
 - **Category first in Settings.** Connections are grouped by category, so the list reads "AI tools: Claude, Codex, Grok Bot" rather than a flat list.
 - **Source can vary, trait can't.** How we read the trait differs per app (saved login, local cache, rclone, official API), and each source is labeled with its reliability. The chip doesn't change when the source does.
 
@@ -174,7 +174,7 @@ To verify on a Mac: Activity Monitor (CPU, Energy Impact, Idle Wake Ups) with th
 ### Rendering principles (usefulness over animation)
 
 - At most two values on a resting icon (e.g. `5h 42% · W 10%`), up to four on hover. The menu shows one line per source.
-- **AI usage reads like a battery, one look only.** Hovering an AI tool fills its icon with tinted glass up to what's LEFT in the shortest window (green, amber from 75% used, red from 90%), with a bright straight top edge. The fill is masked by the app's real icon, so it matches the artwork's exact shape. One bold centered number, no captions; the weekly window is a small ring top-left (top-right stays free for badges). Not configurable.
+- **AI usage reads like a battery, one look only.** Hovering an AI tool fills its icon with tinted glass up to what's LEFT in the shortest window (green, red at 20% left or less, like Apple's battery), with a bright straight top edge. The fill is masked by the app's real icon, so it matches the artwork's exact shape. One bold centered number, no captions; the weekly window is a small ring top-left (top-right stays free for badges). Not configurable.
 - **Hover-only by default.** At rest the Dock looks untouched; pointing at a connected icon shows that icon's info. Nothing shows on other icons. Options in General: "Always", and an opt-in dot on icons whose limit is almost reached.
 - **Inside the icon, never past it.** The chip sits within the icon's artwork (the top-aligned square of the Dock tile, inset ~10% for Apple's icon grid), in its lower third: never over the running-app dot under the icon, and clear of the top-right badge corner. Hover grows it upward to just over half the artwork.
 - **The icon is never covered.** Text sits directly on the icon's lower edge. Its color is picked per icon from the icon's own pixels (black on light icons like Grok, white on dark or colorful ones like Claude), with a thin halo and soft drop shadow so it lifts off the artwork, and a faint fade behind the text only. Per-app overrides live in `config.json` `styles`.
