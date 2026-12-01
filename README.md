@@ -47,13 +47,7 @@ docs/DESIGN.md, docs/mockup/
 
 ## Claude Code usage (no Keychain, no network)
 
-Claude Code passes your 5-hour and weekly usage to its status line. Point the status line at the bridge script in `~/.claude/settings.json`:
-
-```json
-"statusLine": {"type": "command", "command": "~/projects/shinydock/scripts/claude-statusline-bridge.sh"}
-```
-
-If you already have a status line, keep it by passing its command as the argument, e.g. `"command": "~/projects/shinydock/scripts/claude-statusline-bridge.sh 'your-old-command'"`. Then enable the `claude-code` provider in config.json. The numbers update each time Claude Code finishes a response.
+Menu bar > **Connect Claude Code…**. ShinyDock asks first, then changes only the `statusLine` setting in `~/.claude/settings.json` (backup saved as `settings.json.shinydock-<time>.bak`). Your existing status line keeps working: the bridge script saves the 5-hour and weekly usage Claude Code passes to it, then runs your old command. Usage appears after Claude Code's next reply (Pro/Max plans). **Disconnect Claude Code** restores your previous status line exactly.
 
 ## Chip look per app
 

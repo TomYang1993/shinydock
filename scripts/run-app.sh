@@ -62,6 +62,9 @@ rm -rf "$(dirname "$ICONSET")"
 # Menu-bar template icon (loaded with NSImage(named: "MenuBarIcon")).
 cp "$ROOT/Resources/MenuBarIcon.png" "$ROOT/Resources/MenuBarIcon@2x.png" "$APP/Contents/Resources/"
 
+# Claude Code status line bridge (installed by the menu's "Connect Claude Code…").
+cp "$ROOT/scripts/claude-statusline-bridge.sh" "$APP/Contents/Resources/"
+
 IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
   | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -1)"
 if [ -n "$IDENTITY" ]; then

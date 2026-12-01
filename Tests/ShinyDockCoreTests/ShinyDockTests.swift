@@ -115,3 +115,36 @@ final class ClaudeStatuslineTests: XCTestCase {
         ])
     }
 }
+
+final class ClaudeCodeConnectorTests: XCTestCase {
+    func testWrapsPreviousCommandAndKeepsOtherKeys() {
+        let previous: [String: Any] = ["type": "command", "command": #"bash "/x/caveman's.sh""#, "padding": 1]
+        let result = ClaudeCodeConnector.connectedStatusLine(
+            previous: previous, bridgePath: "/Users/t/Library/Application Support/ShinyDock/claude-statusline-bridge.sh")
+        XCTAssertEqual(result["padding"] as? Int, 1)
+        XCTAssertEqual(result["command"] as? String,
+                       #"'/Users/t/Library/Application Support/ShinyDock/claude-statusline-bridge.sh' 'bash "/x/caveman'\''s.sh"'"#)
+        XCTAssertTrue(ClaudeCodeConnector.isBridge(result))
+        XCTAssertFalse(ClaudeCodeConnector.isBridge(previous))
+    }
+
+    func testNoPreviousStatusLine() {
+        let result = ClaudeCodeConnector.connectedStatusLine(previous: nil, bridgePath: "/b/claude-statusline-bridge.sh")
+        XCTAssertEqual(result["command"] as? String, "'/b/claude-statusline-bridge.sh'")
+        XCTAssertEqual(result["type"] as? String, "command")
+    }
+}
+
+final class ClaudeCodeUnwrapTests: XCTestCase {
+    func testUnwrapsOwnWrappingRoundTrip() {
+        let old = #"bash "/x/caveman's.sh""#
+        let wrapped = ClaudeCodeConnector.wrappedCommand(bridgePath: "/a b/claude-statusline-bridge.sh", previous: old)
+        XCTAssertEqual(ClaudeCodeConnector.previousCommand(from: wrapped), old)
+    }
+
+    func testUnwrapsHandPastedCommand() {
+        let pasted = #"/Users/t/projects/shinydock/scripts/claude-statusline-bridge.sh 'bash "/Users/t/.claude/caveman.sh"'"#
+        XCTAssertEqual(ClaudeCodeConnector.previousCommand(from: pasted), #"bash "/Users/t/.claude/caveman.sh""#)
+        XCTAssertNil(ClaudeCodeConnector.previousCommand(from: "/b/claude-statusline-bridge.sh"))
+    }
+}

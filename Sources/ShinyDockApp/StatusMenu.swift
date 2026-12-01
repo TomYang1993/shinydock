@@ -24,6 +24,11 @@ struct StatusMenu: View {
         Button(delegate.overlayEnabled ? "Hide Dock Chips" : "Show Dock Chips") {
             delegate.setOverlay(enabled: !delegate.overlayEnabled)
         }
+        if delegate.claudeCodeConnected {
+            Button("Disconnect Claude Code") { delegate.disconnectClaudeCode() }
+        } else {
+            Button("Connect Claude Code…") { delegate.connectClaudeCode() }
+        }
         Button("Refresh Now") { delegate.refreshAll() }
         Button("Open Settings File…") { delegate.openSettingsFile() }
         Button("Hide Menu Bar Icon") { UserDefaults.standard.set(false, forKey: "showMenuBarIcon") }

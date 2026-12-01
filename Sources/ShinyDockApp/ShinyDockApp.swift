@@ -86,6 +86,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         if enabled { startOverlay() } else { overlay?.stop(); overlay = nil }
     }
 
+    // MARK: - Claude Code connection
+
+    @Published private(set) var claudeCodeConnected = ClaudeCodeConnector.isConnected
+
+    func connectClaudeCode() {
+        guard let bridge = Bundle.main.url(forResource: "claude-statusline-bridge", withExtension: "sh") else {
+            showMessage("Can't find the bridge script", "Build ShinyDock with scripts/run-app.sh so the script is bundled.")
+            return
+        }
+        let confirmed = confirm(
+            title: "Connect Claude Code?",
+            message: """
+            ShinyDock will change one setting in ~/.claude/settings.json: the status line.             Your current status line keeps working; ShinyDock only reads the 5-hour and weekly             usage numbers Claude Code passes to it. A backup of settings.json is saved next to it,             and "Disconnect Claude Code" puts everything back.
+            """,
+            button: "Connect")
+        guard confirmed else { return }
+        do {
+            try ClaudeCodeConnector.connect(bundledBridge: bridge)
+            claudeCodeConnected = ClaudeCodeConnector.isConnected
+            showMessage("Claude Code connected", "Usage appears after Claude Code's next reply.")
+        } catch {
+            showMessage("Couldn't connect Claude Code", String(describing: error))
+        }
+    }
+
+    func disconnectClaudeCode() {
+        do {
+            try ClaudeCodeConnector.disconnect()
+            claudeCodeConnected = ClaudeCodeConnector.isConnected
+        } catch {
+            showMessage("Couldn't disconnect Claude Code", String(describing: error))
+        }
+    }
+
+    private func confirm(title: String, message: String, button: String) -> Bool {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.addButton(withTitle: button)
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    private func showMessage(_ title: String, _ message: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.runModal()
+    }
+
     func refreshAll() {
         guard let scheduler else { return }
         Task { await scheduler.refreshAll() }
