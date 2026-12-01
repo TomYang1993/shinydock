@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "ShinyDock",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS("15.0")],
     products: [
         .executable(name: "ShinyDock", targets: ["ShinyDockApp"]),
         .library(name: "ShinyDockCore", targets: ["ShinyDockCore"]),

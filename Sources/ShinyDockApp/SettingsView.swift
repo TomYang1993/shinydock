@@ -161,18 +161,7 @@ private struct SetupControls: View {
         case .none:
             EmptyView()
         case .claudeCode:
-            HStack {
-                if delegate.claudeCodeConnected {
-                    Label("Connected to Claude Code's status line", systemImage: "checkmark.circle.fill")
-                        .font(.caption).foregroundStyle(.green)
-                    Spacer()
-                    Button("Disconnect") { delegate.disconnectClaudeCode() }
-                } else {
-                    Text("Needs a one-time connection to Claude Code.").font(.caption)
-                    Spacer()
-                    Button("Connect Claude Code…") { delegate.connectClaudeCode() }
-                }
-            }
+            ClaudeCodeSetup(delegate: delegate)
         case .apiKey(let optionKey, let defaultAccount):
             APIKeyField(account: entry.option(optionKey) ?? defaultAccount, onSave: { delegate.refreshAll() })
         case .options(let keys):
@@ -185,6 +174,90 @@ private struct SetupControls: View {
                     }
                 }
             }
+        }
+    }
+}
+
+private struct ClaudeCodeSetup: View {
+    @ObservedObject var delegate: AppDelegate
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label(title, systemImage: icon).font(.caption).foregroundStyle(color)
+                Spacer()
+                buttons
+            }
+            if let detail {
+                Text(detail).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .onAppear { delegate.refreshClaudeCodeState() }
+    }
+
+    private var state: ClaudeCodeConnector.State { delegate.claudeCodeState }
+
+    private var title: String {
+        switch state {
+        case .connected: "Connected to Claude Code's status line"
+        case .notConnected: "Not connected"
+        case .changedElsewhere: "Changed by something else"
+        case .managedOverride: "Overridden by managed settings"
+        case .readOnly: "settings.json is read-only"
+        case .unreadable: "Can't read settings.json"
+        }
+    }
+
+    private var detail: String? {
+        switch state {
+        case .connected:
+            guard let last = ClaudeCodeConnector.lastUpdate else {
+                return "Waiting for Claude Code's next reply. A project with its own status line will skip ShinyDock while you work in it."
+            }
+            return "Last usage update \(last.formatted(.relative(presentation: .named)))."
+        case .notConnected:
+            return "ShinyDock adds itself in front of your status line. It asks first and keeps a backup."
+        case .changedElsewhere:
+            return "The status line no longer runs ShinyDock. A dotfiles sync, another tool or a manual edit replaced it."
+        case .managedOverride:
+            return "Your organization's Claude Code settings set the status line. Use the Keychain method instead."
+        case .readOnly:
+            return "Copy the setting and add it yourself, or unlock the file."
+        case .unreadable(let message):
+            return message
+        }
+    }
+
+    private var icon: String {
+        switch state {
+        case .connected: "checkmark.circle.fill"
+        case .notConnected: "circle"
+        default: "exclamationmark.triangle.fill"
+        }
+    }
+
+    private var color: Color {
+        switch state {
+        case .connected: .green
+        case .notConnected: .secondary
+        default: .orange
+        }
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        switch state {
+        case .connected:
+            Button("Disconnect") { delegate.disconnectClaudeCode() }
+        case .notConnected:
+            Button("Connect Claude Code…") { delegate.connectClaudeCode() }
+        case .changedElsewhere:
+            Button("Reconnect…") { delegate.connectClaudeCode() }
+            Button("Forget") { delegate.disconnectClaudeCode() }
+        case .readOnly, .unreadable:
+            Button("Copy Setting…") { delegate.manualConnect(reason: nil) }
+        case .managedOverride:
+            EmptyView()
         }
     }
 }

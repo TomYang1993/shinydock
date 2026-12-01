@@ -21,20 +21,94 @@ public enum ClaudeCodeConnector {
 
     // MARK: - Status
 
-    public static var isConnected: Bool {
-        guard let settings = try? readSettings() else { return false }
-        return isBridge(settings["statusLine"])
+    public enum State: Equatable, Sendable {
+        case notConnected
+        case connected
+        /// We connected earlier, but the status line no longer runs the bridge (another tool,
+        /// a dotfiles sync, or the user changed it).
+        case changedElsewhere
+        /// An organization-managed settings file sets its own status line, which wins.
+        case managedOverride
+        /// settings.json can't be written (locked, read-only, or owned by someone else).
+        case readOnly
+        case unreadable(String)
+    }
+
+    /// Claude Code's enterprise policy file; its settings override the user's.
+    public static let managedSettingsURL = URL(fileURLWithPath: "/Library/Application Support/ClaudeCode/managed-settings.json")
+
+    public static var isConnected: Bool { state == .connected }
+
+    public static var state: State {
+        if let data = try? Data(contentsOf: managedSettingsURL),
+           let managed = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           managed["statusLine"] != nil {
+            return .managedOverride
+        }
+        let settings: [String: Any]
+        do { settings = try readSettings() } catch { return .unreadable(String(describing: error)) }
+        if isBridge(settings["statusLine"]) { return .connected }
+        if FileManager.default.fileExists(atPath: originalStatusLineURL.path) { return .changedElsewhere }
+        if !isWritable { return .readOnly }
+        return .notConnected
+    }
+
+    /// Writable through any symlink (e.g. a dotfiles repo) and not locked.
+    static var isWritable: Bool {
+        let target = resolvedSettingsURL
+        let fm = FileManager.default
+        if fm.fileExists(atPath: target.path) {
+            let locked = (try? fm.attributesOfItem(atPath: target.path)[.immutable] as? Bool) ?? false
+            return !locked && fm.isWritableFile(atPath: target.path)
+        }
+        return fm.isWritableFile(atPath: target.deletingLastPathComponent().path)
+            || !fm.fileExists(atPath: target.deletingLastPathComponent().path)
+    }
+
+    /// settings.json with symlinks resolved, so writes go into a dotfiles repo instead of
+    /// replacing the link with a plain file.
+    static var resolvedSettingsURL: URL { settingsURL.resolvingSymlinksInPath() }
+
+    /// What Connect would set, for the confirmation dialog and the manual fallback.
+    public static func proposedChange(installedBridgePath: String? = nil) -> (before: String?, after: String) {
+        let settings = (try? readSettings()) ?? [:]
+        let before = (settings["statusLine"] as? [String: Any])?["command"] as? String
+        let after = wrappedCommand(bridgePath: installedBridgePath ?? installedBridgeURL.path, previous: before)
+        return (before, after)
+    }
+
+    /// JSON to paste by hand when ShinyDock can't write the file.
+    public static func manualSnippet() -> String {
+        let change = proposedChange()
+        let statusLine: [String: Any] = ["type": "command", "command": change.after]
+        guard let data = try? JSONSerialization.data(withJSONObject: ["statusLine": statusLine],
+                                                     options: [.prettyPrinted, .withoutEscapingSlashes]),
+              let text = String(data: data, encoding: .utf8) else { return change.after }
+        return text
+    }
+
+    /// Install (or update) the bridge script without touching settings.json, so a hand-pasted
+    /// snippet points at a real file.
+    public static func installBridge(from bundledBridge: URL) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: supportDir, withIntermediateDirectories: true)
+        let data = try Data(contentsOf: bundledBridge)
+        try data.write(to: installedBridgeURL, options: .atomic)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: installedBridgeURL.path)
+    }
+
+    /// Seconds since Claude Code last delivered usage, or nil if never.
+    public static var lastUpdate: Date? {
+        let url = ClaudeStatuslineProvider.defaultFileURL
+        return (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate]) as? Date
     }
 
     // MARK: - Connect / disconnect
 
     /// `bundledBridge`: the script shipped inside ShinyDock.app (Contents/Resources).
     public static func connect(bundledBridge: URL) throws {
-        let fm = FileManager.default
-        try fm.createDirectory(at: supportDir, withIntermediateDirectories: true)
-        if fm.fileExists(atPath: installedBridgeURL.path) { try fm.removeItem(at: installedBridgeURL) }
-        try fm.copyItem(at: bundledBridge, to: installedBridgeURL)
-        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: installedBridgeURL.path)
+        try installBridge(from: bundledBridge)
+        guard isWritable else { throw ConnectError.readOnly }
 
         var settings = try readSettings()
         if isBridge(settings["statusLine"]) { return }  // already connected
@@ -82,7 +156,11 @@ public enum ClaudeCodeConnector {
 
     public static func disconnect() throws {
         var settings = try readSettings()
-        guard isBridge(settings["statusLine"]) else { return }
+        guard isBridge(settings["statusLine"]) else {
+            // Already changed by something else: just forget our saved state.
+            try? FileManager.default.removeItem(at: originalStatusLineURL)
+            return
+        }
         try backupSettings()
         if let data = try? Data(contentsOf: originalStatusLineURL),
            let saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
@@ -170,7 +248,7 @@ public enum ClaudeCodeConnector {
 
     static func readSettings() throws -> [String: Any] {
         guard FileManager.default.fileExists(atPath: settingsURL.path) else { return [:] }
-        let data = try Data(contentsOf: settingsURL)
+        let data = try Data(contentsOf: resolvedSettingsURL)
         if data.isEmpty { return [:] }
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw ProviderError.badResponse("~/.claude/settings.json is not a JSON object")
@@ -179,19 +257,21 @@ public enum ClaudeCodeConnector {
     }
 
     static func writeSettings(_ settings: [String: Any]) throws {
-        try FileManager.default.createDirectory(at: settingsURL.deletingLastPathComponent(),
+        let target = resolvedSettingsURL  // write through symlinks, never replace them
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
         let data = try JSONSerialization.data(withJSONObject: settings,
                                               options: [.prettyPrinted, .withoutEscapingSlashes])
-        try data.write(to: settingsURL, options: .atomic)
+        try data.write(to: target, options: .atomic)
     }
 
     /// ~/.claude/settings.json.shinydock-<timestamp>.bak
     static func backupSettings() throws {
         guard FileManager.default.fileExists(atPath: settingsURL.path) else { return }
+        let source = resolvedSettingsURL
         let stamp = Int(Date().timeIntervalSince1970)
         let backup = settingsURL.deletingLastPathComponent()
             .appendingPathComponent("settings.json.shinydock-\(stamp).bak")
-        try FileManager.default.copyItem(at: settingsURL, to: backup)
+        try FileManager.default.copyItem(at: source, to: backup)
     }
 }

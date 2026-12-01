@@ -50,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     let store = SnapshotStore()
     @Published private(set) var config = AppConfig(providers: [])
     @Published private(set) var overlayEnabled = UserDefaults.standard.object(forKey: "overlayEnabled") as? Bool ?? true
-    @Published private(set) var claudeCodeConnected = ClaudeCodeConnector.isConnected
+    @Published private(set) var claudeCodeState = ClaudeCodeConnector.state
     private var scheduler: RefreshScheduler?
     private var overlay: DockOverlayController?
     private var observers: [NSObjectProtocol] = []
@@ -71,7 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
         // Keep Claude Code connected across app moves, reinstalls and script updates.
         if let bundledBridge { try? ClaudeCodeConnector.repairIfNeeded(bundledBridge: bundledBridge) }
-        claudeCodeConnected = ClaudeCodeConnector.isConnected
+        claudeCodeState = ClaudeCodeConnector.state
 
         startProviders()
         observeSystemEvents()
@@ -146,37 +146,72 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
     // MARK: - Claude Code connection
 
+    func refreshClaudeCodeState() {
+        claudeCodeState = ClaudeCodeConnector.state
+    }
+
     func connectClaudeCode() {
         guard let bundledBridge else {
             showMessage("Can't find the bridge script", "Build ShinyDock with scripts/run-app.sh so the script is bundled.")
             return
         }
+        refreshClaudeCodeState()
+        if claudeCodeState == .managedOverride {
+            showMessage("Claude Code's status line is managed by your organization",
+                        "A managed settings file sets the status line, and it overrides yours. "
+                        + "ShinyDock can't show Claude Code usage this way. Ask your admin, or turn on "
+                        + "\"Claude usage (Keychain, unofficial)\" in Connections instead.")
+            return
+        }
+        let change = ClaudeCodeConnector.proposedChange()
         let confirmed = confirm(
             title: "Connect Claude Code?",
-            message: "ShinyDock will change one setting in ~/.claude/settings.json: the status line. "
-                + "Your current status line keeps working; ShinyDock only saves the 5-hour and weekly "
-                + "usage numbers Claude Code passes to it. A backup of settings.json is saved next to it, "
-                + "and Disconnect puts everything back.",
+            message: "ShinyDock will change one setting in ~/.claude/settings.json, the status line command. "
+                + "Your status line still looks the same; ShinyDock saves the usage numbers first, then runs your command.\n\n"
+                + "Now:\n\(change.before ?? "(no status line)")\n\n"
+                + "After:\n\(change.after)\n\n"
+                + "A backup is saved next to settings.json, and Disconnect puts it back.",
             button: "Connect")
         guard confirmed else { return }
         do {
             try ClaudeCodeConnector.connect(bundledBridge: bundledBridge)
-            claudeCodeConnected = ClaudeCodeConnector.isConnected
             if let entry = config.providers.first(where: { $0.kind == "claude.statusline" }), entry.enabled == false {
                 updateProvider(entry.id) { $0.enabled = true }
             }
         } catch {
-            showMessage("Couldn't connect Claude Code", String(describing: error))
+            manualConnect(reason: String(describing: error), bundledBridge: bundledBridge)
+        }
+        refreshClaudeCodeState()
+    }
+
+    /// Fallback when ShinyDock can't (or may not) write the file: the user pastes it.
+    func manualConnect(reason: String?, bundledBridge: URL? = nil) {
+        if let bridge = bundledBridge ?? self.bundledBridge { try? ClaudeCodeConnector.installBridge(from: bridge) }
+        let snippet = ClaudeCodeConnector.manualSnippet()
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Add this to Claude Code's settings yourself"
+        alert.informativeText = (reason.map { "ShinyDock couldn't change the file: \($0)\n\n" } ?? "")
+            + "Replace the \"statusLine\" entry in ~/.claude/settings.json with:\n\n\(snippet)"
+        alert.addButton(withTitle: "Copy and Open File")
+        alert.addButton(withTitle: "Copy")
+        alert.addButton(withTitle: "Cancel")
+        let response = alert.runModal()
+        guard response != .alertThirdButtonReturn else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(snippet, forType: .string)
+        if response == .alertFirstButtonReturn {
+            NSWorkspace.shared.open(ClaudeCodeConnector.settingsURL)
         }
     }
 
     func disconnectClaudeCode() {
         do {
             try ClaudeCodeConnector.disconnect()
-            claudeCodeConnected = ClaudeCodeConnector.isConnected
         } catch {
             showMessage("Couldn't disconnect Claude Code", String(describing: error))
         }
+        refreshClaudeCodeState()
     }
 
     // MARK: - Misc

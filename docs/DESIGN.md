@@ -70,6 +70,22 @@ Notes:
 - No Full Disk Access needed: `~/.codex` and `~/.claude` are plain home-directory files.
 - Onboarding shows each provider's required permissions before enabling it (`Provider.requiredPermissions`).
 
+### Connecting to other tools' settings (Claude Code)
+
+The Keychain-free Claude Code connector works by editing one key, `statusLine`, in `~/.claude/settings.json`. macOS needs no extra permission for this (it is a plain file in the user's home folder and ShinyDock is not sandboxed), but users and organizations can guard that file, so Connect is defensive:
+
+- **Ask first, show the exact change.** The confirm dialog shows the current and new status line command. A timestamped backup is saved before every write. Disconnect restores the exact previous value.
+- **Write through symlinks.** If settings.json is a symlink into a dotfiles repo, ShinyDock writes the target file instead of replacing the link.
+- **Detect what it can't fix, and say so** in Settings > Connections:
+  - *Overridden by managed settings*: an organization's `/Library/Application Support/ClaudeCode/managed-settings.json` sets its own status line, which always wins.
+  - *settings.json is read-only*: locked or not writable.
+  - *Changed by something else*: we connected earlier but the command no longer runs the bridge (another tool, a sync, a manual edit). Offers Reconnect or Forget.
+  - Verified after writing: if a guard or sync tool reverts the change immediately, Connect reports it.
+- **Manual fallback.** When ShinyDock can't or shouldn't write the file, it copies the exact JSON snippet and opens the file for the user to paste.
+- **Known limit:** a project's own `.claude/settings.json` status line overrides the user's while working in that project, so usage updates pause there. Settings shows when the last update arrived.
+- **Self-healing.** On launch, ShinyDock refreshes the bridge script and re-points the status line if the app moved or was reinstalled.
+- **Alternative.** The Keychain/OAuth method stays available as an opt-in connection for users who can't change the status line.
+
 ## 4. Architecture
 
 ```
