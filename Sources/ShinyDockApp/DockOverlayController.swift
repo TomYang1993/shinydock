@@ -304,16 +304,18 @@ final class DockOverlayController {
     /// running-app dot below the icon, and low enough to leave the top-right badge corner free.
     /// The Dock item's AX frame is the whole tile; the icon is the top-aligned square in it,
     /// and macOS icon artwork fills about 80% of that square (Apple's icon grid).
-    /// The icon square (top-aligned in the tile); the overlay masks itself to the real artwork.
+    /// The icon square inside a Dock tile. Measured on a bottom Dock (macOS 27): the AX tile is
+    /// as wide as the icon and taller by the room for the running dot, split evenly above and
+    /// below, so the icon is the width-sized square centered vertically in the tile.
     private func iconFrame(in tileRect: NSRect) -> NSRect {
         let side = min(tileRect.width, tileRect.height)
-        return NSRect(x: tileRect.midX - side / 2, y: tileRect.maxY - side, width: side, height: side).integral
+        return NSRect(x: tileRect.midX - side / 2, y: tileRect.midY - side / 2, width: side, height: side)
     }
 
     private func chipFrame(in tileRect: NSRect, expanded: Bool) -> NSRect {
         // TODO: handle left/right Dock orientation (read com.apple.dock "orientation").
-        let side = min(tileRect.width, tileRect.height)
-        let icon = NSRect(x: tileRect.midX - side / 2, y: tileRect.maxY - side, width: side, height: side)
+        let icon = iconFrame(in: tileRect)
+        let side = icon.width
         let art = icon.insetBy(dx: side * 0.1, dy: side * 0.1)
         let height = art.height * (expanded ? 0.58 : 0.34)
         let inset = art.width * 0.05
