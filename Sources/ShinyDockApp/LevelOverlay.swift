@@ -13,6 +13,7 @@ struct LevelOverlay: View {
     private var primary: UsageWindow { windows[0] }
     private var left: Double { max(0, min(1, 1 - primary.fraction)) }
     private var color: Color { Self.levelColor(used: primary.fraction) }
+    private var isLow: Bool { primary.fraction >= 0.8 }
 
     var body: some View {
         GeometryReader { geometry in
@@ -32,6 +33,15 @@ struct LevelOverlay: View {
                 }
                 .frame(width: size.width, height: size.height, alignment: .bottom)
                 .mask { IconMask(bundleID: bundleID) }
+
+                // Low: the used part goes dark, like an empty battery, so the red sliver
+                // reads on any icon colour (red on Claude's orange alone is nearly invisible).
+                if isLow {
+                    Color.black.opacity(0.58)
+                        .frame(height: max(0, size.height - level - (size.height - art.maxY)))
+                        .frame(width: size.width, height: size.height, alignment: .top)
+                        .mask { IconMask(bundleID: bundleID) }
+                }
 
                 Text("\(Int((left * 100).rounded()))%")
                     .font(.system(size: art.width * 0.32, weight: .heavy, design: .rounded))
