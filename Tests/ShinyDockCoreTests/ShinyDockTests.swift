@@ -66,10 +66,14 @@ final class ShinyDockTests: XCTestCase {
         XCTAssertEqual(metrics[2], .status(.warning, message: "Disk low"))
     }
 
-    func testRcloneAboutParse() throws {
-        let json = #"{"total":10000000000,"used":2500000000,"free":7500000000}"#
-        let metrics = try RcloneAboutProvider.parse(Data(json.utf8))
-        XCTAssertEqual(metrics.first, .gauge(label: "Used", fraction: 0.25, resetsAt: nil))
+    func testRetiredSourcesAreRemoved() {
+        var config = AppConfig(providers: [
+            ProviderConfig(id: "pikpak-storage", kind: "rclone.about", target: .virtual(id: "pikpak")),
+            ProviderConfig(id: "codex-usage", kind: "codex.usage", target: .app(bundleID: "c")),
+        ])
+        XCTAssertTrue(config.removeRetiredSources())
+        XCTAssertEqual(config.providers.map(\.kind), ["codex.usage"])
+        XCTAssertFalse(config.removeRetiredSources())
     }
 
     func testGaugeDrivesStatus() {
@@ -266,10 +270,7 @@ final class UsageSourceTests: XCTestCase {
 final class AppCatalogTests: XCTestCase {
     func testEveryAppBuildsAndIsCurated() throws {
         for app in AppCatalog.apps {
-            var options: [String: String]? = nil
-            if app.kind == "rclone.about" { options = ["remote": "pikpak:"] }
-            let config = ProviderConfig(id: app.providerID, kind: app.kind, target: .app(bundleID: app.bundleID),
-                                        options: options)
+            let config = ProviderConfig(id: app.providerID, kind: app.kind, target: .app(bundleID: app.bundleID))
             XCTAssertNoThrow(try ProviderFactory.make(config), app.name)
             XCTAssertTrue(AppCatalog.isAppKind(app.kind))
             XCTAssertFalse(app.info.isEmpty, app.name)

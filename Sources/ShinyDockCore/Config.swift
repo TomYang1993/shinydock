@@ -67,6 +67,15 @@ public struct AppConfig: Codable, Sendable {
         try JSONDecoder().decode(AppConfig.self, from: Data(contentsOf: url))
     }
 
+    /// Drops sources ShinyDock no longer ships (PikPak via rclone, until PikPak offers an
+    /// official API). Returns true if anything changed.
+    @discardableResult
+    public mutating func removeRetiredSources() -> Bool {
+        let before = providers.count
+        providers.removeAll { ["rclone.about"].contains($0.kind) }
+        return providers.count != before
+    }
+
     /// One-time upgrade for configs written before the read-only login method became the
     /// default: the old status-line entry folds into `claude.usage` (live mode is built in),
     /// and Claude and Codex usage are switched on. Returns true if anything changed.
@@ -121,7 +130,5 @@ public struct AppConfig: Codable, Sendable {
                        refreshInterval: 300, enabled: false),
         ProviderConfig(id: "grokbot-usage", kind: "grokbot.usage", target: .app(bundleID: "com.anysphere.sand"),
                        refreshInterval: 300, enabled: false),
-        ProviderConfig(id: "pikpak-storage", kind: "rclone.about", target: .virtual(id: "pikpak"),
-                       refreshInterval: 3600, enabled: false, options: ["remote": "pikpak:"]),
     ])
 }

@@ -81,13 +81,6 @@ public enum AppCatalog {
                          source: "The spending meter DeepSeek Harness saves in ~/.dsh/.dshw-usage.json (unofficial, no network). Its credentials file is never opened."),
             requirement: nil),
         SupportedApp(
-            name: "PikPak", bundleID: "com.pikcloud.pikpak.mac", category: .cloudDrives,
-            kind: "rclone.about", providerID: "pikpak-storage",
-            info: [.init(label: "Used", title: "Storage used"), .init(label: "Free", title: "Space free")],
-            audit: .init(appVersion: "2.7.1", reviewed: "2026-12-01",
-                         source: "rclone's PikPak backend (open source). The app keeps no readable usage, and PikPak has no public quota API."),
-            requirement: "Needs rclone with a PikPak remote: brew install rclone, then rclone config."),
-        SupportedApp(
             name: "Xcode", bundleID: "com.apple.dt.Xcode", category: .developerTools,
             kind: "xcode.activeWorkspace", providerID: "xcode-project",
             info: [.init(label: "Project", title: "Open project")],

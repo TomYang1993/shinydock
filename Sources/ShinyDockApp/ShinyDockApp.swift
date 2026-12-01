@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             try? config.save()
             UserDefaults.standard.set(true, forKey: migrationKey)
         }
+        if config.removeRetiredSources() { try? config.save() }
         if !UserDefaults.standard.bool(forKey: migrationKey) {
             if config.migrateUsageSources() { try? config.save() }
             UserDefaults.standard.set(true, forKey: migrationKey)
@@ -130,8 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             updateProvider(existing.id) { $0.enabled = enabled }
         } else {
             config.providers.append(ProviderConfig(
-                id: app.providerID, kind: app.kind, target: .app(bundleID: app.bundleID), enabled: enabled,
-                options: app.kind == "rclone.about" ? ["remote": "pikpak:"] : nil))
+                id: app.providerID, kind: app.kind, target: .app(bundleID: app.bundleID), enabled: enabled))
             saveAndReloadProviders()
         }
     }

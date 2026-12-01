@@ -106,10 +106,6 @@ public enum ProviderCatalog {
             return ProviderInfo(title: "Update available",
                                 detail: "Compares the installed version with the latest GitHub release.",
                                 setup: .options(["repo"]), category: .developerTools)
-        case "rclone.about":
-            return ProviderInfo(title: "Cloud storage left",
-                                detail: "Free space via rclone (works for PikPak, Google Drive, Dropbox…).",
-                                setup: .options(["remote"]), unofficial: true, category: .cloudDrives)
         case "process.usage":
             return ProviderInfo(title: "CPU & memory",
                                 detail: "The app's CPU and memory use, including its helpers. Same numbers as Activity Monitor.",

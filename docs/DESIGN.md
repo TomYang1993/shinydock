@@ -1,6 +1,6 @@
 # ShinyDock design
 
-Live, useful information on macOS Dock icons: Claude/Codex usage windows on their icons, DeepSeek credit left, "update available" on Godot, cloud storage left for PikPak, the current Xcode project, alongside the native badges apps like Notion already show.
+Live, useful information on macOS Dock icons: Claude/Codex usage windows on their icons, DeepSeek credit left, "update available" on Godot, the current Xcode project, alongside the native badges apps like Notion already show.
 
 The goal is usefulness with almost no cost: a tiny background app that people forget is running. iconswapper.app is visual inspiration only, and animation is used to signal a change (a value ticking, a threshold crossed), never as decoration.
 
@@ -53,7 +53,7 @@ Connect apps lists **only the apps in the user's Dock** (simplest possible first
 Rules that follow from it:
 - **One trait, one look.** Same metric type, label style and warning thresholds within a category (AI tools turn red at 20% left, like Apple's battery).
 - **Category first in Settings.** Connections are grouped by category, so the list reads "AI tools: Claude, Codex, Grok Bot" rather than a flat list.
-- **Source can vary, trait can't.** How we read the trait differs per app (saved login, local cache, rclone, official API), and each source is labeled with its reliability. The chip doesn't change when the source does.
+- **Source can vary, trait can't.** How we read the trait differs per app (saved login, local cache, official API), and each source is labeled with its reliability. The chip doesn't change when the source does.
 
 
 Each data source is a **Provider**. The hard part of this product is here, so each provider is labeled with how much to trust it.
@@ -70,17 +70,16 @@ Each data source is a **Provider**. The hard part of this product is here, so ea
 | Claude 5h / weekly (optional live mode) | Claude Code's documented status-line data via `scripts/claude-statusline-bridge.sh`; used first when it wrote data in the last 15 min | **Documented** | edits `statusLine` in `~/.claude/settings.json`, with consent |
 | **Grok Bot weekly** | Grok Bot app's own cache: `~/Library/Application Support/Grok Bot/sand-client-persistence/<base32 name>.blob`, `value.reading.usage.percentUsed` / `nextResetMs` (plain JSON). xAI's official billing API covers API credits only, not Grok Bot | **Unofficial**, local; only as fresh as the app's last read | none |
 | Claude token usage (fallback) | Parse `~/.claude/projects/**/*.jsonl` and estimate (ccusage-style) | Local, but it's an estimate, not the real limit | none |
-| **PikPak storage** | `rclone about pikpak: --json` (rclone has a PikPak backend) | **Unofficial** (rclone uses PikPak's private API) | Shell, network |
 | Anything else | `shell.json` provider: any script that prints a small JSON schema | Whatever the script does | Shell |
 
 Notes:
 
-- **Sources with no app in the Dock** (DeepSeek API, PikPak if you only use the web) can be bound to any icon you choose, e.g. DeepSeek credit on your terminal or editor icon, or appear only in the menu.
+- **Sources with no app in the Dock** (DeepSeek API) can be bound to any icon you choose, e.g. DeepSeek credit on your terminal or editor icon, or appear only in the menu.
 - **Secrets** (DeepSeek key, other API keys) live in the login Keychain under service `app.shinydock.secrets`, never in `config.json`.
 - **Reading another app's Keychain item** (Claude Code's token) shows a macOS consent prompt naming `security`. That's correct behavior; explain it in Settings. A declined prompt is not repeated until ShinyDock restarts.
 - **Polling** is activity-based: each usage source runs every 5 minutes while the user has touched the Mac in the last 15 minutes, hourly otherwise, with exponential backoff on errors.
 - **Unofficial providers** are disabled by default, marked "(stale)" in the menu when they fail, keep showing the last good value on failure, and back off exponentially (30 s → 1 h).
-- **Generic first:** the `shell.json` and `rclone.about` providers mean most new sources need no Swift at all. That's what makes this "generalized" rather than a list of hard-coded integrations.
+- **Generic first:** the `shell.json` provider means most new sources need no Swift at all. That's what makes this "generalized" rather than a list of hard-coded integrations.
 
 ## 3. Permissions and distribution
 
@@ -187,7 +186,7 @@ To verify on a Mac: Activity Monitor (CPU, Energy Impact, Idle Wake Ups) with th
 ## 5. Roadmap
 
 1. **First skeleton (now):** overlay with a demo chip on Finder and the Xcode project chip, minimal status menu, event-driven geometry, efficiency budget. Test on a Mac.
-2. **Real data:** turn on Codex/Claude usage, DeepSeek, Godot updates, PikPak via rclone; settings stay in `config.json` with keys in the Keychain.
+2. **Real data:** turn on Codex/Claude usage, DeepSeek, Godot updates; settings stay in `config.json` with keys in the Keychain.
 3. **Polish:** left/right Dock orientation, multiple displays, Stage Manager, a small settings window, proper `.app` bundle (Developer ID, notarized, Sparkle updates).
 4. **Optional later:** detail panel, helper tile apps, widgets.
 
@@ -195,7 +194,7 @@ To verify on a Mac: Activity Monitor (CPU, Energy Impact, Idle Wake Ups) with th
 
 | Risk | Mitigation |
 |---|---|
-| Claude/Codex/PikPak sources change | Isolated providers, tolerant parsing, stale-data display, "unofficial" label, off by default where invasive |
+| Claude/Codex sources change | Isolated providers, tolerant parsing, stale-data display, "unofficial" label, off by default where invasive |
 | macOS update changes Dock AX tree | Chips disappear; the Dock itself is untouched and the menu still shows values |
 | Overlay glitches (Spaces, full screen, multiple displays) | Hide-when-unsure policy; overlay never intercepts input |
 | Users wary of Accessibility | Request it only when turning on the overlay, explain why |
@@ -204,7 +203,7 @@ To verify on a Mac: Activity Monitor (CPU, Energy Impact, Idle Wake Ups) with th
 ## 7. Open questions
 
 - Which Claude surface matters: Claude desktop app icon, Claude Code in a terminal, or both? (Target is configurable per provider.)
-- Bundle IDs of the Codex and PikPak apps on your machine, to bind chips to the right icons (`osascript -e 'id of app "Codex"'`).
+- Bundle IDs of the Codex app on your machine, to bind chips to the right icons (`osascript -e 'id of app "Codex"'`).
 - Is a personal-only build fine (simplifies signing), or is public distribution a goal?
 
 ## Dock geometry (measured 2026-12-01, macOS 27, 2x display)

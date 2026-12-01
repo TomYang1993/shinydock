@@ -74,20 +74,6 @@
       "enabled": false
     },
     {
-      "id": "pikpak-storage",
-      "kind": "rclone.about",
-      "target": {
-        "virtual": {
-          "id": "pikpak"
-        }
-      },
-      "refreshInterval": 3600,
-      "enabled": false,
-      "options": {
-        "remote": "pikpak:"
-      }
-    },
-    {
       "id": "example-script",
       "kind": "shell.json",
       "target": {

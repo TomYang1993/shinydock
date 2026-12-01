@@ -36,7 +36,7 @@ Everything is set up in **Settings…** (menu bar icon): **Apps** lists the apps
 ```
 Sources/
   ShinyDockCore/        Provider protocol, Snapshot/Metric models, scheduler, store, config, Keychain
-  ShinyDockProviders/   Xcode, Codex, Claude, DeepSeek, GitHub releases (Godot), rclone (PikPak),
+  ShinyDockProviders/   Xcode, Codex, Claude, DeepSeek, GitHub releases (Godot), 
                         shell.json, Dock Accessibility reader, DockSettleTracker
   ShinyDockApp/         Menu-bar status menu + DockOverlayController
 Tests/ShinyDockCoreTests/

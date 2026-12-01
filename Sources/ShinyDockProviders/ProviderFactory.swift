@@ -31,10 +31,6 @@ public enum ProviderFactory {
         case "process.usage":
             guard case .app(let bundleID) = config.target else { throw ProviderError.missingOption("target.app") }
             return ProcessUsageProvider(id: config.id, bundleID: bundleID, refreshInterval: interval ?? 900)
-        case "rclone.about":
-            guard let remote = config.option("remote") else { throw ProviderError.missingOption("remote") }
-            return RcloneAboutProvider(id: config.id, target: config.target, remote: remote,
-                                       refreshInterval: interval ?? 3600)
         case "shell.json":
             guard let command = config.option("command") else { throw ProviderError.missingOption("command") }
             return ShellJSONProvider(id: config.id, target: config.target, command: command,
