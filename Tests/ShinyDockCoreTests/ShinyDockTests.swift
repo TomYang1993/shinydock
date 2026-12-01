@@ -9,7 +9,8 @@ final class ShinyDockTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Config/config.sample.json")
         let config = try JSONDecoder().decode(AppConfig.self, from: Data(contentsOf: url))
-        XCTAssertEqual(config.providers.first?.target, .virtual(id: "deepseek"))
+        XCTAssertEqual(config.providers.first?.target, .app(bundleID: "com.apple.finder"))
+        XCTAssertTrue(config.providers.contains { $0.target == .virtual(id: "deepseek") })
         XCTAssertTrue(config.providers.contains { $0.target == .app(bundleID: "org.godotengine.godot") })
     }
 

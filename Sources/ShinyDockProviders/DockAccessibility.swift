@@ -28,13 +28,25 @@ public enum DockAccessibility {
         return AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     }
 
-    public static func items() -> [DockItem] {
+    /// The Dock's process id and its icon list element (the target for AXObserver notifications).
+    public static func dockList() -> (pid: pid_t, list: AXUIElement)? {
         guard isTrusted,
               let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first
-        else { return [] }
+        else { return nil }
         let app = AXUIElementCreateApplication(dock.processIdentifier)
         guard let children = elements(app, kAXChildrenAttribute),
-              let list = children.first(where: { string($0, kAXRoleAttribute) == kAXListRole }),
+              let list = children.first(where: { string($0, kAXRoleAttribute) == kAXListRole }) else { return nil }
+        return (dock.processIdentifier, list)
+    }
+
+    /// Whether the user turned on Dock magnification (System Settings > Desktop & Dock).
+    public static var magnificationEnabled: Bool {
+        UserDefaults(suiteName: "com.apple.dock")?.bool(forKey: "magnification") ?? false
+    }
+
+    /// One AX tree read (a few ms). Call it on a change, never on a fast timer.
+    public static func items() -> [DockItem] {
+        guard let list = dockList()?.list,
               let icons = elements(list, kAXChildrenAttribute) else { return [] }
 
         return icons.compactMap { icon in

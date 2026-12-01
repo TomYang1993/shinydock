@@ -1,53 +1,104 @@
 {
   "providers": [
     {
+      "id": "demo",
+      "kind": "demo",
+      "target": {
+        "app": {
+          "bundleID": "com.apple.finder"
+        }
+      },
+      "refreshInterval": 20
+    },
+    {
       "id": "deepseek",
       "kind": "deepseek.balance",
-      "target": { "virtual": { "id": "deepseek" } },
-      "refreshInterval": 900,
-      "options": { "keychainAccount": "deepseek", "lowBalance": "5" }
+      "target": {
+        "virtual": {
+          "id": "deepseek"
+        }
+      },
+      "refreshInterval": 1800,
+      "options": {
+        "keychainAccount": "deepseek",
+        "lowBalance": "5"
+      },
+      "enabled": false
     },
     {
       "id": "godot-update",
       "kind": "github.release",
-      "target": { "app": { "bundleID": "org.godotengine.godot" } },
-      "refreshInterval": 21600,
-      "options": { "repo": "godotengine/godot" }
+      "target": {
+        "app": {
+          "bundleID": "org.godotengine.godot"
+        }
+      },
+      "refreshInterval": 86400,
+      "options": {
+        "repo": "godotengine/godot"
+      },
+      "enabled": false
     },
     {
       "id": "xcode-project",
       "kind": "xcode.activeWorkspace",
-      "target": { "app": { "bundleID": "com.apple.dt.Xcode" } },
-      "refreshInterval": 10
+      "target": {
+        "app": {
+          "bundleID": "com.apple.dt.Xcode"
+        }
+      },
+      "refreshInterval": 300,
+      "enabled": true
     },
     {
       "id": "codex-usage",
       "kind": "codex.usage",
-      "target": { "app": { "bundleID": "com.openai.codex" } },
-      "refreshInterval": 120
+      "target": {
+        "app": {
+          "bundleID": "com.openai.codex"
+        }
+      },
+      "refreshInterval": 300,
+      "enabled": false
     },
     {
       "id": "claude-usage",
       "kind": "claude.usage",
-      "target": { "app": { "bundleID": "com.anthropic.claudefordesktop" } },
+      "target": {
+        "app": {
+          "bundleID": "com.anthropic.claudefordesktop"
+        }
+      },
       "refreshInterval": 300,
       "enabled": false
     },
     {
       "id": "pikpak-storage",
       "kind": "rclone.about",
-      "target": { "virtual": { "id": "pikpak" } },
+      "target": {
+        "virtual": {
+          "id": "pikpak"
+        }
+      },
       "refreshInterval": 3600,
       "enabled": false,
-      "options": { "remote": "pikpak:" }
+      "options": {
+        "remote": "pikpak:"
+      }
     },
     {
       "id": "example-script",
       "kind": "shell.json",
-      "target": { "virtual": { "id": "disk" } },
+      "target": {
+        "virtual": {
+          "id": "disk"
+        }
+      },
       "refreshInterval": 600,
       "enabled": false,
-      "options": { "command": "df -k / | awk 'NR==2 {printf \"{\\\"metrics\\\":[{\\\"type\\\":\\\"gauge\\\",\\\"label\\\":\\\"Disk\\\",\\\"fraction\\\":%.2f}]}\", $3/$2}'" }
+      "options": {
+        "command": "df -k / | awk 'NR==2 {printf \"{\\\"metrics\\\":[{\\\"type\\\":\\\"gauge\\\",\\\"label\\\":\\\"Disk\\\",\\\"fraction\\\":%.2f}]}\", $3/$2}'"
+      }
     }
   ]
 }

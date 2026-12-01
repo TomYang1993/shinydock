@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import Combine
 import ShinyDockCore
 import ShinyDockProviders
@@ -6,98 +7,234 @@ import SwiftUI
 
 /// Draws small info "chips" over native Dock icons in click-through panels.
 ///
-/// Chips are for a resting Dock only (see docs/DESIGN.md, "Overlay behavior"):
-/// - Dock static: chips fade in on the bottom edge of each decorated icon.
-/// - Icons moving, being added/removed/dragged, Dock magnifying or auto-hidden: chips hide
-///   at once and come back ~0.5 s after the Dock settles. We never chase Dock animations.
-/// - Hover (magnification off): the hovered icon's chip grows into a small detail card over
-///   the lower half of the icon. With magnification on, hovering hides chips like any change.
-/// Chips sit on the bottom edge so they never collide with Apple's top-right badge, and
-/// panels ignore the mouse, so every click, drag and right-click still reaches the real Dock.
+/// Event-driven and idle at rest (see docs/DESIGN.md, "Efficiency budget"):
+/// - Dock geometry is read only after something might have changed it: an AXObserver event
+///   from the Dock, an app launching/quitting, a Space or display change, the mouse leaving
+///   the Dock, or a slow 5 s safety check. Never on a fast timer.
+/// - Any change hides chips at once; two equal reads 0.3 s apart (`DockSettleTracker`)
+///   bring them back. We never follow Dock animations.
+/// - Hover is resolved from cached icon frames on mouse-move events, with no AX calls.
+///   Magnification off: the hovered chip expands. Magnification on: chips hide while the
+///   mouse is over the Dock.
+/// - A panel is only touched when its content or frame actually changes, so a resting Dock
+///   costs no redraws.
 @MainActor
 final class DockOverlayController {
     private let store: SnapshotStore
-    private var panels: [String: NSPanel] = [:]  // keyed by bundle id
-    private var timer: Timer?
-    private var cancellable: AnyCancellable?
-    private var tracker = DockSettleTracker(ticksToSettle: 2)
-    private var lastItems: [DockItem] = []
-    private var visible = false
+    private var panels: [String: NSPanel] = [:]      // keyed by bundle id
+    private var rendered: [String: ChipView] = [:]   // last content per panel, to skip no-op updates
+    private var items: [DockItem] = []               // last settled geometry
+    private var dockBand: NSRect = .zero             // union of icon rects, in AppKit coordinates
+    private var shown = false
+    private var mouseInDock = false
+    private var hoveredBundleID: String?
 
-    /// 0.25 s polls: chips return ~0.5 s after the Dock settles and hover feels immediate.
-    private let pollInterval: TimeInterval = 0.25
+    private var cancellable: AnyCancellable?
+    private var settleTimer: Timer?
+    private var settleTracker = DockSettleTracker(ticksToSettle: 1)
+    private var settleAttempts = 0
+    private var safetyTimer: Timer?
+    private var mouseMonitor: Any?
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var axObserver: AXObserver?
+
+    private let settleInterval: TimeInterval = 0.3
+    private let safetyInterval: TimeInterval = 5
 
     init(store: SnapshotStore) {
         self.store = store
     }
 
+    // MARK: - Lifecycle
+
     func start() {
         cancellable = store.$snapshots.receive(on: RunLoop.main).sink { [weak self] _ in
             self?.render()
         }
-        // TODO: replace polling with AXObserver notifications on the Dock list
-        // (kAXCreatedNotification, kAXUIElementDestroyedNotification, kAXMovedNotification).
-        timer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
+
+        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] event in
+            let dragging = event.type == .leftMouseDragged
+            MainActor.assumeIsolated { self?.mouseMoved(dragging: dragging) }
         }
+
+        let center = NSWorkspace.shared.notificationCenter
+        let workspaceEvents: [Notification.Name] = [
+            NSWorkspace.didLaunchApplicationNotification,
+            NSWorkspace.didTerminateApplicationNotification,
+            NSWorkspace.activeSpaceDidChangeNotification,
+            NSWorkspace.didWakeNotification,
+        ]
+        for name in workspaceEvents {
+            workspaceObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleSettle() }
+            })
+        }
+        workspaceObservers.append(NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.scheduleSettle() }
+        })
+
+        installAXObserver()
+
+        // Safety net for changes no event reports (e.g. Dock size changed in Settings).
+        // One AX read every 5 s, skipped while the mouse is over the Dock.
+        safetyTimer = Timer.scheduledTimer(withTimeInterval: safetyInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.safetyCheck() }
+        }
+        safetyTimer?.tolerance = 1  // let macOS coalesce wakeups
+
+        scheduleSettle()
     }
 
     func stop() {
-        timer?.invalidate()
+        settleTimer?.invalidate()
+        safetyTimer?.invalidate()
+        if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+        workspaceObservers.forEach {
+            NSWorkspace.shared.notificationCenter.removeObserver($0)
+            NotificationCenter.default.removeObserver($0)
+        }
+        workspaceObservers.removeAll()
+        if let axObserver {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(axObserver), .defaultMode)
+        }
+        axObserver = nil
         cancellable = nil
         panels.values.forEach { $0.orderOut(nil) }
         panels.removeAll()
+        rendered.removeAll()
+        shown = false
     }
 
-    private func tick() {
-        lastItems = DockAccessibility.items().filter { $0.subrole == "AXApplicationDockItem" }
-        let phase = tracker.update(lastItems)
-        if phase == .changing {
-            hideAll()
-        } else {
+    // MARK: - Change detection
+
+    /// Ask the Dock to tell us when its icon list changes. Which of these the Dock actually
+    /// posts is not documented; the 5 s safety check covers anything it doesn't.
+    private func installAXObserver() {
+        guard let dock = DockAccessibility.dockList() else { return }
+        let callback: AXObserverCallback = { _, _, _, refcon in
+            guard let refcon else { return }
+            let controller = Unmanaged<DockOverlayController>.fromOpaque(refcon).takeUnretainedValue()
+            MainActor.assumeIsolated { controller.scheduleSettle() }
+        }
+        var observer: AXObserver?
+        guard AXObserverCreate(dock.pid, callback, &observer) == .success, let observer else { return }
+        let refcon = Unmanaged.passUnretained(self).toOpaque()
+        for name in [kAXCreatedNotification, kAXUIElementDestroyedNotification,
+                     kAXMovedNotification, kAXResizedNotification] {
+            AXObserverAddNotification(observer, dock.list, name as CFString, refcon)
+        }
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
+        axObserver = observer
+    }
+
+    /// Something may have changed: hide chips now, then read geometry every 0.3 s until
+    /// two reads match, and show chips again.
+    private func scheduleSettle() {
+        hideAll()
+        settleTracker = DockSettleTracker(ticksToSettle: 1)
+        settleAttempts = 0
+        settleTimer?.invalidate()
+        settleTimer = Timer.scheduledTimer(withTimeInterval: settleInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.settleStep() }
+        }
+    }
+
+    private func settleStep() {
+        settleAttempts += 1
+        let current = DockAccessibility.items().filter { $0.subrole == "AXApplicationDockItem" }
+        let phase = settleTracker.update(current)
+        // Give up after ~6 s (e.g. the mouse is parked on a magnified Dock); the next event
+        // or safety check will try again.
+        guard phase == .settled || settleAttempts >= 20 else { return }
+        settleTimer?.invalidate()
+        settleTimer = nil
+        guard phase == .settled else { return }
+        items = current
+        dockBand = items.map { cocoaRect(for: $0.frame) }.reduce(NSRect.null) { $0.union($1) }.insetBy(dx: -4, dy: -4)
+        mouseInDock = dockBand.contains(NSEvent.mouseLocation)
+        if mouseInDock && DockAccessibility.magnificationEnabled { return }
+        shown = true
+        render(fadeIn: true)
+    }
+
+    private func safetyCheck() {
+        guard settleTimer == nil, !mouseInDock else { return }
+        let current = DockAccessibility.items().filter { $0.subrole == "AXApplicationDockItem" }
+        if DockSettleTracker.geometry(of: current) != DockSettleTracker.geometry(of: items) {
+            scheduleSettle()
+        }
+    }
+
+    private func mouseMoved(dragging: Bool) {
+        let point = NSEvent.mouseLocation
+        let inside = dockBand.contains(point)
+        if inside != mouseInDock {
+            mouseInDock = inside
+            if inside {
+                if DockAccessibility.magnificationEnabled { hideAll() }
+            } else {
+                hoveredBundleID = nil
+                // The user may have dragged icons around while inside; re-check once.
+                if settleTimer == nil { scheduleSettle() }
+                return
+            }
+        }
+        guard inside else { return }
+        if dragging {
+            hideAll()  // an icon may be being dragged to a new slot
+            return
+        }
+        guard shown, !DockAccessibility.magnificationEnabled else { return }
+        let hovered = items.first { cocoaRect(for: $0.frame).contains(point) }?.bundleID
+        if hovered != hoveredBundleID {
+            hoveredBundleID = hovered
             render()
         }
     }
 
+    // MARK: - Rendering
+
     private func hideAll() {
-        guard visible else { return }
-        visible = false
+        guard shown else { return }
+        shown = false
         panels.values.forEach { $0.orderOut(nil) }  // instant: no fade while the Dock moves
     }
 
-    private func render() {
-        guard tracker.phase == .settled else { return }
-        let mouse = NSEvent.mouseLocation
-        let fadeIn = !visible
-        visible = true
-
+    private func render(fadeIn: Bool = false) {
+        guard shown else { return }
         var seen = Set<String>()
-        for item in lastItems {
+        for item in items {
             guard let bundleID = item.bundleID else { continue }
             let snapshots = store.snapshots(for: .app(bundleID: bundleID))
             guard !snapshots.isEmpty else { continue }
             seen.insert(bundleID)
 
-            let iconRect = cocoaRect(for: item.frame)
-            let hovered = iconRect.contains(mouse)
+            let expanded = bundleID == hoveredBundleID
+            let view = ChipView(snapshots: snapshots, expanded: expanded)
+            let target = chipFrame(in: cocoaRect(for: item.frame), expanded: expanded)
             let panel = panels[bundleID] ?? makePanel()
             panels[bundleID] = panel
 
-            let view = ChipView(snapshots: snapshots, expanded: hovered)
-            if let hosting = panel.contentView as? NSHostingView<ChipView> {
-                hosting.rootView = view
-            } else {
-                panel.contentView = NSHostingView(rootView: view)
-            }
-
-            let target = chipFrame(in: iconRect, expanded: hovered)
-            if panel.frame != target {
-                NSAnimationContext.runAnimationGroup { context in
-                    context.duration = 0.15
-                    panel.animator().setFrame(target, display: true)
+            if rendered[bundleID] != view {
+                rendered[bundleID] = view
+                if let hosting = panel.contentView as? NSHostingView<ChipView> {
+                    hosting.rootView = view
+                } else {
+                    panel.contentView = NSHostingView(rootView: view)
                 }
             }
-            if fadeIn || !panel.isVisible {
+            if panel.frame != target {
+                if fadeIn || !panel.isVisible {
+                    panel.setFrame(target, display: false)
+                } else {
+                    NSAnimationContext.runAnimationGroup { context in
+                        context.duration = 0.15
+                        panel.animator().setFrame(target, display: true)
+                    }
+                }
+            }
+            if !panel.isVisible {
                 panel.alphaValue = 0
                 panel.orderFrontRegardless()
                 NSAnimationContext.runAnimationGroup { context in
@@ -109,6 +246,7 @@ final class DockOverlayController {
         for (bundleID, panel) in panels where !seen.contains(bundleID) {
             panel.orderOut(nil)
             panels[bundleID] = nil
+            rendered[bundleID] = nil
         }
     }
 
@@ -141,7 +279,7 @@ final class DockOverlayController {
 }
 
 /// The on-icon rendering. Usefulness over animation: two values collapsed, up to four on hover.
-struct ChipView: View {
+struct ChipView: View, Equatable {
     let snapshots: [Snapshot]
     var expanded = false
 

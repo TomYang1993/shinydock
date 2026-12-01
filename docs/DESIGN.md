@@ -2,35 +2,33 @@
 
 Live, useful information on macOS Dock icons: Claude/Codex usage windows on their icons, DeepSeek credit left, "update available" on Godot, cloud storage left for PikPak, the current Xcode project, alongside the native badges apps like Notion already show.
 
-The goal is usefulness, not animation. iconswapper.app is visual inspiration only: animation is used to signal a change (a value ticking, a threshold crossed), never as decoration.
+The goal is usefulness with almost no cost: a tiny background app that people forget is running. iconswapper.app is visual inspiration only, and animation is used to signal a change (a value ticking, a threshold crossed), never as decoration.
 
-## 1. Recommendation
+## 1. Product shape
 
-**Build a native Swift menu-bar app with a data engine, a Dock overlay for real apps, and a menu-bar panel for everything else. Do not replace the Dock (at least not in v1).**
+**A tiny, very efficient background app that adds small info chips to the real macOS Dock.** Nobody has to learn a new Dock. The Dock stays Apple's; ShinyDock only adds a little information on top of icons you already have.
 
-| Surface | What it shows | Why |
+| Part | Role | Status |
 |---|---|---|
-| **Menu-bar panel** (always on) | Every provider: full numbers, reset times, errors, "unofficial" labels, native badge roll-up | Always reliable, needs no permissions, the place for detail and for tiles with no app (DeepSeek API) |
-| **Dock overlay chips** (opt-in, needs Accessibility) | 1–2 compact values on the bottom edge of real app icons | The "glanceable on the icon" goal, while the real Dock keeps working |
-| **Tile apps** (phase 3, optional) | A pinned helper app per virtual tile, drawing its own live icon via `NSDockTile.contentView` | First-class Dock tiles for things without an app (DeepSeek), using a public API, no overlay needed |
+| **Dock overlay chips** | The product. One or two values on the bottom edge of an icon, shown only when the Dock is at rest | Core |
+| **Menu-bar icon** | A plain native menu: one status line per source, show/hide chips, refresh, open settings, quit. Can be hidden entirely | Core, minimal |
+| Detail panel, helper "tile apps" for things with no app (DeepSeek), WidgetKit widgets, full Dock replacement | Not in the core. Revisit only if needed | Optional, later |
 
-### Where I agree and disagree with the pasted analysis
+### Why chips instead of replacing the Dock
 
-- **Agree:** a full replacement carries a large hidden tax (launching, window lists, drag-and-drop, Trash, context menus, Stacks, minimized windows) and loses `visibleFrame` reservation. That alone rules it out for anything other than a personal power-user build.
-- **Disagree that the overlay "must sync AXPosition/AXSize at 60 Hz and fight magnification".** It doesn't have to. Poll (or observe) the Dock's AX tree a few times a second, and **show chips only while the Dock is at rest**: hide them while it is magnifying, animating, rearranging or auto-hidden, then show them again once it settles (see "Overlay behavior"). With magnification on, you lose the chip while the cursor is over the Dock; with it off, hovering expands the chip instead. That's the right trade: the information matters when you glance at a resting Dock. This removes the hardest part of the overlay approach.
-- **Badge collision is trivial:** Apple's badge lives top-right. Put chips on the bottom edge (or bottom-left). No need to re-render native badges in overlay mode, just read them (`AXStatusLabel`) for the panel roll-up.
-- **Non-app tiles don't need a dummy stub to be hacked onto another icon.** There's a clean, public option: a tiny helper `.app` the user pins in the Dock, which sets `NSApp.dockTile.contentView` to a live view. That's how apps like activity monitors draw live icons. Cost: one small extra process per virtual tile while it runs (an `NSDockTilePlugIn` can keep a badge updated while it's not running; whether it can draw full custom content is to be verified).
-- **Missing from the analysis:** the hard part is not rendering, it's *data*. Several of the sources you want have no official API (below). The architecture must assume sources break, and show stale/unofficial data honestly.
+- Chips are a few small click-through labels. Launching, quitting, drag-and-drop, right-click menus, Trash, minimized windows, Apple's red badges and window sizing all stay Apple's, so there is nothing to rebuild.
+- A replacement must rebuild all of that, and third-party apps can't reserve screen space, so maximized windows would overlap it.
+- If a macOS update breaks the overlay, chips disappear and the Dock keeps working.
+- The pasted analysis assumed the overlay must follow the Dock at 60 Hz through magnification. It doesn't: chips show only on a resting Dock (section 4).
 
 ### Alternatives considered
 
 | Option | Verdict |
 |---|---|
-| Change app icons on disk (`NSWorkspace.setIcon`, what icon-swapper apps do) | Static only. Live updates would need `killall Dock`, it can break code signatures, and app updates overwrite it. Fine for theming, wrong for live data. |
-| `NSDockTile` on *other* apps | Not possible: an app can only draw its own Dock tile. |
-| Full Dock replacement | Maybe later as an experimental "power mode" reusing the same engine. Not v1. |
-| Menu-bar only (like Stats / iStat Menus) | The safe fallback and part of the plan, but loses "on the icon". |
-| Desktop / Notification Center widgets (WidgetKit) | Worth adding later as another renderer: the engine already produces snapshots. Sandboxed, so data must come from the main app via an App Group. |
+| Change app icons on disk (`NSWorkspace.setIcon`, what icon-swapper apps do) | Static only. Live updates need `killall Dock`, can break code signatures, and app updates overwrite it |
+| `NSDockTile` on other apps | Not possible: an app can only draw its own Dock tile |
+| Full Dock replacement | Out of scope |
+| Menu-bar-only app (Stats, iStat Menus style) | Loses "on the icon", which is the point |
 
 ## 2. Data connectors
 
@@ -51,9 +49,10 @@ Each data source is a **Provider**. The hard part of this product is here, so ea
 
 Notes:
 
+- **Sources with no app in the Dock** (DeepSeek API, PikPak if you only use the web) can be bound to any icon you choose, e.g. DeepSeek credit on your terminal or editor icon, or appear only in the menu.
 - **Secrets** (DeepSeek key, other API keys) live in the login Keychain under service `app.shinydock.secrets`, never in `config.json`.
 - **Reading another app's Keychain item** (Claude Code's token) shows a macOS consent prompt. That's correct behavior. Make it opt-in and explain it.
-- **Unofficial providers** are disabled by default, labeled "unofficial" in the panel, keep showing the last good value as stale on failure, and back off exponentially (30 s → 1 h).
+- **Unofficial providers** are disabled by default, marked "(stale)" in the menu when they fail, keep showing the last good value on failure, and back off exponentially (30 s → 1 h).
 - **Generic first:** the `shell.json` and `rclone.about` providers mean most new sources need no Swift at all. That's what makes this "generalized" rather than a list of hard-coded integrations.
 
 ## 3. Permissions and distribution
@@ -81,9 +80,9 @@ Notes:
                                                   │
                     ┌─────────────────────────────┼───────────────────────┐
                     ▼                             ▼                       ▼
-             Menu-bar panel              Dock overlay chips         (later) Tile apps,
-             (SwiftUI MenuBarExtra)      (click-through NSPanels    WidgetKit, Dock
-                                          positioned from AX)       replacement
+             Dock overlay chips          Menu-bar status menu       (optional later)
+             (click-through NSPanels,    (native NSMenu via         panel, widgets
+              event-driven, the core)     MenuBarExtra .menu)
 ```
 
 - **`Provider`** (`Sources/ShinyDockCore/Provider.swift`): `id`, `target`, `refreshInterval`, `requiredPermissions`, `fetch() async throws -> Snapshot`.
@@ -92,7 +91,7 @@ Notes:
 - **`Snapshot.reliability`**: `official` / `local` / `unofficial`, shown in the UI.
 - **`RefreshScheduler`** (actor): one task per provider, its own interval, exponential backoff, manual refresh.
 - **`SnapshotStore`**: latest snapshot and last error per provider; keeps stale data on failure.
-- **Renderers** are swappable. The engine is identical whether output goes to the overlay, the panel, a widget, or a future custom Dock.
+- **Renderers** are swappable, but the core ships only two: the overlay and the status menu.
 
 ### Overlay behavior: chips only on a resting Dock
 
@@ -109,31 +108,48 @@ Decided 2026-11-30: the overlay is for the static Dock only. We never try to fol
 
 Implementation (`DockSettleTracker`, `DockOverlayController`):
 
-- Poll the Dock's AX tree every 0.25 s (later: `AXObserver` notifications). Read `AXDockItem` frames from the `AXList`, match items to bundle IDs via `AXURL`.
-- `DockSettleTracker` compares each poll's geometry (item identity + frame) with the previous one. Any difference, or icons of unequal width (magnification), resets it to `changing`. Two unchanged polls make it `settled`. Unit-tested.
-- One borderless, transparent, `ignoresMouseEvents` `NSPanel` per decorated icon, at Dock level + 1, on all Spaces. Every click, drag and right-click still hits the real Dock.
-- Hover is detected from `NSEvent.mouseLocation` against icon frames, so panels never need to take mouse events. The expanded chip stays inside the icon's lower half, clear of Apple's app-name tooltip above the icon and the red badge top-right.
+- **No fast timers.** Dock geometry is read only when something may have changed it: an `AXObserver` event from the Dock's icon list (created, destroyed, moved, resized), an app launching or quitting, a Space or display change, waking from sleep, or the mouse leaving the Dock. A 5 s safety check (one AX read, timer tolerance 1 s, skipped while the mouse is on the Dock) catches anything no event reports. Which AX notifications the Dock really posts is unverified; the safety check makes that safe either way.
+- After any trigger, chips hide at once, then geometry is read every 0.3 s until two reads match (`DockSettleTracker`, unit-tested), and chips fade back in. Settling gives up after about 6 s and waits for the next event.
+- **Hover** uses a global mouse-move monitor that only tests the cursor against cached icon frames: no AX calls, no drawing unless the hovered icon changes. Dragging inside the Dock hides chips (an icon may be moving).
+- One borderless, transparent, `ignoresMouseEvents` `NSPanel` per decorated icon, at Dock level + 1, on all Spaces. Every click, drag and right-click still reaches the real Dock.
+- A panel's content is replaced only when its data or hover state changed, and its frame only when the icon moved.
 - Still to do: left/right Dock orientation, multiple displays, Stage Manager.
+
+### Efficiency budget
+
+The app should be invisible in Activity Monitor.
+
+| Budget | Target | How |
+|---|---|---|
+| CPU at rest (Dock untouched, no refresh due) | ~0%, under 0.1% averaged | No animation loops, no timers under 5 s, timer tolerance so macOS can batch wakeups |
+| Wakeups at rest | Under 1 per second | 5 s safety check + provider timers measured in minutes |
+| GPU | Nothing drawn at rest | Static layer-backed panels; redraw only on value, hover or position change. Animations are one-shot (0.15–0.2 s) |
+| Memory | Under ~40 MB | One small panel per decorated icon, no web views |
+| Data refresh | 5 min fastest default; update checks daily | Plus event-driven refresh when you switch to an app, if its data is over 5 s old |
+| Sleep / battery | Paused while screens sleep; intervals ×3 in Low Power Mode | `RefreshScheduler.setPaused`, `isLowPowerModeEnabled` |
+| Network | A few small JSON requests per hour | Long intervals, exponential backoff on errors (30 s to 1 h) |
+
+To verify on a Mac: Activity Monitor (CPU, Energy Impact, Idle Wake Ups) with the Dock untouched for a minute, and Instruments' Time Profiler while hovering and rearranging icons.
 
 ### Rendering principles (usefulness over animation)
 
-- At most two values on a resting icon (e.g. `5h 42% · W 10%`), up to four on hover. Full detail lives in the panel.
+- At most two values on a resting icon (e.g. `5h 42% · W 10%`), up to four on hover. The menu shows one line per source.
 - Color means state: neutral normally, orange ≥ 75 % used or low balance, red ≥ 90 %.
 - Animate only changes: fade-in after the Dock settles, hover expand, value tick, threshold-crossing pulse. No idle animation, and nothing animates while the Dock is moving.
 
 ## 5. Roadmap
 
-1. **Phase 1, engine + panel** (this skeleton): providers for DeepSeek, Godot/GitHub releases, Xcode, Codex, Claude (opt-in), rclone/PikPak, shell.json. Menu-bar panel with native badge roll-up.
-2. **Phase 2, overlay chips:** harden geometry (orientation, multiple displays, auto-hide, Stage Manager), AXObserver, per-app chip settings, settings UI with Keychain key entry, Sparkle appcast provider, Homebrew provider.
-3. **Phase 3, tile apps:** a template helper app that renders a virtual tile's snapshot as its live Dock icon, fed by the main app over XPC or a shared App Group file.
-4. **Phase 4, optional:** WidgetKit widgets; experimental full-Dock "power mode" built on the same engine.
+1. **First skeleton (now):** overlay with a demo chip on Finder and the Xcode project chip, minimal status menu, event-driven geometry, efficiency budget. Test on a Mac.
+2. **Real data:** turn on Codex/Claude usage, DeepSeek, Godot updates, PikPak via rclone; settings stay in `config.json` with keys in the Keychain.
+3. **Polish:** left/right Dock orientation, multiple displays, Stage Manager, a small settings window, proper `.app` bundle (Developer ID, notarized, Sparkle updates).
+4. **Optional later:** detail panel, helper tile apps, widgets.
 
 ## 6. Risks
 
 | Risk | Mitigation |
 |---|---|
 | Claude/Codex/PikPak sources change | Isolated providers, tolerant parsing, stale-data display, "unofficial" label, off by default where invasive |
-| macOS update changes Dock AX tree | Overlay is optional; panel keeps working without it |
+| macOS update changes Dock AX tree | Chips disappear; the Dock itself is untouched and the menu still shows values |
 | Overlay glitches (Spaces, full screen, multiple displays) | Hide-when-unsure policy; overlay never intercepts input |
 | Users wary of Accessibility | Request it only when turning on the overlay, explain why |
 | Keychain prompts for third-party tokens | Opt-in with explanation; never copy the token elsewhere |

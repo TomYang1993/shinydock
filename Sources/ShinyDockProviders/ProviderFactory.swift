@@ -6,20 +6,22 @@ public enum ProviderFactory {
     public static func make(_ config: ProviderConfig) throws -> any Provider {
         let interval = config.refreshInterval
         switch config.kind {
+        case "demo":
+            return DemoProvider(id: config.id, target: config.target, refreshInterval: interval ?? 20)
         case "deepseek.balance":
             return DeepSeekBalanceProvider(
-                id: config.id, target: config.target, refreshInterval: interval ?? 900,
+                id: config.id, target: config.target, refreshInterval: interval ?? 1800,
                 keychainAccount: config.option("keychainAccount") ?? "deepseek",
                 lowBalance: config.option("lowBalance").flatMap(Double.init) ?? 5)
         case "github.release":
             guard case .app(let bundleID) = config.target else { throw ProviderError.missingOption("target.app") }
             guard let repo = config.option("repo") else { throw ProviderError.missingOption("repo") }
             return GitHubReleaseUpdateProvider(id: config.id, bundleID: bundleID, repo: repo,
-                                               refreshInterval: interval ?? 21_600)
+                                               refreshInterval: interval ?? 86_400)
         case "xcode.activeWorkspace":
-            return XcodeActiveWorkspaceProvider(id: config.id, refreshInterval: interval ?? 10)
+            return XcodeActiveWorkspaceProvider(id: config.id, refreshInterval: interval ?? 300)
         case "codex.usage":
-            return CodexUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 120)
+            return CodexUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 300)
         case "claude.usage":
             return ClaudeUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 300)
         case "rclone.about":

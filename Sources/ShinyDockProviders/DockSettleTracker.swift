@@ -20,9 +20,14 @@ public struct DockSettleTracker {
         self.ticksToSettle = ticksToSettle
     }
 
+    /// Geometry fingerprint used to detect any rearrangement between two reads.
+    public static func geometry(of items: [DockItem]) -> [String] {
+        items.map { "\($0.url?.path ?? $0.title)|\($0.frame.debugDescription)" }
+    }
+
     @discardableResult
     public mutating func update(_ items: [DockItem]) -> Phase {
-        let geometry = items.map { "\($0.url?.path ?? $0.title)|\($0.frame.debugDescription)" }
+        let geometry = Self.geometry(of: items)
         let widths = items.map(\.frame.width)
         let magnifying = (widths.max() ?? 0) > (widths.min() ?? 0) * 1.08
 

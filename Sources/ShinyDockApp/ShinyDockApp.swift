@@ -6,22 +6,25 @@ import SwiftUI
 @main
 struct ShinyDockApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
 
     var body: some Scene {
-        // The menu-bar panel is the always-reliable surface: every provider shows here,
-        // including virtual tiles and anything the Dock overlay can't draw right now.
-        MenuBarExtra("ShinyDock", systemImage: "dock.rectangle") {
-            PanelView(store: appDelegate.store, refresh: { id in appDelegate.refresh(id: id) })
+        // Deliberately tiny: a native menu (no custom window, nothing rendered until opened).
+        // The product is the Dock overlay; this is only status + settings.
+        MenuBarExtra("ShinyDock", systemImage: "dock.rectangle", isInserted: $showMenuBarIcon) {
+            StatusMenu(delegate: appDelegate, store: appDelegate.store)
         }
-        .menuBarExtraStyle(.window)
+        .menuBarExtraStyle(.menu)
     }
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     let store = SnapshotStore()
+    @Published private(set) var overlayEnabled = UserDefaults.standard.object(forKey: "overlayEnabled") as? Bool ?? true
     private var scheduler: RefreshScheduler?
     private var overlay: DockOverlayController?
+    private var observers: [NSObjectProtocol] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)  // no Dock icon of our own
@@ -34,26 +37,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try? config.save()
         }
         let built = ProviderFactory.makeAll(config)
-        // Config mistakes show up in the panel like any other provider error.
         for (id, message) in built.errors { store.recordError(providerID: id, message: message) }
 
         let scheduler = RefreshScheduler(providers: built.providers, store: store)
         self.scheduler = scheduler
         Task { await scheduler.start() }
+        observeSystemEvents(scheduler: scheduler)
 
         if !DockAccessibility.isTrusted { DockAccessibility.requestTrust() }
+        if overlayEnabled { startOverlay() }
+    }
+
+    /// Opening the app again (e.g. from Finder) brings back a hidden menu-bar icon.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        UserDefaults.standard.set(true, forKey: "showMenuBarIcon")
+        return false
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        overlay?.stop()
+    }
+
+    func setOverlay(enabled: Bool) {
+        overlayEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "overlayEnabled")
+        if enabled { startOverlay() } else { overlay?.stop(); overlay = nil }
+    }
+
+    func refreshAll() {
+        guard let scheduler else { return }
+        Task { await scheduler.refreshAll() }
+    }
+
+    func openSettingsFile() {
+        NSWorkspace.shared.open(AppConfig.defaultURL)
+    }
+
+    private func startOverlay() {
+        guard overlay == nil else { return }
         let overlay = DockOverlayController(store: store)
         overlay.start()
         self.overlay = overlay
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
-        overlay?.stop()
-        if let scheduler { Task { await scheduler.stop() } }
-    }
-
-    func refresh(id: String) {
-        guard let scheduler else { return }
-        Task { await scheduler.refreshNow(id: id) }
+    /// Event-driven refresh: pause network work while the screens sleep, and refresh an
+    /// app's providers when you switch to that app (e.g. Xcode's project name).
+    private func observeSystemEvents(scheduler: RefreshScheduler) {
+        let center = NSWorkspace.shared.notificationCenter
+        observers.append(center.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { _ in
+            Task { await scheduler.setPaused(true) }
+        })
+        observers.append(center.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { _ in
+            Task { await scheduler.setPaused(false) }
+        })
+        observers.append(center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  let bundleID = app.bundleIdentifier else { return }
+            Task { await scheduler.refreshNow(target: .app(bundleID: bundleID), ifOlderThan: 5) }
+        })
     }
 }

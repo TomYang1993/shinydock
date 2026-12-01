@@ -46,16 +46,19 @@ public struct AppConfig: Codable, Sendable {
         try encoder.encode(self).write(to: url, options: .atomic)
     }
 
-    /// Mirrors Config/config.sample.json; written on first launch.
+    /// Mirrors Config/config.sample.json; written on first launch. Only the demo and Xcode
+    /// providers are on by default, so a first run needs no API keys.
     public static let sample = AppConfig(providers: [
-        ProviderConfig(id: "deepseek", kind: "deepseek.balance", target: .virtual(id: "deepseek"),
-                       refreshInterval: 900, options: ["keychainAccount": "deepseek"]),
-        ProviderConfig(id: "godot-update", kind: "github.release", target: .app(bundleID: "org.godotengine.godot"),
-                       refreshInterval: 21600, options: ["repo": "godotengine/godot"]),
+        ProviderConfig(id: "demo", kind: "demo", target: .app(bundleID: "com.apple.finder"),
+                       refreshInterval: 20),
         ProviderConfig(id: "xcode-project", kind: "xcode.activeWorkspace", target: .app(bundleID: "com.apple.dt.Xcode"),
-                       refreshInterval: 10),
+                       refreshInterval: 300),
+        ProviderConfig(id: "deepseek", kind: "deepseek.balance", target: .virtual(id: "deepseek"),
+                       refreshInterval: 1800, enabled: false, options: ["keychainAccount": "deepseek"]),
+        ProviderConfig(id: "godot-update", kind: "github.release", target: .app(bundleID: "org.godotengine.godot"),
+                       refreshInterval: 86_400, enabled: false, options: ["repo": "godotengine/godot"]),
         ProviderConfig(id: "codex-usage", kind: "codex.usage", target: .app(bundleID: "com.openai.codex"),
-                       refreshInterval: 120),
+                       refreshInterval: 300, enabled: false),
         ProviderConfig(id: "claude-usage", kind: "claude.usage", target: .app(bundleID: "com.anthropic.claudefordesktop"),
                        refreshInterval: 300, enabled: false),
         ProviderConfig(id: "pikpak-storage", kind: "rclone.about", target: .virtual(id: "pikpak"),
