@@ -22,7 +22,7 @@ import SwiftUI
 final class DockOverlayController {
     private let store: SnapshotStore
     private var panels: [String: NSPanel] = [:]      // keyed by bundle id
-    private var rendered: [String: ChipView] = [:]   // last content per panel, to skip no-op updates
+    private var rendered: [String: PlacedChip] = [:]   // last content per panel, to skip no-op updates
     private var items: [DockItem] = []               // last settled geometry
     private var dockBand: NSRect = .zero             // union of icon rects, in AppKit coordinates
     private var shown = false
@@ -242,16 +242,22 @@ final class DockOverlayController {
             let allMetrics = snapshots.flatMap(\.metrics)
             let wholeIcon = expanded && (!UsageWindow.from(allMetrics).isEmpty
                                          || ActivityRings.values(from: allMetrics) != nil)
-            let view = ChipView(snapshots: snapshots, expanded: expanded, appearance: appearance,
+            let chip = ChipView(snapshots: snapshots, expanded: expanded, appearance: appearance,
                                 alertOnly: alertOnly, bundleID: bundleID)
-            let target = wholeIcon ? iconFrame(in: cocoaRect(for: item.frame))
+            // The Dock draws icons at fractional positions, but a window can only sit on whole
+            // points. So the panel is the whole-point box around the exact rect, and the chip is
+            // placed inside it at the exact fractional offset.
+            let exact = wholeIcon ? iconFrame(in: cocoaRect(for: item.frame))
                 : chipFrame(in: cocoaRect(for: item.frame), expanded: expanded)
+            let target = NSIntegralRect(exact.insetBy(dx: -1, dy: -1))
+            let view = PlacedChip(chip: chip, rect: CGRect(x: exact.minX - target.minX, y: target.maxY - exact.maxY,
+                                                           width: exact.width, height: exact.height))
             let panel = panels[bundleID] ?? makePanel()
             panels[bundleID] = panel
 
             if rendered[bundleID] != view {
                 rendered[bundleID] = view
-                if let hosting = panel.contentView as? NSHostingView<ChipView> {
+                if let hosting = panel.contentView as? NSHostingView<PlacedChip> {
                     hosting.rootView = view
                 } else {
                     panel.contentView = NSHostingView(rootView: view)
@@ -310,22 +316,20 @@ final class DockOverlayController {
     /// running-app dot below the icon, and low enough to leave the top-right badge corner free.
     /// The Dock item's AX frame is the whole tile; the icon is the top-aligned square in it,
     /// and macOS icon artwork fills about 80% of that square (Apple's icon grid).
-    /// The icon square inside a Dock tile. The AX tile is wider than the drawn icon: it includes
-    /// the gap to the next icon. Measured on Tom's bottom Dock (macOS 27, 2x display): the drawn
-    /// icon is about 89% of the tile's width, centered in the tile both ways. An undocumented
-    /// default `dockIconScale` overrides the factor for calibration.
+    /// The icon square inside a Dock tile. The AX tile is the full pitch (neighbouring tiles
+    /// touch), so the drawn icon is inset inside it. Measured on Tom's bottom Dock (macOS 27,
+    /// 2x display) from the artwork edges of Claude and Grok Bot: both 69 px wide at a 47.24 pt
+    /// tile, and icon artwork is 824/1024 of the icon square, so the icon is 90.8% of the tile,
+    /// centered both ways. Kept fractional: the Dock does not snap icons to pixels.
+    /// An undocumented default `dockIconScale` overrides the factor for calibration.
     static var iconScale: CGFloat {
         let stored = UserDefaults.standard.double(forKey: "dockIconScale")
-        return stored > 0.5 && stored <= 1 ? CGFloat(stored) : 0.893
+        return stored > 0.5 && stored <= 1 ? CGFloat(stored) : 0.908
     }
 
     private func iconFrame(in tileRect: NSRect) -> NSRect {
         let side = min(tileRect.width, tileRect.height) * Self.iconScale
-        // Snap to the backing pixel grid so the mask edge lands where the Dock draws.
-        let scale = NSScreen.screens.first { $0.frame.intersects(tileRect) }?.backingScaleFactor ?? 2
-        func snap(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
-        return NSRect(x: snap(tileRect.midX - side / 2), y: snap(tileRect.midY - side / 2),
-                      width: snap(side), height: snap(side))
+        return NSRect(x: tileRect.midX - side / 2, y: tileRect.midY - side / 2, width: side, height: side)
     }
 
     private func chipFrame(in tileRect: NSRect, expanded: Bool) -> NSRect {
@@ -357,6 +361,19 @@ final class DockOverlayController {
 /// "lifted" look rather than heavy 3D), and a faint fade behind the text only. The icon
 /// itself is never covered. Warning/critical shows as a small colored dot, since colored
 /// text would vanish on matching icons (orange on Claude).
+/// A chip at an exact, possibly fractional, rect inside its whole-point panel.
+struct PlacedChip: View, Equatable {
+    let chip: ChipView
+    /// In the panel's coordinates, top-left origin.
+    let rect: CGRect
+
+    var body: some View {
+        chip.frame(width: rect.width, height: rect.height)
+            .position(x: rect.midX, y: rect.midY)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
 struct ChipView: View, Equatable {
     let snapshots: [Snapshot]
     var expanded = false
