@@ -113,7 +113,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     // MARK: - Supported apps (Settings grid)
 
     func entry(for app: SupportedApp) -> ProviderConfig? {
-        config.providers.first { $0.id == app.providerID } ?? config.providers.first { $0.kind == app.kind }
+        if let exact = config.providers.first(where: { $0.id == app.providerID }) { return exact }
+        // Per-app kinds (CPU & memory) never fall back to another app's entry.
+        if app.kind == "process.usage" {
+            return config.providers.first { $0.kind == app.kind && $0.target == .app(bundleID: app.bundleID) }
+        }
+        return config.providers.first { $0.kind == app.kind }
     }
 
     func setApp(_ app: SupportedApp, enabled: Bool) {
@@ -125,6 +130,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 options: app.kind == "rclone.about" ? ["remote": "pikpak:"] : nil))
             saveAndReloadProviders()
         }
+    }
+
+    /// Apps connected for CPU & memory, as catalog entries.
+    var processApps: [SupportedApp] {
+        config.providers.compactMap { entry in
+            guard entry.kind == "process.usage", case .app(let bundleID) = entry.target else { return nil }
+            return AppCatalog.processApp(bundleID: bundleID, name: DockApp.name(for: bundleID))
+        }
+    }
+
+    func addProcessApp(bundleID: String) {
+        let app = AppCatalog.processApp(bundleID: bundleID, name: DockApp.name(for: bundleID))
+        if entry(for: app) != nil { setApp(app, enabled: true); return }
+        config.providers.append(ProviderConfig(id: app.providerID, kind: app.kind,
+                                               target: .app(bundleID: bundleID), refreshInterval: 900))
+        saveAndReloadProviders()
+    }
+
+    func removeProcessApp(bundleID: String) {
+        config.providers.removeAll { $0.kind == "process.usage" && $0.target == .app(bundleID: bundleID) }
+        saveAndReloadProviders()
     }
 
     /// Show or hide one piece of info (a metric label) on an app's chip.
@@ -185,6 +211,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private func startOverlay() {
         guard overlay == nil else { return }
         let overlay = DockOverlayController(store: store, styles: config.styles ?? [:])
+        overlay.onHover = { [weak self] bundleID in
+            guard let scheduler = self?.scheduler else { return }
+            Task { await scheduler.refreshNow(target: .app(bundleID: bundleID), ifOlderThan: 5) }
+        }
         overlay.start()
         self.overlay = overlay
     }

@@ -39,3 +39,4 @@ An app or a piece of info goes into `AppCatalog` only after all of these hold:
 | Grok Bot | Weekly allowance | `~/Library/Application Support/Grok Bot/sand-client-persistence/*.blob` (`…weekly-usage.cache`, plain JSON) | Unofficial, local | 2026-12-01, app 1.4.0 |
 | PikPak | Storage used, space free | rclone PikPak backend (`rclone about`). App keeps no readable usage; official "open" platform is an Android Telegram SDK with no quota calls | Third-party open source | 2026-12-01, app 2.7.1 |
 | Xcode | Open project | Xcode scripting (Apple Events) | Local | 2026-12-01 |
+| Any app (CPU & memory) | CPU, memory | `proc_pid_rusage` (CPU time over 0.5 s, physical footprint) for every process inside the app bundle; sampled on hover | Local, public macOS API | 2026-12-01 |

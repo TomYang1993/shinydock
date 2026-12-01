@@ -24,6 +24,9 @@ public enum ProviderFactory {
             return ClaudeUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 300)
         case "grokbot.usage":
             return GrokBotUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 300)
+        case "process.usage":
+            guard case .app(let bundleID) = config.target else { throw ProviderError.missingOption("target.app") }
+            return ProcessUsageProvider(id: config.id, bundleID: bundleID, refreshInterval: interval ?? 900)
         case "rclone.about":
             guard let remote = config.option("remote") else { throw ProviderError.missingOption("remote") }
             return RcloneAboutProvider(id: config.id, target: config.target, remote: remote,

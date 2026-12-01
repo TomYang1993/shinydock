@@ -239,3 +239,19 @@ final class AppCatalogTests: XCTestCase {
         XCTAssertEqual(snapshot.metrics, [.gauge(label: "Wk", fraction: 0.2, resetsAt: nil)])
     }
 }
+
+final class ProcessUsageTests: XCTestCase {
+    func testMetricsFormatting() {
+        XCTAssertEqual(ProcessUsageProvider.metrics(cpuPercent: 34.6, footprintBytes: 1_288_490_189), [
+            .quantity(label: "CPU", value: 35, unit: "%"), .quantity(label: "Memory", value: 1.2, unit: "GB"),
+        ])
+        XCTAssertEqual(ProcessUsageProvider.metrics(cpuPercent: 0, footprintBytes: 300 * 1_048_576)[1],
+                       .quantity(label: "Memory", value: 300, unit: "MB"))
+    }
+
+    func testSampleReadsAProcessTree() {
+        // Every process under /usr or /System counts; at least something is running there.
+        let sample = ProcessUsageProvider.sample(bundlePath: "/System")
+        XCTAssertGreaterThan(sample.footprint, 0)
+    }
+}

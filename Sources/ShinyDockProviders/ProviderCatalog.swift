@@ -3,7 +3,7 @@ import ShinyDockCore
 
 /// App categories: each one has a standard trait its connectors show (docs/DESIGN.md, section 2).
 public enum ProviderCategory: Int, CaseIterable, Sendable, Comparable {
-    case aiTools, aiCredit, cloudDrives, developerTools, other
+    case aiTools, aiCredit, cloudDrives, developerTools, system, other
 
     public var title: String {
         switch self {
@@ -11,6 +11,7 @@ public enum ProviderCategory: Int, CaseIterable, Sendable, Comparable {
         case .aiCredit: "AI API credit"
         case .cloudDrives: "Cloud drives"
         case .developerTools: "Developer tools"
+        case .system: "CPU & memory"
         case .other: "Other"
         }
     }
@@ -22,6 +23,7 @@ public enum ProviderCategory: Int, CaseIterable, Sendable, Comparable {
         case .aiCredit: "Prepaid credit left"
         case .cloudDrives: "Storage used and free"
         case .developerTools: "Current project and updates"
+        case .system: "How hard an app is working"
         case .other: "Your own scripts"
         }
     }
@@ -83,6 +85,10 @@ public enum ProviderCatalog {
             return ProviderInfo(title: "Cloud storage left",
                                 detail: "Free space via rclone (works for PikPak, Google Drive, Dropbox…).",
                                 setup: .options(["remote"]), unofficial: true, category: .cloudDrives)
+        case "process.usage":
+            return ProviderInfo(title: "CPU & memory",
+                                detail: "The app's CPU and memory use, including its helpers. Same numbers as Activity Monitor.",
+                                setup: .none, category: .system)
         case "shell.json":
             return ProviderInfo(title: "Custom script",
                                 detail: "Any command that prints ShinyDock's small JSON format.",

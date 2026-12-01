@@ -43,6 +43,7 @@ Apps fall into a few categories, and within a category people want the same one 
 | **AI API credit** | Money left on a prepaid account | Amount left, warning when low (`$4.20`) | DeepSeek, xAI API, OpenAI API |
 | **Cloud drives** | Storage used / free (and transfer quota where there is one) | Percent full or space free (`812 GB free`) | PikPak, Dropbox, Google Drive, iCloud |
 | **Developer tools** | What you're working on, and whether an update is waiting | Short text or a dot (`MyGame`, `Update`) | Xcode, Godot |
+| **CPU & memory** (any app) | How hard the app is working | Activity rings on hover: outer CPU, inner memory, CPU number in the middle | Every app in the Dock, opt-in per app |
 | **Other / custom** | Anything a script can print | The script's value | `shell.json` |
 
 Supported apps are **curated**: Settings lists them in a "Connect apps" catalog, and each app offers only the info we have checked we can read (`AppCatalog`). Each app records the version and date it was last reviewed; when an app updates and its source stops working, its tile says **Needs review**. The process is in [AUDIT.md](AUDIT.md).

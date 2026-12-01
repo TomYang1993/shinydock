@@ -59,19 +59,21 @@ private struct AppsTab: View {
     @State private var path: [Route] = []
     @State private var query = ""
     @State private var category: ProviderCategory?
+    @State private var dockApps: [DockApp] = []
 
     var body: some View {
         Group {
             switch path.last {
             case nil: catalog
             case .connected: connectedList
-            case .app(let bundleID):
-                if let app = AppCatalog.app(bundleID: bundleID) {
+            case .app(let providerID):
+                if let app = allApps.first(where: { $0.providerID == providerID }) {
                     page(title: app.name) { AppDetail(app: app, delegate: delegate, health: health(for: app)) }
                 }
             }
         }
         .animation(.easeOut(duration: 0.15), value: path)
+        .onAppear { dockApps = DockApp.current() }
     }
 
     // MARK: Level 1: the catalog
@@ -86,7 +88,7 @@ private struct AppsTab: View {
                         Button { path = [.connected] } label: {
                             HStack(spacing: 8) {
                                 HStack(spacing: -6) {
-                                    ForEach(connected.prefix(4)) { app in
+                                    ForEach(connected.prefix(4), id: \.providerID) { app in
                                         AppIcon(bundleID: app.bundleID).frame(width: 22, height: 22)
                                             .shadow(color: .black.opacity(0.25), radius: 1)
                                     }
@@ -117,7 +119,7 @@ private struct AppsTab: View {
                         Text(section.category.title).font(.headline)
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 20), GridItem(.flexible(), spacing: 20)],
                                   alignment: .leading, spacing: 12) {
-                            ForEach(section.apps) { app in catalogRow(app) }
+                            ForEach(section.apps, id: \.providerID) { app in catalogRow(app) }
                         }
                     }
                 }
@@ -136,14 +138,14 @@ private struct AppsTab: View {
             if health.state == .notInstalled {
                 Text("Not installed").font(.callout).foregroundStyle(.tertiary)
             } else if isConnected {
-                Button { path = [.connected, .app(app.bundleID)] } label: {
+                Button { path = [.connected, .app(app.providerID)] } label: {
                     Label("Connected", systemImage: "checkmark").labelStyle(.titleAndIcon).fixedSize()
                 }
                 .glassButton(prominent: false)
             } else {
                 Button {
                     delegate.setApp(app, enabled: true)
-                    path = [.connected, .app(app.bundleID)]
+                    path = [.connected, .app(app.providerID)]
                 } label: {
                     Text("Connect").fixedSize()
                 }
@@ -160,9 +162,9 @@ private struct AppsTab: View {
                 if connected.isEmpty {
                     Text("Nothing connected yet.").foregroundStyle(.secondary)
                 }
-                ForEach(connected) { app in
+                ForEach(connected, id: \.providerID) { app in
                     let health = health(for: app)
-                    Button { path.append(.app(app.bundleID)) } label: {
+                    Button { path.append(.app(app.providerID)) } label: {
                         AppRow(app: app, subtitle: health.message ?? health.summary) {
                             HStack(spacing: 6) {
                                 Circle().fill(health.color).frame(width: 7, height: 7)
@@ -198,17 +200,26 @@ private struct AppsTab: View {
 
     // MARK: Data
 
+    /// Curated apps, plus every app in the Dock (and any already connected) for CPU & memory.
+    private var allApps: [SupportedApp] {
+        var seen = Set<String>()
+        let processApps = (dockApps.map { AppCatalog.processApp(bundleID: $0.bundleID, name: $0.title) }
+                           + delegate.processApps)
+            .filter { seen.insert($0.bundleID).inserted }
+        return AppCatalog.apps + processApps
+    }
+
     private var connected: [SupportedApp] {
-        AppCatalog.apps.filter { delegate.entry(for: $0)?.enabled ?? false }
+        allApps.filter { delegate.entry(for: $0)?.enabled ?? false }
     }
 
     private var categories: [ProviderCategory] {
-        ProviderCategory.allCases.filter { item in AppCatalog.apps.contains { $0.category == item } }
+        ProviderCategory.allCases.filter { item in allApps.contains { $0.category == item } }
     }
 
     private var sections: [(category: ProviderCategory, apps: [SupportedApp])] {
         let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
-        let matches = AppCatalog.apps.filter { app in
+        let matches = allApps.filter { app in
             (category == nil || app.category == category)
                 && (needle.isEmpty || app.name.lowercased().contains(needle)
                     || app.info.contains { $0.title.lowercased().contains(needle) })
@@ -324,6 +335,7 @@ struct AppHealth {
                              message: error, snapshot: snapshot)
         case (nil, let error?):
             if updatedSinceReview { return AppHealth(state: .needsReview, summary: "Needs review", message: error, snapshot: nil) }
+            if error == "Not running" { return AppHealth(state: .off, summary: "Not running", message: nil, snapshot: nil) }
             let waiting = error.hasPrefix("Waiting") || error.hasPrefix("Open") || error.hasPrefix("Sign in")
                 || error.contains("Keychain") || error.contains("expired")
             return AppHealth(state: waiting ? .waiting : .failing, summary: waiting ? "Needs a step" : "Not working",

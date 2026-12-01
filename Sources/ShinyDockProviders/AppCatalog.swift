@@ -80,9 +80,20 @@ public enum AppCatalog {
         apps.first { $0.bundleID == bundleID }
     }
 
+    /// Any app can be connected for CPU and memory; it gets this generic, reviewed entry.
+    public static func processApp(bundleID: String, name: String) -> SupportedApp {
+        SupportedApp(
+            name: name, bundleID: bundleID, category: .system,
+            kind: "process.usage", providerID: "proc-\(bundleID)",
+            info: [.init(label: "CPU", title: "CPU"), .init(label: "Memory", title: "Memory")],
+            audit: .init(appVersion: "any version", reviewed: "2026-12-01",
+                         source: "macOS per-process stats for the app and its helpers (CPU time, memory footprint), the same numbers Activity Monitor shows. No permission needed."),
+            requirement: nil)
+    }
+
     /// Kinds that belong to a supported app; the rest are "more sources" (API keys, scripts).
     public static func isAppKind(_ kind: String) -> Bool {
-        kind == "claude.statusline" || apps.contains { $0.kind == kind }
+        kind == "claude.statusline" || kind == "process.usage" || apps.contains { $0.kind == kind }
     }
 
     /// "1.4.0" vs the audited "1.4.0": nil if unknown, true if the installed app is newer

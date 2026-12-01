@@ -51,6 +51,9 @@ final class DockOverlayController {
     // MARK: - Lifecycle
 
     /// Apply new per-app styles from Settings without restarting the overlay.
+    /// Called when the pointer moves onto an icon, so on-demand sources (CPU & memory) refresh.
+    var onHover: ((String) -> Void)?
+
     /// Show a chip only on the hovered icon (default), or on every connected icon.
     static var hoverOnly: Bool { UserDefaults.standard.object(forKey: "chipsOnHoverOnly") as? Bool ?? true }
 
@@ -206,6 +209,7 @@ final class DockOverlayController {
         let hovered = items.first { cocoaRect(for: $0.frame).contains(point) }?.bundleID
         if hovered != hoveredBundleID {
             hoveredBundleID = hovered
+            if let hovered { onHover?(hovered) }
             render()
         }
     }
@@ -235,7 +239,9 @@ final class DockOverlayController {
             seen.insert(bundleID)
             let appearance = ChipAppearance.resolve(bundleID: bundleID, style: styles[bundleID])
             // A hovered usage chip covers the whole icon (battery level); others stay low.
-            let wholeIcon = expanded && !UsageWindow.from(snapshots.flatMap(\.metrics)).isEmpty
+            let allMetrics = snapshots.flatMap(\.metrics)
+            let wholeIcon = expanded && (!UsageWindow.from(allMetrics).isEmpty
+                                         || ActivityRings.values(from: allMetrics) != nil)
             let view = ChipView(snapshots: snapshots, expanded: expanded, appearance: appearance,
                                 alertOnly: alertOnly, bundleID: bundleID)
             let target = wholeIcon ? iconFrame(in: cocoaRect(for: item.frame))
@@ -355,6 +361,8 @@ struct ChipView: View, Equatable {
             alertDot
         } else if expanded, !windows.isEmpty {
             LevelOverlay(windows: windows, bundleID: bundleID)
+        } else if expanded, let usage = ActivityRings.values(from: snapshots.flatMap(\.metrics)) {
+            ActivityRings(cpuPercent: usage.cpu, memoryBytes: usage.memory)
         } else {
             chip
         }
