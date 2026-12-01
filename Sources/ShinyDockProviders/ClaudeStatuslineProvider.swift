@@ -27,7 +27,7 @@ public struct ClaudeStatuslineProvider: Provider {
 
     public func fetch() async throws -> Snapshot {
         guard let data = try? Data(contentsOf: fileURL) else {
-            throw ProviderError.badResponse("No usage yet. Set up the Claude Code status line bridge (see README) and send Claude Code a message.")
+            throw ProviderError.waiting("Waiting for Claude Code: add the status line bridge (README), then send any message")
         }
         let metrics = try Self.parse(data)
         return Snapshot(providerID: id, target: target, metrics: metrics, reliability: .official)

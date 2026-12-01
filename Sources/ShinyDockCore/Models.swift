@@ -83,6 +83,8 @@ public enum ProviderError: Error, Sendable, CustomStringConvertible {
     case badResponse(String)
     case commandFailed(status: Int32)
     case notImplemented(String)
+    /// Not an error: the source has no data yet (e.g. waiting for Claude Code's first reply).
+    case waiting(String)
 
     public var description: String {
         switch self {
@@ -93,6 +95,7 @@ public enum ProviderError: Error, Sendable, CustomStringConvertible {
         case .badResponse(let m): "Unexpected response: \(m)"
         case .commandFailed(let s): "Command exited with status \(s)"
         case .notImplemented(let m): "Not implemented: \(m)"
+        case .waiting(let m): m
         }
     }
 }
