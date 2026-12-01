@@ -11,10 +11,30 @@ struct ShinyDockApp: App {
     var body: some Scene {
         // Deliberately tiny: a native menu (no custom window, nothing rendered until opened).
         // The product is the Dock overlay; this is only status + settings.
-        MenuBarExtra("ShinyDock", systemImage: "dock.rectangle", isInserted: $showMenuBarIcon) {
+        MenuBarExtra(isInserted: $showMenuBarIcon) {
             StatusMenu(delegate: appDelegate, store: appDelegate.store)
+        } label: {
+            MenuBarIcon()
         }
         .menuBarExtraStyle(.menu)
+    }
+}
+
+/// Our template icon when running as ShinyDock.app (copied in by scripts/run-app.sh);
+/// an SF Symbol when running unbundled via `swift run`.
+private struct MenuBarIcon: View {
+    var body: some View {
+        if let image = NSImage(named: "MenuBarIcon") {
+            Image(nsImage: Self.template(image))
+        } else {
+            Image(systemName: "dock.rectangle")
+        }
+    }
+
+    private static func template(_ image: NSImage) -> NSImage {
+        image.isTemplate = true  // macOS tints it for light/dark menu bars
+        image.size = NSSize(width: 18, height: 18)
+        return image
     }
 }
 

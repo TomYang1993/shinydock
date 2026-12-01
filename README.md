@@ -42,6 +42,7 @@ Sources/
   ShinyDockApp/         Menu-bar status menu + DockOverlayController
 Tests/ShinyDockCoreTests/
 Config/config.sample.json
+Resources/              App icon and menu-bar template icon (SVG sources + PNGs)
 docs/DESIGN.md, docs/mockup/
 ```
 
