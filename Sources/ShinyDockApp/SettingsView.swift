@@ -791,7 +791,6 @@ private struct GeneralTab: View {
     @AppStorage("showMenuBarIcon") private var showMenuBarIcon = true
     @AppStorage("chipsOnHoverOnly") private var chipsOnHoverOnly = true
     @AppStorage("limitAlertsAtRest") private var limitAlertsAtRest = false
-    @AppStorage("hoverLook") private var hoverLook = HoverLook.glass.rawValue
 
     var body: some View {
         Form {
@@ -804,11 +803,6 @@ private struct GeneralTab: View {
                     set: { chipsOnHoverOnly = $0; delegate.refreshOverlay() })) {
                     Text("When I point at an icon").tag(true)
                     Text("Always").tag(false)
-                }
-                Picker("AI usage look", selection: Binding(
-                    get: { HoverLook(rawValue: hoverLook) ?? .glass },
-                    set: { hoverLook = $0.rawValue; delegate.refreshOverlay() })) {
-                    ForEach(HoverLook.allCases) { look in Text(look.title).tag(look) }
                 }
                 if chipsOnHoverOnly {
                     Toggle("Show a dot when a limit is almost reached", isOn: Binding(
