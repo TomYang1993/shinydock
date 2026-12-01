@@ -67,6 +67,13 @@ public enum AppCatalog {
                          source: "The weekly-usage cache Grok Bot saves on this Mac (unofficial, no network)."),
             requirement: nil),
         SupportedApp(
+            name: "DeepSeek Harness", bundleID: "com.deepseek.dsh", category: .aiTools,
+            kind: "dsh.usage", providerID: "dsh-balance",
+            info: [.init(label: "Balance", title: "Balance left"), .init(label: "Today", title: "Spent today")],
+            audit: .init(appVersion: "0.2.2-rc.5", reviewed: "2026-12-01",
+                         source: "The spending meter DeepSeek Harness saves in ~/.dsh/.dshw-usage.json (unofficial, no network). Its credentials file is never opened."),
+            requirement: nil),
+        SupportedApp(
             name: "PikPak", bundleID: "com.pikcloud.pikpak.mac", category: .cloudDrives,
             kind: "rclone.about", providerID: "pikpak-storage",
             info: [.init(label: "Used", title: "Storage used"), .init(label: "Free", title: "Space free")],

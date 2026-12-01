@@ -213,6 +213,19 @@ final class UsageSourceTests: XCTestCase {
         XCTAssertEqual(afterReset.metrics, [.gauge(label: "Wk", fraction: 0, resetsAt: nil)])
     }
 
+    func testDeepSeekHarnessUsageParse() throws {
+        let json = #"{"date": "2026-12-01", "lastBalance": 91.801474, "todayUsage": 1.2, "history": {}}"#
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let today = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 12)))
+        let metrics = try XCTUnwrap(DeepSeekHarnessUsageProvider.parse(Data(json.utf8), now: today))
+        XCTAssertEqual(metrics, [.text(label: "Balance", value: "¥91.80"), .text(label: "Today", value: "¥1.20 today")])
+        let nextDay = today.addingTimeInterval(86_400)
+        let later = try XCTUnwrap(DeepSeekHarnessUsageProvider.parse(Data(json.utf8), now: nextDay))
+        XCTAssertEqual(later[1], .text(label: "Today", value: "¥0.00 today"))
+        XCTAssertNil(DeepSeekHarnessUsageProvider.parse(Data("{}".utf8)))
+    }
+
     func testGrokBotBlobNameDecode() {
         // base32("sand.client.slice.account.grok%7Cu1.weekly-usage.cache")
         let url = URL(fileURLWithPath: "/tmp/ONQW4ZBOMNWGSZLOOQXHG3DJMNSS4YLDMNXXK3TUFZTXE33LEU3UG5JRFZ3WKZLLNR4S25LTMFTWKLTDMFRWQZI.blob")

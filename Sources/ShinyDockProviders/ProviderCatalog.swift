@@ -83,6 +83,12 @@ public enum ProviderCatalog {
                                 detail: "Weekly allowance used, from the usage meter Grok Bot saves on this Mac. "
                                     + "No login or network; as fresh as Grok Bot's last check.",
                                 setup: .none, unofficial: true, category: .aiTools)
+        case "dsh.usage":
+            return ProviderInfo(title: "DeepSeek balance",
+                                detail: "Money left on your DeepSeek account, and today's spend, from the meter "
+                                    + "DeepSeek Harness saves on this Mac. Pay as you go, so there is no usage limit. "
+                                    + "No login or network.",
+                                setup: .none, unofficial: true, category: .aiTools)
         case "xcode.activeWorkspace":
             return ProviderInfo(title: "Xcode project",
                                 detail: "Name of the project open in Xcode. Asks once to control Xcode.",
