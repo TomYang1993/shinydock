@@ -480,10 +480,6 @@ private struct AppDetail: View {
                 if app.kind == "claude.usage" {
                     Card("Live mode") { ClaudeCodeSetup(delegate: delegate) }
                 }
-                Card("Look") {
-                    StyleEditor(bundleID: app.bundleID,
-                                style: delegate.config.styles?[app.bundleID] ?? ChipStyle(), delegate: delegate)
-                }
             }
         }
         .onAppear(perform: keepOneOn)
@@ -748,44 +744,6 @@ private struct ClaudeCodeSetup: View {
         case .managedOverride:
             EmptyView()
         }
-    }
-}
-
-// MARK: - Appearance
-
-private struct StyleEditor: View {
-    let bundleID: String
-    let style: ChipStyle
-    @ObservedObject var delegate: AppDelegate
-
-    var body: some View {
-        Picker("Text", selection: binding(\.text, default: "auto")) {
-            Text("Auto").tag("auto")
-            Text("Black").tag("black")
-            Text("White").tag("white")
-        }
-        .pickerStyle(.segmented)
-        Picker("Fade behind text", selection: binding(\.scrim, default: "auto")) {
-            Text("Auto").tag("auto")
-            Text("None").tag("none")
-        }
-        .pickerStyle(.segmented)
-        LabeledContent("Fade strength") {
-            Slider(value: Binding(
-                get: { style.scrimOpacity ?? 0.35 },
-                set: { value in delegate.updateStyle(bundleID: bundleID) { $0.scrimOpacity = value } }),
-                   in: 0...0.8)
-        }
-        Toggle("Outline and shadow", isOn: Binding(
-            get: { style.halo ?? true },
-            set: { value in delegate.updateStyle(bundleID: bundleID) { $0.halo = value } }))
-        Button("Reset to Auto") { delegate.resetStyle(bundleID: bundleID) }
-    }
-
-    private func binding(_ keyPath: WritableKeyPath<ChipStyle, String?>, default fallback: String) -> Binding<String> {
-        Binding(
-            get: { style[keyPath: keyPath] ?? fallback },
-            set: { value in delegate.updateStyle(bundleID: bundleID) { $0[keyPath: keyPath] = value } })
     }
 }
 

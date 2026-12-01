@@ -284,7 +284,8 @@ final class DockOverlayController {
             if alertOnly && (worst < .warning || !LimitDot.isOn(bundleID: bundleID)) { continue }
             let expanded = hovered
             seen.insert(bundleID)
-            let appearance = ChipAppearance.resolve(bundleID: bundleID, style: styles[bundleID])
+            // Text looks after itself (auto contrast per icon); per-app Look settings are gone for now.
+            let appearance = ChipAppearance.resolve(bundleID: bundleID, style: nil)
             // A hovered usage chip covers the whole icon (battery level); others stay low.
             let allMetrics = snapshots.flatMap(\.metrics)
             let wholeIcon = expanded && (!UsageWindow.from(allMetrics).isEmpty
