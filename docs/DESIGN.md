@@ -12,7 +12,7 @@ The goal is usefulness with almost no cost: a tiny background app that people fo
 |---|---|---|
 | **Dock overlay chips** | The product. One or two values on the bottom edge of an icon, shown only when the Dock is at rest | Core |
 | **Menu-bar icon** | A plain native menu: one status line per source, show/hide chips, Settings…, quit. Can be hidden entirely | Core, minimal |
-| **Settings window** | Apps: a grid of supported app icons; click one to turn it on, pick which info its chip shows, set its look, and see its source and review status. More Sources: API keys and scripts with no app of their own. General: Accessibility, open at login | Core |
+| **Settings window** | Apps, in three levels: **Connect apps** (search, category pills, app rows with Connect) → **Connected** (the "N connected" pill) → one app's config (show on Dock, which info, look, source and review status). More Sources: API keys and scripts with no app of their own. General: Accessibility, open at login | Core |
 | Detail panel, helper "tile apps" for things with no app (DeepSeek), WidgetKit widgets, full Dock replacement | Not in the core. Revisit only if needed | Optional, later |
 
 ### Why chips instead of replacing the Dock
@@ -45,7 +45,7 @@ Apps fall into a few categories, and within a category people want the same one 
 | **Developer tools** | What you're working on, and whether an update is waiting | Short text or a dot (`MyGame`, `Update`) | Xcode, Godot |
 | **Other / custom** | Anything a script can print | The script's value | `shell.json` |
 
-Supported apps are **curated**: Settings shows them as an icon grid, and each app offers only the info we have checked we can read (`AppCatalog`). Each app records the version and date it was last reviewed; when an app updates and its source stops working, its tile says **Needs review**. The process is in [AUDIT.md](AUDIT.md).
+Supported apps are **curated**: Settings lists them in a "Connect apps" catalog, and each app offers only the info we have checked we can read (`AppCatalog`). Each app records the version and date it was last reviewed; when an app updates and its source stops working, its tile says **Needs review**. The process is in [AUDIT.md](AUDIT.md).
 
 Rules that follow from it:
 - **One trait, one look.** Same metric type, label style and warning thresholds within a category (AI tools turn amber at 75% and red at 90%; cloud drives at 85% and 95%).

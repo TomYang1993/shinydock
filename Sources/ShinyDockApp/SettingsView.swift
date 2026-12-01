@@ -3,7 +3,7 @@ import ShinyDockCore
 import ShinyDockProviders
 import SwiftUI
 
-/// The Settings window: Apps (grid of supported apps, each with its info and look),
+/// The Settings window: Apps (Connect apps > Connected > one app's config),
 /// More Sources (API keys, scripts), General.
 struct SettingsView: View {
     static let windowID = "settings"
@@ -48,34 +48,237 @@ struct DockApp: Hashable {
 
 // MARK: - Apps grid
 
-/// Every supported app as a tile; click one to choose what its chip shows and how it looks.
-/// Only curated, reviewed info is offered (AppCatalog, docs/AUDIT.md).
+/// "Connect apps": search, category pills and app rows with a Connect button. Connected apps
+/// live one level down (the "N connected" pill), and each app's config one level below that,
+/// so the catalog never mixes with settings. Only curated, reviewed apps appear (AppCatalog).
 private struct AppsTab: View {
+    enum Route: Hashable { case connected, app(String) }
+
     @ObservedObject var delegate: AppDelegate
     @ObservedObject var store: SnapshotStore
-    @State private var selected: String = AppCatalog.apps.first?.bundleID ?? ""
+    @State private var path: [Route] = []
+    @State private var query = ""
+    @State private var category: ProviderCategory?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 10)], spacing: 10) {
-                    ForEach(AppCatalog.apps) { app in
-                        AppTile(app: app, health: health(for: app), selected: app.bundleID == selected)
-                            .onTapGesture { selected = app.bundleID }
-                    }
-                }
-                if let app = AppCatalog.app(bundleID: selected) {
-                    AppDetail(app: app, delegate: delegate, health: health(for: app))
+        Group {
+            switch path.last {
+            case nil: catalog
+            case .connected: connectedList
+            case .app(let bundleID):
+                if let app = AppCatalog.app(bundleID: bundleID) {
+                    page(title: app.name) { AppDetail(app: app, delegate: delegate, health: health(for: app)) }
                 }
             }
-            .padding(16)
+        }
+        .animation(.easeOut(duration: 0.15), value: path)
+    }
+
+    // MARK: Level 1: the catalog
+
+    private var catalog: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack {
+                    Text("Connect apps").font(.title2.weight(.semibold))
+                    Spacer()
+                    if !connected.isEmpty {
+                        Button { path = [.connected] } label: {
+                            HStack(spacing: 8) {
+                                HStack(spacing: -6) {
+                                    ForEach(connected.prefix(4)) { app in
+                                        AppIcon(bundleID: app.bundleID).frame(width: 22, height: 22)
+                                            .shadow(color: .black.opacity(0.25), radius: 1)
+                                    }
+                                }
+                                Text("\(connected.count) connected").foregroundStyle(.secondary)
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Search apps", text: $query).textFieldStyle(.plain)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(Capsule().fill(Color.primary.opacity(0.06)))
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        Pill(title: "All", selected: category == nil) { category = nil }
+                        ForEach(categories, id: \.self) { item in
+                            Pill(title: item.title, selected: category == item) { category = item }
+                        }
+                    }
+                }
+                ForEach(sections, id: \.category) { section in
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(section.category.title).font(.headline)
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 20), GridItem(.flexible(), spacing: 20)],
+                                  alignment: .leading, spacing: 12) {
+                            ForEach(section.apps) { app in catalogRow(app) }
+                        }
+                    }
+                }
+                if sections.isEmpty {
+                    Text("No supported app matches \u{201C}\(query)\u{201D}.").foregroundStyle(.secondary)
+                }
+            }
+            .padding(20)
+        }
+    }
+
+    private func catalogRow(_ app: SupportedApp) -> some View {
+        let health = health(for: app)
+        let isConnected = delegate.entry(for: app)?.enabled ?? false
+        return AppRow(app: app) {
+            if health.state == .notInstalled {
+                Text("Not installed").font(.callout).foregroundStyle(.tertiary)
+            } else if isConnected {
+                Button { path = [.connected, .app(app.bundleID)] } label: {
+                    Label("Connected", systemImage: "checkmark").labelStyle(.titleAndIcon)
+                }
+                .buttonStyle(CapsuleButtonStyle(prominent: false))
+            } else {
+                Button("Connect") {
+                    delegate.setApp(app, enabled: true)
+                    path = [.connected, .app(app.bundleID)]
+                }
+                .buttonStyle(CapsuleButtonStyle(prominent: true))
+            }
+        }
+    }
+
+    // MARK: Level 2: connected apps
+
+    private var connectedList: some View {
+        page(title: "Connected") {
+            VStack(alignment: .leading, spacing: 4) {
+                if connected.isEmpty {
+                    Text("Nothing connected yet.").foregroundStyle(.secondary)
+                }
+                ForEach(connected) { app in
+                    let health = health(for: app)
+                    Button { path.append(.app(app.bundleID)) } label: {
+                        AppRow(app: app, subtitle: health.message ?? health.summary) {
+                            HStack(spacing: 6) {
+                                Circle().fill(health.color).frame(width: 7, height: 7)
+                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                            }
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.04)))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    /// A pushed page: back button + title, then content.
+    private func page<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 6) {
+                    Button { path.removeLast() } label: {
+                        Image(systemName: "chevron.left").font(.body.weight(.semibold))
+                            .frame(width: 26, height: 26)
+                            .background(Circle().fill(Color.primary.opacity(0.06)))
+                    }
+                    .buttonStyle(.plain)
+                    Text(title).font(.title2.weight(.semibold))
+                }
+                content()
+            }
+            .padding(20)
+        }
+    }
+
+    // MARK: Data
+
+    private var connected: [SupportedApp] {
+        AppCatalog.apps.filter { delegate.entry(for: $0)?.enabled ?? false }
+    }
+
+    private var categories: [ProviderCategory] {
+        ProviderCategory.allCases.filter { item in AppCatalog.apps.contains { $0.category == item } }
+    }
+
+    private var sections: [(category: ProviderCategory, apps: [SupportedApp])] {
+        let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let matches = AppCatalog.apps.filter { app in
+            (category == nil || app.category == category)
+                && (needle.isEmpty || app.name.lowercased().contains(needle)
+                    || app.info.contains { $0.title.lowercased().contains(needle) })
+        }
+        return ProviderCategory.allCases.compactMap { item in
+            let apps = matches.filter { $0.category == item }
+            return apps.isEmpty ? nil : (item, apps)
         }
     }
 
     private func health(for app: SupportedApp) -> AppHealth {
-        AppHealth.evaluate(app: app, entry: delegate.entry(for: app),
-                           snapshot: delegate.entry(for: app).flatMap { store.snapshots[$0.id] },
-                           error: delegate.entry(for: app).flatMap { store.errors[$0.id] })
+        let entry = delegate.entry(for: app)
+        return AppHealth.evaluate(app: app, entry: entry,
+                                  snapshot: entry.flatMap { store.snapshots[$0.id] },
+                                  error: entry.flatMap { store.errors[$0.id] })
+    }
+}
+
+/// Icon, name and a one-line subtitle (what the chip can show), with a trailing accessory.
+private struct AppRow<Accessory: View>: View {
+    let app: SupportedApp
+    var subtitle: String?
+    @ViewBuilder let accessory: Accessory
+
+    init(app: SupportedApp, subtitle: String? = nil, @ViewBuilder accessory: () -> Accessory) {
+        self.app = app
+        self.subtitle = subtitle
+        self.accessory = accessory()
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AppIcon(bundleID: app.bundleID).frame(width: 38, height: 38)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(app.name).font(.body.weight(.medium))
+                Text(subtitle ?? app.info.map(\.title).joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            accessory
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+private struct Pill: View {
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.callout)
+                .padding(.horizontal, 14).padding(.vertical, 6)
+                .foregroundStyle(selected ? Color(nsColor: .windowBackgroundColor) : Color.primary)
+                .background(Capsule().fill(selected ? Color.primary : Color.primary.opacity(0.07)))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct CapsuleButtonStyle: ButtonStyle {
+    let prominent: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.callout.weight(.medium))
+            .padding(.horizontal, 16).padding(.vertical, 6)
+            .background(Capsule().fill(Color.primary.opacity(prominent ? 0.12 : 0.05)))
+            .foregroundStyle(prominent ? .primary : .secondary)
+            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 
@@ -119,32 +322,6 @@ struct AppHealth {
         case .waiting, .stale, .needsReview: .orange
         case .failing: .red
         }
-    }
-}
-
-private struct AppTile: View {
-    let app: SupportedApp
-    let health: AppHealth
-    let selected: Bool
-
-    var body: some View {
-        VStack(spacing: 6) {
-            AppIcon(bundleID: app.bundleID)
-                .frame(width: 48, height: 48)
-                .opacity(health.state == .notInstalled || health.state == .off ? 0.45 : 1)
-            Text(app.name).font(.callout.weight(.medium)).lineLimit(1)
-            HStack(spacing: 4) {
-                Circle().fill(health.color).frame(width: 6, height: 6)
-                Text(health.summary).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 10)
-            .fill(selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.04)))
-        .overlay(RoundedRectangle(cornerRadius: 10)
-            .stroke(selected ? Color.accentColor : .clear, lineWidth: 1.5))
-        .contentShape(Rectangle())
     }
 }
 
@@ -199,9 +376,8 @@ private struct AppDetail: View {
                 HStack(spacing: 12) {
                     AppIcon(bundleID: app.bundleID).frame(width: 36, height: 36)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(app.name).font(.title3.weight(.semibold))
-                        Text("\(app.category.title): \(app.category.trait.lowercased())")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text(app.category.title).font(.body.weight(.medium))
+                        Text(app.category.trait).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Toggle("Show on Dock", isOn: Binding(
