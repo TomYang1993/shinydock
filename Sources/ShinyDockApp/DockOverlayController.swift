@@ -36,6 +36,9 @@ final class DockOverlayController {
     private var settleAttempts = 0
     private var safetyTimer: Timer?
     private var mouseMonitor: Any?
+    /// Global monitors only see events sent to other apps. While ShinyDock itself is active
+    /// (Settings open), mouse moves come to us instead, so a local monitor covers that case.
+    private var localMouseMonitor: Any?
     private var workspaceObservers: [NSObjectProtocol] = []
     private var axObserver: AXObserver?
 
@@ -71,17 +74,23 @@ final class DockOverlayController {
             self?.render()
         }
 
-        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
+        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp]
+        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
             let type = event.type
-            MainActor.assumeIsolated {
-                if type == .leftMouseUp {
-                    // A click in the Dock can launch an app, which adds a running item and
-                    // resizes every icon a moment later.
-                    if self?.mouseInDock == true { self?.scheduleFollowUps() }
-                } else {
-                    self?.mouseMoved(dragging: type == .leftMouseDragged)
-                }
-            }
+            MainActor.assumeIsolated { self?.handleMouse(type) }
+        }
+        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
+            let type = event.type
+            MainActor.assumeIsolated { self?.handleMouse(type) }
+            return event
+        }
+        // Our app becoming active or inactive (opening or leaving Settings) must not change
+        // what's on the Dock: re-check the layout and redraw.
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+            workspaceObservers.append(NotificationCenter.default.addObserver(
+                forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleFollowUps() }
+            })
         }
 
         let center = NSWorkspace.shared.notificationCenter
@@ -117,6 +126,7 @@ final class DockOverlayController {
         settleTimer?.invalidate()
         safetyTimer?.invalidate()
         if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+        if let localMouseMonitor { NSEvent.removeMonitor(localMouseMonitor) }
         workspaceObservers.forEach {
             NSWorkspace.shared.notificationCenter.removeObserver($0)
             NotificationCenter.default.removeObserver($0)
@@ -223,6 +233,16 @@ final class DockOverlayController {
         guard settleTimer == nil else { return }
         if mouseInDock && DockAccessibility.magnificationEnabled { return }
         refreshGeometryInPlace()
+    }
+
+    private func handleMouse(_ type: NSEvent.EventType) {
+        if type == .leftMouseUp {
+            // A click in the Dock can launch an app, which adds a running item and
+            // resizes every icon a moment later.
+            if mouseInDock { scheduleFollowUps() }
+        } else {
+            mouseMoved(dragging: type == .leftMouseDragged)
+        }
     }
 
     private func mouseMoved(dragging: Bool) {
@@ -413,6 +433,11 @@ final class DockOverlayController {
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.ignoresMouseEvents = true  // clicks, drags and right-clicks go to the real Dock
+        // NSPanel hides itself whenever its app stops being active. ShinyDock is normally never
+        // active, but after Settings is opened it is, and leaving Settings would hide every
+        // chip behind our back (and AppKit would bring stale ones back on the next activation).
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         return panel
