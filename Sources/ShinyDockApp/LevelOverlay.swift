@@ -21,11 +21,6 @@ enum LowQuotaStyle: String, CaseIterable {
     }
 }
 
-/// Per AI tool: a small dot at rest when its limit is almost reached (off by default).
-enum LimitDot {
-    static func key(bundleID: String) -> String { "limitAlertsAtRest.\(bundleID)" }
-    static func isOn(bundleID: String) -> Bool { UserDefaults.standard.bool(forKey: key(bundleID: bundleID)) }
-}
 
 struct LevelOverlay: View {
     let windows: [UsageWindow]

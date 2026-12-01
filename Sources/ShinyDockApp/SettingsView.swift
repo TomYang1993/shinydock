@@ -630,30 +630,21 @@ private struct LowQuotaOptions: View {
     let app: SupportedApp
     @ObservedObject var delegate: AppDelegate
     @AppStorage private var style: String
-    @AppStorage private var dot: Bool
-    @AppStorage("chipsOnHoverOnly") private var hoverOnly = true
 
     init(app: SupportedApp, delegate: AppDelegate) {
         self.app = app
         self.delegate = delegate
         _style = AppStorage(wrappedValue: LowQuotaStyle.global, LowQuotaStyle.key(bundleID: app.bundleID))
-        _dot = AppStorage(wrappedValue: false, LimitDot.key(bundleID: app.bundleID))
     }
 
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 8) {
-                Picker("When it's almost out", selection: Binding(
-                    get: { style }, set: { style = $0; delegate.refreshOverlay() })) {
-                    Text("Red pill").tag(LowQuotaStyle.pill.rawValue)
-                    Text("Gentle pulse").tag(LowQuotaStyle.pulse.rawValue)
-                }
-                .fixedSize()
-                if hoverOnly {
-                    Toggle("Show a dot when a limit is almost reached", isOn: Binding(
-                        get: { dot }, set: { dot = $0; delegate.refreshOverlay() }))
-                }
+            Picker("When it's almost out", selection: Binding(
+                get: { style }, set: { style = $0; delegate.refreshOverlay() })) {
+                Text("Red pill").tag(LowQuotaStyle.pill.rawValue)
+                Text("Gentle pulse").tag(LowQuotaStyle.pulse.rawValue)
             }
+            .fixedSize()
             Spacer()
             PreviewIcon(bundleID: app.bundleID, look: .fill, pointing: true, used: 0.88, size: 52)
                 .id(style)
@@ -767,7 +758,7 @@ private struct GeneralTab: View {
                     Text("When I point at an icon").tag(true)
                     Text("Always").tag(false)
                 }
-                Text("When you point at an icon, only that icon shows its info. AI tools can also show a dot when a limit is almost reached; turn it on in each tool's page.")
+                Text("When you point at an icon, only that icon shows its info.")
                     .font(.caption).foregroundStyle(.secondary)
                 LabeledContent("Accessibility") {
                     if DockAccessibility.isTrusted {

@@ -278,10 +278,8 @@ final class DockOverlayController {
             guard !snapshots.isEmpty else { continue }
 
             let hovered = bundleID == hoveredBundleID
-            let worst = snapshots.map(\.overallStatus).max() ?? .ok
-            // Hover-only (default): nothing at rest. Opt-in: a small dot when a limit is close.
-            let alertOnly = Self.hoverOnly && !hovered
-            if alertOnly && (worst < .warning || !LimitDot.isOn(bundleID: bundleID)) { continue }
+            // Hover-only (default): nothing at rest.
+            if Self.hoverOnly && !hovered { continue }
             let expanded = hovered
             seen.insert(bundleID)
             // Text looks after itself (auto contrast per icon); per-app Look settings are gone for now.
@@ -291,7 +289,7 @@ final class DockOverlayController {
             let wholeIcon = expanded && (!UsageWindow.from(allMetrics).isEmpty
                                          || ActivityRings.values(from: allMetrics) != nil)
             let chip = ChipView(snapshots: snapshots, expanded: expanded, appearance: appearance,
-                                alertOnly: alertOnly, bundleID: bundleID)
+                                bundleID: bundleID)
             // The Dock draws icons at fractional positions, but a window can only sit on whole
             // points. So the panel is the whole-point box around the exact rect, and the chip is
             // placed inside it at the exact fractional offset.
@@ -443,32 +441,17 @@ struct ChipView: View, Equatable {
     let snapshots: [Snapshot]
     var expanded = false
     var appearance: ChipAppearance = .fallback
-    /// At rest in hover-only mode (opt-in): a small red dot at 20% left or less.
-    var alertOnly = false
     var bundleID = ""
 
     var body: some View {
         let windows = UsageWindow.from(snapshots.flatMap(\.metrics))
-        if alertOnly {
-            alertDot
-        } else if expanded, !windows.isEmpty {
+        if expanded, !windows.isEmpty {
             LevelOverlay(windows: windows, bundleID: bundleID)
         } else if expanded, let usage = ActivityRings.values(from: snapshots.flatMap(\.metrics)) {
             ActivityRings(cpuPercent: usage.cpu, memoryBytes: usage.memory)
         } else {
             chip
         }
-    }
-
-    private var alertDot: some View {
-        let worst = snapshots.map(\.overallStatus).max() ?? .ok
-        return Circle()
-            .fill(worst == .critical ? Color(red: 1, green: 0.27, blue: 0.23) : Color(red: 1, green: 0.62, blue: 0.04))
-            .frame(width: 8, height: 8)
-            .overlay(Circle().stroke(appearance.halo ?? .black.opacity(0.4), lineWidth: 1))
-            .shadow(color: .black.opacity(0.3), radius: 1, y: 0.5)
-            .padding(3)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
 
     @ViewBuilder
