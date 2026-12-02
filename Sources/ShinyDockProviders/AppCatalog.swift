@@ -83,7 +83,7 @@ public enum AppCatalog {
         SupportedApp(
             name: "PikPak", bundleID: "com.pikcloud.pikpak.mac", category: .cloudDrives,
             kind: "pikpak.storage", providerID: "pikpak-storage",
-            info: [.init(label: "Used", title: "Storage left")],
+            info: [.init(label: "Used", title: "Storage used")],
             audit: .init(appVersion: "2.7.1 (PikPak CLI)", reviewed: "2026-12-02",
                          source: "PikPak's official command-line tool: pikpak auth status -F json (read-only). You sign in with the tool yourself; SmartDock never sees your PikPak login."),
             requirement: nil),

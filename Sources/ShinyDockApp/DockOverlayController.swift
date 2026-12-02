@@ -321,6 +321,18 @@ final class DockOverlayController {
         panels.values.forEach { $0.orderOut(nil) }  // instant: no fade while the Dock moves
     }
 
+    private static func isCloudStorage(_ snapshot: Snapshot) -> Bool {
+        AppCatalog.apps.contains { $0.providerID == snapshot.providerID && $0.category == .cloudDrives }
+    }
+
+    /// Open the way the Dock shows it: a regular app with the running dot. An app that closed
+    /// its window and lives on in the menu bar (PikPak does) counts as closed.
+    private static func isOpenInDock(_ bundleID: String) -> Bool {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).contains {
+            $0.activationPolicy == .regular && !$0.isTerminated
+        }
+    }
+
     private func render(fadeIn: Bool = false) {
         guard shown else { return }
         var seen = Set<String>()
@@ -332,6 +344,9 @@ final class DockOverlayController {
             let trait = all.filter { !$0.providerID.hasPrefix("proc-") }
             let snapshots = trait.isEmpty ? all : trait
             guard !snapshots.isEmpty else { continue }
+            // Cloud-drive storage shows only while the drive's app is open (running dot), so a
+            // closed PikPak kept in the Dock stays plain.
+            if snapshots.contains(where: Self.isCloudStorage), !Self.isOpenInDock(bundleID) { continue }
 
             let hovered = bundleID == hoveredBundleID
             // Hover-only (default): nothing at rest.
