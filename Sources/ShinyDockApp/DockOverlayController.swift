@@ -12,7 +12,10 @@ import SwiftUI
 ///   from the Dock, an app launching/quitting, a Space or display change, the mouse leaving
 ///   the Dock, or a slow 5 s safety check. Never on a fast timer.
 /// - Any change hides chips at once; two equal reads 0.3 s apart (`DockSettleTracker`)
-///   bring them back. We never follow Dock animations.
+///   bring them back. We never follow Dock animations: a chip that slides after an icon
+///   always trails it, and a launch bounce isn't visible to Accessibility at all.
+/// - A click in the Dock, or any app launching, hides chips too, and they stay hidden until
+///   every launching app has finished (its icon stops bouncing) and the Dock is still again.
 /// - Hover is resolved from cached icon frames on mouse-move events, with no AX calls.
 ///   Magnification off: the hovered chip expands. Magnification on: chips hide while the
 ///   mouse is over the Dock.
@@ -34,6 +37,10 @@ final class DockOverlayController {
     private var followUpGeneration = 0
     private var settleTracker = DockSettleTracker(ticksToSettle: 1)
     private var settleAttempts = 0
+    private var heldAttempts = 0
+    /// Chips stay hidden until at least this time (set by a click in the Dock, which may
+    /// start a launch whose app process doesn't exist yet).
+    private var holdUntil = Date.distantPast
     private var safetyTimer: Timer?
     private var mouseMonitor: Any?
     /// Global monitors only see events sent to other apps. While SmartDock itself is active
@@ -43,6 +50,7 @@ final class DockOverlayController {
     private var axObserver: AXObserver?
 
     private let settleInterval: TimeInterval = 0.3
+    private let clickHold: TimeInterval = 0.6
     private let safetyInterval: TimeInterval = 5
 
     private var styles: [String: ChipStyle]
@@ -74,7 +82,7 @@ final class DockOverlayController {
             self?.render()
         }
 
-        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseUp]
+        let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp]
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
             let type = event.type
             MainActor.assumeIsolated { self?.handleMouse(type) }
@@ -95,6 +103,7 @@ final class DockOverlayController {
 
         let center = NSWorkspace.shared.notificationCenter
         let workspaceEvents: [Notification.Name] = [
+            NSWorkspace.willLaunchApplicationNotification,  // icon starts bouncing
             NSWorkspace.didLaunchApplicationNotification,
             NSWorkspace.didTerminateApplicationNotification,
             NSWorkspace.activeSpaceDidChangeNotification,
@@ -171,6 +180,7 @@ final class DockOverlayController {
         hideAll()
         settleTracker = DockSettleTracker(ticksToSettle: 1)
         settleAttempts = 0
+        heldAttempts = 0
         settleTimer?.invalidate()
         settleTimer = Timer.scheduledTimer(withTimeInterval: settleInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.settleStep() }
@@ -178,6 +188,14 @@ final class DockOverlayController {
     }
 
     private func settleStep() {
+        // While an app launches its icon bounces, which Accessibility can't see (the frame
+        // stays put). Wait it out without AX reads, up to 30 s for a very slow launch.
+        let hold = Date() < holdUntil || Self.appIsLaunching
+        if hold, heldAttempts < 100 {
+            heldAttempts += 1
+            settleTracker.update([], hold: true)
+            return
+        }
         settleAttempts += 1
         let current = DockAccessibility.items().filter { $0.subrole == "AXApplicationDockItem" }
         let phase = settleTracker.update(current)
@@ -190,10 +208,25 @@ final class DockOverlayController {
         if items != current { Self.writeGeometryDebug(current) }
         items = current
         dockBand = items.map { cocoaRect(for: $0.frame) }.reduce(NSRect.null) { $0.union($1) }.insetBy(dx: -4, dy: -4)
-        mouseInDock = dockBand.contains(NSEvent.mouseLocation)
+        let mouse = NSEvent.mouseLocation
+        mouseInDock = dockBand.contains(mouse)
         if mouseInDock && DockAccessibility.magnificationEnabled { return }
+        // The pointer may still rest on the icon it clicked: show that icon's chip again.
+        hoveredBundleID = mouseInDock ? items.first { cocoaRect(for: $0.frame).contains(mouse) }?.bundleID : nil
+        if let hoveredBundleID { onHover?(hoveredBundleID) }
         shown = true
         render(fadeIn: true)
+    }
+
+    /// True while a regular (Dock) app is still starting up, which is when the Dock bounces it.
+    /// Only checked during a settle, every 0.3 s. An app stuck "launching" for over 30 s is
+    /// ignored so it can't keep chips away for good.
+    private static var appIsLaunching: Bool {
+        let now = Date()
+        return NSWorkspace.shared.runningApplications.contains {
+            $0.activationPolicy == .regular && !$0.isFinishedLaunching
+                && now.timeIntervalSince($0.launchDate ?? now) < 30
+        }
     }
 
     /// The Dock often resizes its icons a beat after the event that caused it (an app's
@@ -212,8 +245,9 @@ final class DockOverlayController {
         }
     }
 
-    /// One AX read. If any icon moved or changed size, adopt the new frames and redraw at
-    /// once, without the hide-and-settle dance. Returns true if something changed.
+    /// One AX read. If any icon moved or changed size, the Dock is probably still sliding
+    /// icons around, so hide chips and settle rather than chase it (a chip moved to a
+    /// mid-animation frame lags behind the icon). Returns true if something changed.
     @discardableResult
     private func refreshGeometryInPlace() -> Bool {
         guard settleTimer == nil else { return false }  // a settle is already running
@@ -222,10 +256,7 @@ final class DockOverlayController {
               DockSettleTracker.geometry(of: current) != DockSettleTracker.geometry(of: items) else { return false }
         let widths = current.map(\.frame.width)
         if (widths.max() ?? 0) > (widths.min() ?? 0) * 1.08 { return false }  // magnifying: wait
-        Self.writeGeometryDebug(current)
-        items = current
-        dockBand = items.map { cocoaRect(for: $0.frame) }.reduce(NSRect.null) { $0.union($1) }.insetBy(dx: -4, dy: -4)
-        render()
+        scheduleSettle()
         return true
     }
 
@@ -236,7 +267,13 @@ final class DockOverlayController {
     }
 
     private func handleMouse(_ type: NSEvent.EventType) {
-        if type == .leftMouseUp {
+        if type == .leftMouseDown {
+            // A click on an icon may launch its app: hide now, before the bounce starts.
+            if mouseInDock {
+                holdUntil = Date().addingTimeInterval(clickHold)
+                scheduleSettle()
+            }
+        } else if type == .leftMouseUp {
             // A click in the Dock can launch an app, which adds a running item and
             // resizes every icon a moment later.
             if mouseInDock { scheduleFollowUps() }
@@ -265,12 +302,11 @@ final class DockOverlayController {
             return
         }
         guard shown, !DockAccessibility.magnificationEnabled else { return }
-        var hovered = items.first { cocoaRect(for: $0.frame).contains(point) }?.bundleID
+        let hovered = items.first { cocoaRect(for: $0.frame).contains(point) }?.bundleID
         if hovered != hoveredBundleID {
             // Moving onto another icon: make sure its frame is current before drawing on it.
-            if refreshGeometryInPlace() {
-                hovered = items.first { cocoaRect(for: $0.frame).contains(point) }?.bundleID
-            }
+            // If the Dock moved, chips hide and come back once it's still.
+            if refreshGeometryInPlace() { return }
             hoveredBundleID = hovered
             if let hovered { onHover?(hovered) }
             render()

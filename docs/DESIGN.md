@@ -146,6 +146,7 @@ Decided 2026-11-30: the overlay is for the static Dock only. We never try to fol
 | Icon added, removed, or dragged to a new slot | Hide instantly, return once settled |
 | Dock resizing, moving screens, auto-hidden, full-screen app | Hide instantly, return once settled |
 | Magnification while hovering (if turned on in System Settings) | Hide instantly, same as any movement |
+| Click on an icon, or any app launching (icon bouncing) | Hide instantly; return only after every launching app has finished (bounce over) and the Dock is still again |
 | **Hover with magnification off** | The hovered icon's chip grows to the bottom half of the icon (0.15 s) and shows up to four values, e.g. 5h %, weekly %, reset time. Back to the strip when the cursor leaves |
 | Badge count changes (Notion, Slack) | Not a geometry change, chips stay |
 
@@ -153,6 +154,8 @@ Implementation (`DockSettleTracker`, `DockOverlayController`):
 
 - **No fast timers.** Dock geometry is read only when something may have changed it: an `AXObserver` event from the Dock's icon list (created, destroyed, moved, resized), an app launching or quitting, a Space or display change, waking from sleep, or the mouse leaving the Dock. A 5 s safety check (one AX read, timer tolerance 1 s, skipped while the mouse is on the Dock) catches anything no event reports. Which AX notifications the Dock really posts is unverified; the safety check makes that safe either way.
 - After any trigger, chips hide at once, then geometry is read every 0.3 s until two reads match (`DockSettleTracker`, unit-tested), and chips fade back in. Settling gives up after about 6 s and waits for the next event.
+- **Launch bounce** is drawn by the Dock alone: the icon's Accessibility frame never moves, so geometry can't see it. A click in the Dock holds chips for 0.6 s (the app process may not exist yet), and while any regular app is not `isFinishedLaunching` the settle waits without AX reads (up to 30 s). Then two fresh equal reads bring chips back.
+- Follow-up reads after a launch or click never slide chips to new frames: if the Dock moved, chips hide and settle again. Sliding a chip after an icon always trails it (2026-12-02, tom saw this on PikPak and Claude).
 - **Hover** uses a global mouse-move monitor that only tests the cursor against cached icon frames: no AX calls, no drawing unless the hovered icon changes. Dragging inside the Dock hides chips (an icon may be moving).
 - One borderless, transparent, `ignoresMouseEvents` `NSPanel` per decorated icon, at Dock level + 1, on all Spaces. Every click, drag and right-click still reaches the real Dock.
 - A panel's content is replaced only when its data or hover state changed, and its frame only when the icon moved.
