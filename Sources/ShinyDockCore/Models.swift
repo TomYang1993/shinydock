@@ -102,6 +102,9 @@ public enum ProviderError: Error, Sendable, CustomStringConvertible {
     case notImplemented(String)
     /// Not an error: the source has no data yet (e.g. waiting for Claude Code's first reply).
     case waiting(String)
+    /// Not an error: the app isn't open, so its last numbers no longer mean anything.
+    /// The scheduler drops the old snapshot instead of keeping it.
+    case notRunning
     /// The service asked us to slow down (HTTP 429). The scheduler waits at least 15 minutes.
     case rateLimited(String)
 
@@ -116,6 +119,7 @@ public enum ProviderError: Error, Sendable, CustomStringConvertible {
         case .commandFailed(let s): "Command exited with status \(s)"
         case .notImplemented(let m): "Not implemented: \(m)"
         case .waiting(let m): m
+        case .notRunning: "Not running"
         }
     }
 }
