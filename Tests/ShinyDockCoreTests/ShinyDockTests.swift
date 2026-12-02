@@ -302,6 +302,21 @@ final class ProcessUsageTests: XCTestCase {
                        .quantity(label: "Memory", value: 300, unit: "MB"))
     }
 
+    func testCPUIgnoresHelpersThatExitAndIsShareOfWholeMac() {
+        // A renderer (pid 3) exits between samples; a new one (pid 4) starts. Before the fix the
+        // family total dropped and the subtraction wrapped around to trillions of percent.
+        let first = ProcessUsageProvider.Sample(cpuByPID: [1: 1_000_000_000, 2: 500_000_000, 3: 90_000_000_000])
+        let second = ProcessUsageProvider.Sample(cpuByPID: [1: 1_400_000_000, 2: 500_000_000, 4: 10_000_000])
+        // 0.4 s of CPU over 0.5 s on 8 cores = 10% of the Mac.
+        XCTAssertEqual(ProcessUsageProvider.cpuPercent(first: first, second: second,
+                                                       wallNanoseconds: 500_000_000, cores: 8), 10, accuracy: 0.001)
+        // Never above 100, never below 0.
+        let busy = ProcessUsageProvider.Sample(cpuByPID: [1: 100_000_000_000])
+        XCTAssertEqual(ProcessUsageProvider.cpuPercent(first: first, second: busy, wallNanoseconds: 500_000_000, cores: 8), 100)
+        XCTAssertEqual(ProcessUsageProvider.cpuPercent(first: second, second: first, wallNanoseconds: 500_000_000, cores: 8), 0)
+        XCTAssertEqual(ProcessUsageProvider.cpuPercent(first: first, second: second, wallNanoseconds: 0, cores: 8), 0)
+    }
+
     func testSampleReadsAProcessTree() {
         // Every process under /usr or /System counts; at least something is running there.
         let sample = ProcessUsageProvider.sample(bundlePath: "/System")

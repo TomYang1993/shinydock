@@ -39,11 +39,20 @@ extension Snapshot {
                     return "\(Metric.displayName(label)) \(Int(((1 - fraction) * 100).rounded()))% left"
                 }
                 return "\(label) \(Int((fraction * 100).rounded()))%"
-            case .quantity(let label, let value, let unit): return "\(label) \(String(format: "%.2f", value)) \(unit)"
+            case .quantity(let label, let value, let unit): return "\(label) \(Self.format(value, unit: unit))"
             case .text(let label, let value): return "\(label) \(value)"
             case .badge(let value): return value
             case .status(_, let message): return message
             }
         }.joined(separator: " · ")
+    }
+
+    /// "CPU 12%", "Memory 9.3 GB", "Balance 12.50 CNY": percents whole, sizes to one decimal.
+    static func format(_ value: Double, unit: String) -> String {
+        switch unit {
+        case "%": return "\(Int(value.rounded()))%"
+        case "GB", "MB", "TB", "KB": return String(format: value >= 100 ? "%.0f" : "%.1f", value) + " " + unit
+        default: return String(format: "%.2f", value) + " " + unit
+        }
     }
 }

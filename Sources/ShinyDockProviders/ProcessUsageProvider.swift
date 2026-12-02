@@ -3,9 +3,14 @@ import Darwin
 import ShinyDockCore
 
 /// CPU and memory of one app, including its helper processes (anything running from inside
-/// its .app bundle). The same numbers Activity Monitor shows: CPU time from proc_pid_rusage
-/// over a short window, memory as the physical footprint. Same-user processes only; no
-/// permission needed. Sampled on demand (hovering the icon), not polled in the background.
+/// its .app bundle). CPU time from proc_pid_rusage over a short window, memory as the physical
+/// footprint, both summed over the whole process family (Chrome's renderers, GPU process…).
+/// Same-user processes only; no permission needed. Sampled on demand (hovering the icon), not
+/// polled in the background.
+///
+/// CPU is a share of the whole Mac (all cores), 0–100%, like the "CPU Load" graph, so a busy
+/// multi-process app reads as a believable number that fits the ring instead of Activity
+/// Monitor's per-core figure (which can run to several hundred percent).
 public struct ProcessUsageProvider: Provider {
     public let id: String
     public let displayName = "CPU & memory"
@@ -33,13 +38,31 @@ public struct ProcessUsageProvider: Provider {
         try await Task.sleep(nanoseconds: 500_000_000)
         let second = Self.sample(bundlePath: bundlePath)
         let wall = Double(DispatchTime.now().uptimeNanoseconds - start)
-        let cpu = wall > 0 ? Double(second.cpuNanoseconds &- first.cpuNanoseconds) / wall * 100 : 0
+        let cpu = Self.cpuPercent(first: first, second: second, wallNanoseconds: wall,
+                                  cores: ProcessInfo.processInfo.activeProcessorCount)
         return Snapshot(providerID: id, target: target,
-                        metrics: Self.metrics(cpuPercent: max(0, cpu), footprintBytes: second.footprint),
+                        metrics: Self.metrics(cpuPercent: cpu, footprintBytes: second.footprint),
                         reliability: .local)
     }
 
-    /// CPU is in % of one core (can pass 100 on multi-core work, like Activity Monitor).
+    /// Share of the whole Mac's CPU used between two samples, 0–100.
+    ///
+    /// Counted per process, and only for processes alive in both samples: apps like Chrome
+    /// start and end helper processes all the time, and one that exits between samples takes
+    /// its CPU time with it. Subtracting family totals then went negative and wrapped around
+    /// to absurd numbers (trillions of percent).
+    static func cpuPercent(first: Sample, second: Sample, wallNanoseconds: Double, cores: Int) -> Double {
+        guard wallNanoseconds > 0 else { return 0 }
+        var busy: UInt64 = 0
+        for (pid, after) in second.cpuByPID {
+            guard let before = first.cpuByPID[pid], after >= before else { continue }
+            busy += after - before
+        }
+        let percent = Double(busy) / (wallNanoseconds * Double(max(cores, 1))) * 100
+        return percent.isFinite ? min(max(percent, 0), 100) : 0
+    }
+
+    /// CPU in % of the whole Mac (0–100), memory as the family's total footprint.
     static func metrics(cpuPercent: Double, footprintBytes: UInt64) -> [Metric] {
         let gb = Double(footprintBytes) / 1_073_741_824
         let memory: Metric = gb >= 1
@@ -48,7 +71,11 @@ public struct ProcessUsageProvider: Provider {
         return [.quantity(label: "CPU", value: cpuPercent.rounded(), unit: "%"), memory]
     }
 
-    struct Sample { var cpuNanoseconds: UInt64 = 0; var footprint: UInt64 = 0 }
+    struct Sample {
+        /// Total CPU time so far (user + system) of each process in the family.
+        var cpuByPID: [pid_t: UInt64] = [:]
+        var footprint: UInt64 = 0
+    }
 
     static func sample(bundlePath: String) -> Sample {
         let prefix = bundlePath.hasSuffix("/") ? bundlePath : bundlePath + "/"
@@ -70,8 +97,9 @@ public struct ProcessUsageProvider: Provider {
             }
             guard status == 0 else { continue }
             // ri_*_time are Mach absolute time units (ticks on Apple silicon).
-            let ticks = info.ri_user_time &+ info.ri_system_time
-            result.cpuNanoseconds &+= ticks &* UInt64(timebase.numer) / UInt64(max(timebase.denom, 1))
+            let ticks = Double(info.ri_user_time) + Double(info.ri_system_time)
+            let nanoseconds = ticks * Double(timebase.numer) / Double(max(timebase.denom, 1))
+            result.cpuByPID[pid] = UInt64(min(nanoseconds, Double(UInt64.max / 2)))
             result.footprint &+= info.ri_phys_footprint
         }
         return result
