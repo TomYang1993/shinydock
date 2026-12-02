@@ -3,52 +3,39 @@ import ShinyDockCore
 import ShinyDockProviders
 import SwiftUI
 
-/// Live state of the PikPak setup: is Homebrew there, is rclone there, does rclone have a
-/// PikPak remote, and does PikPak answer. Re-checked every few seconds while the page is open,
-/// so each step ticks itself off as the person finishes it in Terminal.
+/// Live state of the PikPak setup: is the PikPak CLI installed, is it signed in, and does
+/// PikPak answer. Re-checked every few seconds while the page is open, so each step ticks
+/// itself off as the person finishes it in Terminal or the browser.
 @MainActor
-final class RcloneSetupModel: ObservableObject {
+final class PikPakSetupModel: ObservableObject {
     @Published private(set) var brew: URL?
-    @Published private(set) var rclone: URL?
-    @Published private(set) var remotes: [Rclone.Remote] = []
+    @Published private(set) var pikpak: URL?
+    @Published private(set) var signedIn = false
     @Published private(set) var checked = false
-    /// Last `rclone about` for `checkedSpec`: metrics, or why it failed.
+    /// Last status check: metrics, or why it failed.
     @Published private(set) var storage: [Metric]?
     @Published private(set) var storageError: String?
     @Published private(set) var checkingStorage = false
-    private var checkedSpec: String?
+    private var askedOnce = false
 
-    var pikpakRemotes: [Rclone.Remote] { remotes.filter { $0.type == "pikpak" } }
+    var isReady: Bool { pikpak != nil && storage != nil }
 
-    /// The remote in use: the chosen one while it still exists, else the first PikPak remote.
-    func remote(chosen: String?) -> Rclone.Remote? {
-        pikpakRemotes.first { $0.spec == chosen } ?? pikpakRemotes.first
-    }
-
-    func isReady(chosen: String?) -> Bool {
-        rclone != nil && remote(chosen: chosen) != nil && storage != nil && checkedSpec == remote(chosen: chosen)?.spec
-    }
-
-    /// Re-checks everything cheap; asks PikPak (`rclone about`) only when the remote changed
-    /// or when `force` is set, so a wrong password isn't retried over and over.
-    func refresh(chosen: String?, force: Bool = false) async {
-        brew = Rclone.homebrew
-        rclone = Rclone.executable
-        guard let rclone else {
-            remotes = []; storage = nil; storageError = nil; checkedSpec = nil; checked = true
-            return
-        }
-        remotes = (try? await Rclone.remotes(rclone)) ?? []
+    /// Re-checks the cheap things (files on disk); asks PikPak only once the CLI is signed in,
+    /// and after that only when `force` is set, so it isn't asked over and over.
+    func refresh(force: Bool = false) async {
+        brew = PikPakCLI.homebrew
+        pikpak = PikPakCLI.executable
+        signedIn = pikpak != nil && PikPakCLI.hasSavedSignIn
         checked = true
-        guard let spec = remote(chosen: chosen)?.spec else {
-            storage = nil; storageError = nil; checkedSpec = nil
+        guard let pikpak, signedIn else {
+            storage = nil; storageError = nil; askedOnce = false
             return
         }
-        guard force || spec != checkedSpec, !checkingStorage else { return }
+        guard force || !askedOnce, !checkingStorage else { return }
+        askedOnce = true
         checkingStorage = true
-        checkedSpec = spec
         do {
-            storage = try await RcloneAboutProvider.about(rclone: rclone, spec: spec)
+            storage = try await PikPakStorageProvider.check(pikpak)
             storageError = nil
         } catch {
             storage = nil
@@ -58,24 +45,18 @@ final class RcloneSetupModel: ObservableObject {
     }
 }
 
-/// The guided setup inside PikPak's storage card: four steps, each with a live ✓, and a
+/// The guided setup inside PikPak's storage card: three steps, each with a live ✓, and a
 /// button that opens Terminal with the command ready to run. Collapses to one line when done.
 struct PikPakSetup: View {
-    let app: SupportedApp
-    @ObservedObject var delegate: AppDelegate
-    @ObservedObject var model: RcloneSetupModel
+    @ObservedObject var model: PikPakSetupModel
     @State private var showSteps = false
-
-    private var chosen: String? { delegate.entry(for: app)?.option("remote") }
-    private var remote: Rclone.Remote? { model.remote(chosen: chosen) }
-    private var ready: Bool { model.isReady(chosen: chosen) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if ready {
+            if model.isReady {
                 HStack(spacing: 6) {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                    Text("Ready with rclone · \(freeText ?? "storage read")").font(.caption)
+                    Text("Ready with the PikPak CLI · \(freeText ?? "storage read")").font(.caption)
                     Spacer()
                     Button(showSteps ? "Hide steps" : "Setup steps") { showSteps.toggle() }
                         .buttonStyle(.link).font(.caption)
@@ -83,27 +64,18 @@ struct PikPakSetup: View {
             } else {
                 intro
             }
-            if !ready || showSteps { steps }
-            if model.pikpakRemotes.count > 1 {
-                Picker("PikPak account", selection: Binding(
-                    get: { remote?.spec ?? "" },
-                    set: { delegate.setOption(app, key: "remote", value: $0) })) {
-                    ForEach(model.pikpakRemotes) { Text($0.name).tag($0.spec) }
-                }
-                .font(.caption)
-            }
+            if !model.isReady || showSteps { steps }
         }
-        .task(id: chosen) {
+        .task {
             // Live re-check while the page is open: quick until it's ready, then rarely.
             while !Task.isCancelled {
-                await model.refresh(chosen: chosen)
-                try? await Task.sleep(for: .seconds(model.isReady(chosen: chosen) ? 30 : 3))
+                await model.refresh()
+                try? await Task.sleep(for: .seconds(model.isReady ? 60 : 3))
             }
         }
-        // Back from Terminal: if PikPak said no before, ask once more (not on a timer, so a
-        // wrong password isn't retried over and over).
+        // Back from Terminal or the browser: if PikPak didn't answer before, ask once more.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await model.refresh(chosen: chosen, force: model.storageError != nil) }
+            Task { await model.refresh(force: model.storageError != nil) }
         }
     }
 
@@ -111,12 +83,8 @@ struct PikPakSetup: View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "info.circle").foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text("Set up with your own rclone").font(.caption.weight(.semibold))
-                    UnofficialPill()
-                }
-                Text("PikPak has no public storage API, so SmartDock asks rclone, a free open-source tool. "
-                     + "It only reads how much space you use.")
+                Text("Set up with PikPak's official command-line tool").font(.caption.weight(.semibold))
+                Text("You sign in with it in your browser (Google works too). SmartDock only asks it how much space you use.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -124,9 +92,9 @@ struct PikPakSetup: View {
 
     private var freeText: String? {
         for metric in model.storage ?? [] {
-            if case .quantity("Free", let gb, _) = metric {
-                let bytes = Int64(gb * 1_000_000_000)
-                return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) + " free"
+            if case .quantity(let label, let gb, _) = metric, label == "Free" || label == "Stored" {
+                let size = ByteCountFormatter.string(fromByteCount: Int64(gb * 1_000_000_000), countStyle: .file)
+                return label == "Free" ? "\(size) free" : "\(size) stored"
             }
         }
         return nil
@@ -135,43 +103,32 @@ struct PikPakSetup: View {
     // MARK: Steps
 
     @ViewBuilder private var steps: some View {
-        let hasBrew = model.brew != nil || model.rclone != nil
-        let hasRclone = model.rclone != nil
-        let signedIn = remote != nil
+        let installed = model.pikpak != nil
         VStack(alignment: .leading, spacing: 8) {
-            StepRow(number: 1, state: !model.checked ? .later : hasBrew ? .done : .now,
-                    title: "Get Homebrew",
-                    detail: model.brew == nil && hasRclone ? "Not needed: rclone is already installed."
-                        : hasBrew ? "Installed." : "The free installer most Mac developers use. Terminal asks for your Mac password.") {
-                TerminalButtons(name: "Install Homebrew", script: Rclone.homebrewInstall, copy: Rclone.homebrewInstall)
-                Link("brew.sh", destination: URL(string: "https://brew.sh")!).font(.caption)
+            StepRow(number: 1, state: !model.checked ? .later : installed ? .done : .now,
+                    title: "Install the PikPak CLI",
+                    detail: installed ? "Installed." : model.brew != nil ? "One Homebrew command, under a minute."
+                        : "PikPak's own installer, under a minute.") {
+                let command = PikPakCLI.install(brew: model.brew)
+                TerminalButtons(name: "Install PikPak CLI", script: command, copy: command)
+                Link("About the PikPak CLI", destination: URL(string: "https://github.com/pikcloud/skills")!).font(.caption)
             }
-            StepRow(number: 2, state: hasRclone ? .done : hasBrew ? .now : .later,
-                    title: "Install rclone",
-                    detail: hasRclone ? "Installed." : "One command, about a minute.") {
-                let command = Rclone.rcloneInstall(brew: model.brew)
-                TerminalButtons(name: "Install rclone", script: command, copy: command)
+            StepRow(number: 2, state: model.signedIn ? .done : installed ? .now : .later,
+                    title: "Sign in to PikPak",
+                    detail: model.signedIn ? "Signed in."
+                        : "Opens your browser to sign in, with Google, Apple or email. SmartDock never sees your login.") {
+                let command = PikPakCLI.signIn(pikpak: model.pikpak)
+                TerminalButtons(name: "Sign in to PikPak", script: command, copy: command)
             }
-            StepRow(number: 3, state: signedIn ? .done : hasRclone ? .now : .later,
-                    title: "Sign in to PikPak in rclone",
-                    detail: signedIn ? "Using rclone's “\(remote!.name)”."
-                        : "Terminal asks for your PikPak email and password. They stay in rclone; SmartDock never sees them.") {
-                if let rclone = model.rclone {
-                    TerminalButtons(name: "Sign in to PikPak",
-                                    script: Rclone.signInScript(rclone: rclone, name: Rclone.freeName(taken: model.remotes)),
-                                    copy: "rclone config")
-                }
-            }
-            StepRow(number: 4, state: ready ? .done : model.storageError != nil ? .failed : signedIn ? .now : .later,
+            StepRow(number: 3, state: model.isReady ? .done : model.storageError != nil ? .failed : model.signedIn ? .now : .later,
                     title: "Check PikPak's storage",
-                    detail: ready ? "PikPak answered\(freeText.map { ": \($0)" } ?? ".")"
+                    detail: model.isReady ? "PikPak answered\(freeText.map { ": \($0)" } ?? ".")"
                         : model.checkingStorage ? "Asking PikPak…"
-                        : model.storageError.map { "\($0)." } ?? "Happens on its own after step 3.") {
-                if model.storageError != nil, let rclone = model.rclone, let remote {
-                    Button("Check again") { Task { await model.refresh(chosen: chosen, force: true) } }
-                    TerminalButtons(name: "Sign in again",
-                                    script: Rclone.signInScript(rclone: rclone, name: remote.name, again: true),
-                                    copy: nil)
+                        : model.storageError.map { "\($0)." } ?? "Happens on its own after step 2.") {
+                if model.storageError != nil {
+                    Button("Check again") { Task { await model.refresh(force: true) } }
+                    let command = PikPakCLI.signIn(pikpak: model.pikpak) + " --force"
+                    TerminalButtons(name: "Sign in again", script: command, copy: nil)
                 }
             }
         }

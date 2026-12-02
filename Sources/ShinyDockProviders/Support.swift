@@ -10,12 +10,16 @@ public enum Shell {
 
     /// Runs a program directly, with fixed arguments: no shell, no profile scripts, nothing
     /// in the arguments is ever interpreted.
-    public static func exec(_ executable: URL, arguments: [String], timeout: TimeInterval = 20) async throws -> Data {
+    public static func exec(_ executable: URL, arguments: [String], timeout: TimeInterval = 20,
+                            environment: [String: String] = [:]) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 let process = Process()
                 process.executableURL = executable
                 process.arguments = arguments
+                if !environment.isEmpty {
+                    process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
+                }
                 let stdout = Pipe()
                 process.standardOutput = stdout
                 process.standardError = FileHandle.nullDevice

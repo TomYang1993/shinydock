@@ -67,14 +67,20 @@ public struct AppConfig: Codable, Sendable {
         try JSONDecoder().decode(AppConfig.self, from: Data(contentsOf: url))
     }
 
-    /// Drops sources SmartDock no longer ships: the old PikPak entry that wasn't tied to the
-    /// PikPak app's icon (PikPak storage now lives on the app, set up from its page).
+    /// Drops or moves sources SmartDock no longer ships: PikPak through rclone gave way to
+    /// PikPak's official CLI. The old entry not tied to PikPak's icon is dropped; the one on
+    /// PikPak's icon moves to the CLI, switched off until its setup is done.
     /// Returns true if anything changed.
     @discardableResult
     public mutating func removeRetiredSources() -> Bool {
-        let before = providers.count
+        let before = providers
         providers.removeAll { $0.kind == "rclone.about" && $0.target == .virtual(id: "pikpak") }
-        return providers.count != before
+        for index in providers.indices where providers[index].kind == "rclone.about" {
+            providers[index].kind = "pikpak.storage"
+            providers[index].options = nil
+            providers[index].enabled = false
+        }
+        return providers != before
     }
 
     /// One-time upgrade for configs written before the read-only login method became the

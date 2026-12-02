@@ -12,6 +12,8 @@ SmartDock puts live, useful info right on your Mac's Dock icons: how much of you
 | **CPU & memory** | **Cloud drive storage** |
 | <img src="docs/media/rings.gif" width="400" alt="Blue CPU and purple memory rings on CapCut's icon"> | <img src="docs/media/storage.gif" width="400" alt="A grey fill shows 36% storage on PikPak's icon"> |
 
+Some apps need a free helper tool first (PikPak's official CLI for PikPak storage, Google's agy for Antigravity). The app's page in Settings walks you through it, step by step.
+
 SmartDock is now a fun project. You're welcome to fork it, take it apart, or build extensions for your own favorite apps. Point your coding agent at the repo and it will find its way around. `docs/DESIGN.md` explains the ideas behind it.
 
 Have fun, and share what you make! SmartDock is MIT licensed (see `LICENSE`).

@@ -82,10 +82,10 @@ public enum AppCatalog {
             requirement: nil),
         SupportedApp(
             name: "PikPak", bundleID: "com.pikcloud.pikpak.mac", category: .cloudDrives,
-            kind: "rclone.about", providerID: "pikpak-storage",
+            kind: "pikpak.storage", providerID: "pikpak-storage",
             info: [.init(label: "Used", title: "Storage left")],
-            audit: .init(appVersion: "2.7.1 (rclone pikpak backend)", reviewed: "2026-12-02",
-                         source: "Your own rclone: rclone about (read-only). You sign in to PikPak in rclone yourself; SmartDock never sees your password or reads rclone's settings."),
+            audit: .init(appVersion: "2.7.1 (PikPak CLI)", reviewed: "2026-12-02",
+                         source: "PikPak's official command-line tool: pikpak auth status -F json (read-only). You sign in with the tool yourself; SmartDock never sees your PikPak login."),
             requirement: nil),
         SupportedApp(
             name: "Xcode", bundleID: "com.apple.dt.Xcode", category: .developerTools,
@@ -101,7 +101,7 @@ public enum AppCatalog {
     public static func isAvailable(kind: String) -> Bool {
         switch kind {
         case "antigravity.usage": return AntigravityUsageProvider.executable != nil
-        case "rclone.about": return Rclone.executable != nil
+        case "pikpak.storage": return PikPakCLI.executable != nil
         default: return true
         }
     }

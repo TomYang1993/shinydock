@@ -181,7 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
 
-    /// Sets one option on an app's entry (e.g. which rclone remote PikPak uses), creating the
+    /// Sets one option on an app's entry (e.g. a source-specific setting), creating the
     /// entry switched off if there isn't one yet. nil removes the option.
     func setOption(_ app: SupportedApp, key: String, value: String?) {
         if entry(for: app) == nil {
