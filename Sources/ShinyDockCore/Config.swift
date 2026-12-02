@@ -67,12 +67,13 @@ public struct AppConfig: Codable, Sendable {
         try JSONDecoder().decode(AppConfig.self, from: Data(contentsOf: url))
     }
 
-    /// Drops sources SmartDock no longer ships (PikPak via rclone, until PikPak offers an
-    /// official API). Returns true if anything changed.
+    /// Drops sources SmartDock no longer ships: the old PikPak entry that wasn't tied to the
+    /// PikPak app's icon (PikPak storage now lives on the app, set up from its page).
+    /// Returns true if anything changed.
     @discardableResult
     public mutating func removeRetiredSources() -> Bool {
         let before = providers.count
-        providers.removeAll { ["rclone.about"].contains($0.kind) }
+        providers.removeAll { $0.kind == "rclone.about" && $0.target == .virtual(id: "pikpak") }
         return providers.count != before
     }
 

@@ -181,6 +181,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
 
+    /// Sets one option on an app's entry (e.g. which rclone remote PikPak uses), creating the
+    /// entry switched off if there isn't one yet. nil removes the option.
+    func setOption(_ app: SupportedApp, key: String, value: String?) {
+        if entry(for: app) == nil {
+            config.providers.append(ProviderConfig(
+                id: app.providerID, kind: app.kind, target: .app(bundleID: app.bundleID), enabled: false))
+        }
+        guard let existing = entry(for: app), existing.option(key) != value else { return }
+        updateProvider(existing.id) { config in
+            var options = config.options ?? [:]
+            options[key] = value
+            config.options = options.isEmpty ? nil : options
+        }
+    }
+
     /// The app with the category the user chose for it, if they moved it.
     func categorized(_ app: SupportedApp) -> SupportedApp {
         guard let key = config.categories?[app.bundleID], let category = ProviderCategory(key: key) else { return app }

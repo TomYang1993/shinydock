@@ -13,6 +13,7 @@ enum OverlayLook: Equatable {
     init(kind: String) {
         switch kind {
         case "process.usage": self = .rings
+        case "rclone.about": self = .storage
         case "claude.usage", "claude.statusline", "codex.usage", "grokbot.usage", "antigravity.usage": self = .fill
         default: self = .label
         }
