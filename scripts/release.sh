@@ -4,6 +4,9 @@
 #
 #   ./scripts/release.sh                 # full release
 #   ./scripts/release.sh --skip-notarize # signed but not notarized (to test the build)
+#   ./scripts/release.sh --adhoc         # no Developer ID: ad-hoc signed, not notarized.
+#                                        # Works, but people must allow it once in
+#                                        # System Settings > Privacy & Security > Open Anyway.
 #
 # One-time setup (see docs/RELEASING.md):
 #   1. Paid Apple Developer Program membership.
@@ -23,8 +26,16 @@ APP="$DIST/SmartDock.app"
 DMG="$DIST/SmartDock-$VERSION.dmg"
 ZIP="$DIST/SmartDock-$VERSION.zip"
 NOTARIZE=1
+ADHOC=0
 [ "${1:-}" = "--skip-notarize" ] && NOTARIZE=0
+[ "${1:-}" = "--adhoc" ] && { NOTARIZE=0; ADHOC=1; }
 
+if [ "$ADHOC" = 1 ]; then
+  IDENTITY="-"
+  TIMESTAMP=()
+  echo "Ad-hoc signing (no Developer ID): first open needs Privacy & Security > Open Anyway."
+else
+TIMESTAMP=(--timestamp)
 IDENTITY="${DEVELOPER_ID:-$(security find-identity -v -p codesigning 2>/dev/null \
   | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -1)}"
 if [ -z "$IDENTITY" ]; then
@@ -34,13 +45,14 @@ if [ -z "$IDENTITY" ]; then
   exit 1
 fi
 echo "Signing with: $IDENTITY"
+fi
 
 rm -rf "$DIST"
 mkdir -p "$DIST"
 "$ROOT/scripts/make-bundle.sh" release "$APP" universal
 
 # Hardened runtime + secure timestamp are required for notarization.
-codesign --force --timestamp --options runtime \
+codesign --force ${TIMESTAMP[@]+"${TIMESTAMP[@]}"} --options runtime \
   --entitlements "$ROOT/Config/SmartDock.entitlements" \
   --identifier "$BUNDLE_ID" --sign "$IDENTITY" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
@@ -51,7 +63,7 @@ cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 hdiutil create -volname "SmartDock" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
 rm -rf "$STAGE"
-codesign --force --timestamp --sign "$IDENTITY" "$DMG"
+[ "$ADHOC" = 1 ] || codesign --force --timestamp --sign "$IDENTITY" "$DMG"
 
 if [ "$NOTARIZE" = 1 ]; then
   echo "Sending to Apple for notarization (usually a few minutes)…"
