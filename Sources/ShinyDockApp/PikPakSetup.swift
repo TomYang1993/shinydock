@@ -157,8 +157,8 @@ struct PikPakSetup: View {
                     detail: signedIn ? "Using rclone's “\(remote!.name)”."
                         : "Terminal asks for your PikPak email and password. They stay in rclone; SmartDock never sees them.\n"
                             // rclone signs in with a password only, not "Continue with Google/Apple".
-                            + "Use Google or Apple to sign in? Set a PikPak password first: on PikPak's sign-in screen, "
-                            + "tap “Forgot password” and use the same email.") {
+                            + "Use Google or Apple to sign in? First add an email and a login password in PikPak's "
+                            + "account settings.") {
                 if let rclone = model.rclone {
                     TerminalButtons(name: "Sign in to PikPak",
                                     script: Rclone.signInScript(rclone: rclone, name: Rclone.freeName(taken: model.remotes)),
