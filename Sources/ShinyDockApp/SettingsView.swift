@@ -261,7 +261,7 @@ private struct AppsTab: View {
         var result: [(look: OverlayLook, bundleID: String, caption: String)] = [
             (.fill, pick(.aiTools, .fill) ?? "com.anthropic.claudefordesktop", "AI tools\nusage left"),
         ]
-        if let drive = pick(.cloudDrives, .storage) { result.append((.storage, drive, "Cloud drives\nstorage left")) }
+        if let drive = pick(.cloudDrives, .storage) { result.append((.storage, drive, "Cloud drives\nhow full")) }
         // Three different apps for CPU only, memory only, and both.
         var others = allApps.filter { OverlayLook(kind: $0.kind) == .rings }.map(\.bundleID)
         for fallback in ["com.apple.finder", "com.apple.Safari", "com.apple.Notes"] where others.count < 3 {

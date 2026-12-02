@@ -6,7 +6,7 @@ import SwiftUI
 /// shortest window (green, red at 20% left or less, like Apple's battery), as tinted glass with a bright
 /// straight top edge. The fill is masked by the app's real icon, so it hugs the artwork's exact
 /// shape and corners. One bold number, nothing else. Cloud-drive storage uses the same glass in
-/// one neutral grey that never changes colour.
+/// one neutral grey that never changes colour, filled to how FULL the drive is (% used).
 ///
 /// Low (20% left or less) also needs a signal that works on red and orange icons, where a red
 /// fill alone disappears. The person picks one per AI tool, on its page: a red pill behind the
@@ -28,6 +28,9 @@ struct LevelOverlay: View {
 
     private var primary: UsageWindow { windows[0] }
     private var left: Double { max(0, min(1, 1 - primary.fraction)) }
+    /// How high the glass fills, and the number on it: what's LEFT for AI usage (drains like a
+    /// battery), what's USED for storage (fills up like a disk).
+    private var level: Double { neutral ? max(0, min(1, primary.fraction)) : left }
     /// Cloud-drive storage ("Used" gauge) is one neutral glass at every level: a full drive
     /// isn't an emergency the way running out of AI usage is.
     private var neutral: Bool { primary.isStorage }
@@ -48,7 +51,7 @@ struct LevelOverlay: View {
             let size = geometry.size
             // Apple's icon grid: artwork sits ~10% in from each edge of the icon square.
             let art = CGRect(origin: .zero, size: size).insetBy(dx: size.width * 0.1, dy: size.height * 0.1)
-            let level = art.height * left
+            let level = art.height * self.level
             ZStack(alignment: .topLeading) {
                 ZStack(alignment: .bottom) {
                     LinearGradient(colors: [color.opacity(0.4), color.opacity(0.62)], startPoint: .top, endPoint: .bottom)
@@ -57,7 +60,7 @@ struct LevelOverlay: View {
                                    startPoint: .leading, endPoint: .trailing)
                         .frame(height: 1.5)
                         .offset(y: -(level + size.height - art.maxY) + 1)
-                        .opacity(left > 0.01 && left < 0.99 ? 1 : 0)
+                        .opacity(self.level > 0.01 && self.level < 0.99 ? 1 : 0)
                 }
                 .frame(width: size.width, height: size.height, alignment: .bottom)
                 .mask { IconMask(bundleID: bundleID) }
@@ -78,7 +81,7 @@ struct LevelOverlay: View {
                     }
                 }
 
-                Text("\(Int((left * 100).rounded()))%")
+                Text("\(Int((self.level * 100).rounded()))%")
                     .font(.system(size: art.width * (pill ? 0.28 : 0.32), weight: .heavy, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.white)
@@ -101,7 +104,7 @@ struct LevelOverlay: View {
 
             }
         }
-        .animation(.easeInOut(duration: 0.35), value: left)
+        .animation(.easeInOut(duration: 0.35), value: level)
     }
 
     /// Storage: a light, neutral grey glass, the same at every level.
