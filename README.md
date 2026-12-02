@@ -4,4 +4,4 @@ SmartDock puts live, useful info right on your Mac's Dock icons: how much of you
 
 SmartDock is now a fun project. You're welcome to fork it, take it apart, or build extensions for your own favorite apps. Point your coding agent at the repo and it will find its way around. `docs/DESIGN.md` explains the ideas behind it.
 
-Have fun, and share what you make!
+Have fun, and share what you make! SmartDock is MIT licensed (see `LICENSE`).
