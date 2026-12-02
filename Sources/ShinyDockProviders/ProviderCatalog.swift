@@ -94,11 +94,11 @@ public enum ProviderCatalog {
                                     + "DeepSeek Harness saves on this Mac. Pay as you go, so there is no usage limit. "
                                     + "No login or network.",
                                 setup: .none, unofficial: true, category: .aiTools)
-        case "rclone.about":
+        case "pikpak.storage":
             return ProviderInfo(title: "PikPak storage",
-                                detail: "Storage used and free, from your own rclone (rclone about). rclone's "
-                                    + "PikPak support uses PikPak's unofficial API.",
-                                setup: .none, unofficial: true, category: .cloudDrives)
+                                detail: "Storage used and free, from PikPak's official command-line tool. "
+                                    + "Uses the tool's own sign-in; SmartDock never sees your PikPak login.",
+                                setup: .none, category: .cloudDrives)
         case "xcode.activeWorkspace":
             return ProviderInfo(title: "Xcode project",
                                 detail: "Name of the project open in Xcode. Asks once to control Xcode.",

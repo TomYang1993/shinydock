@@ -9,7 +9,7 @@ public enum Permission: Hashable, Codable, Sendable, CustomStringConvertible {
     /// Read a secret from the login Keychain (our own items, or another app's after a prompt).
     case keychain
     case network
-    /// Run a local command-line tool (e.g. a custom script, agy, rclone).
+    /// Run a local command-line tool (e.g. a custom script, agy, pikpak).
     case shell
 
     public var description: String {
