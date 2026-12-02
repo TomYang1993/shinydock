@@ -516,8 +516,15 @@ private struct SectionCard: View {
         Set((entry?.option("hide") ?? "").split(separator: ",").map(String.init))
     }
     private var isProcess: Bool { app.kind == "process.usage" }
-    /// Its helper tool is installed (e.g. agy for Antigravity).
-    private var available: Bool { AppCatalog.isAvailable(kind: app.kind) }
+    private var isRclone: Bool { app.kind == "rclone.about" }
+    /// PikPak's step-by-step rclone setup; only used on that card.
+    @StateObject private var rclone = RcloneSetupModel()
+    /// Its helper tool is installed (e.g. agy for Antigravity), and for PikPak, every setup
+    /// step is done: the switch stays off until then.
+    private var available: Bool {
+        guard AppCatalog.isAvailable(kind: app.kind) else { return false }
+        return !isRclone || rclone.isReady(chosen: entry?.option("remote"))
+    }
     private var title: String { isProcess ? "CPU & memory" : app.category.title }
     private var subtitle: String {
         isProcess ? "How hard \(app.name) is working your Mac" : app.category.trait
@@ -547,6 +554,10 @@ private struct SectionCard: View {
             }
             if let requirement = app.requirement, health.state != .working || !available {
                 Label(requirement, systemImage: "wrench.and.screwdriver").font(.caption)
+            }
+            if isRclone, health.state != .notInstalled {
+                Divider().padding(.vertical, 2)
+                PikPakSetup(app: app, delegate: delegate, model: rclone)
             }
             if enabled, app.category == .aiTools, OverlayLook(kind: app.kind) == .fill {
                 Divider().padding(.vertical, 2)
@@ -600,14 +611,7 @@ private struct SectionCard: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(app.audit.source).font(.caption)
-                if ProviderCatalog.info(for: app.kind).unofficial {
-                    Text("Unofficial")
-                        .font(.caption2.weight(.medium))
-                        .padding(.horizontal, 5).padding(.vertical, 1)
-                        .background(Capsule().fill(Color.orange.opacity(0.15)))
-                        .foregroundStyle(.orange)
-                        .help("Uses an undocumented source that can change or stop working without notice.")
-                }
+                if ProviderCatalog.info(for: app.kind).unofficial { UnofficialPill() }
             }
             HStack {
                 Text("Reviewed \(app.audit.reviewed) with \(app.audit.appVersion)")

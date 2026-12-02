@@ -81,6 +81,13 @@ public enum AppCatalog {
                          source: "The spending meter DeepSeek Harness saves in ~/.dsh/.dshw-usage.json (unofficial, no network). Its credentials file is never opened."),
             requirement: nil),
         SupportedApp(
+            name: "PikPak", bundleID: "com.pikcloud.pikpak.mac", category: .cloudDrives,
+            kind: "rclone.about", providerID: "pikpak-storage",
+            info: [.init(label: "Used", title: "Storage left")],
+            audit: .init(appVersion: "2.7.1 (rclone pikpak backend)", reviewed: "2026-12-02",
+                         source: "Your own rclone: rclone about (read-only). You sign in to PikPak in rclone yourself; SmartDock never sees your password or reads rclone's settings."),
+            requirement: nil),
+        SupportedApp(
             name: "Xcode", bundleID: "com.apple.dt.Xcode", category: .developerTools,
             kind: "xcode.activeWorkspace", providerID: "xcode-project",
             info: [.init(label: "Project", title: "Open project")],
@@ -94,6 +101,7 @@ public enum AppCatalog {
     public static func isAvailable(kind: String) -> Bool {
         switch kind {
         case "antigravity.usage": return AntigravityUsageProvider.executable != nil
+        case "rclone.about": return Rclone.executable != nil
         default: return true
         }
     }

@@ -28,6 +28,9 @@ public enum ProviderFactory {
             return AntigravityUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 600)
         case "dsh.usage":
             return DeepSeekHarnessUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 300)
+        case "rclone.about":
+            return RcloneAboutProvider(id: config.id, target: config.target, remote: config.option("remote"),
+                                       refreshInterval: interval ?? 3600)
         case "process.usage":
             guard case .app(let bundleID) = config.target else { throw ProviderError.missingOption("target.app") }
             return ProcessUsageProvider(id: config.id, bundleID: bundleID, refreshInterval: interval ?? 900)
