@@ -34,6 +34,14 @@ final class ShinyDockTests: XCTestCase {
         XCTAssertEqual(built.providers.count, AppConfig.sample.providers.count)
     }
 
+    func testKnownAppsAreCategorized() {
+        // Touching the dictionary also proves the literal has no duplicate keys (that traps).
+        XCTAssertGreaterThan(AppCatalog.knownCategories.count, 150)
+        XCTAssertEqual(AppCatalog.category(for: "com.spotify.client", name: "Spotify"), .designMedia)
+        XCTAssertEqual(AppCatalog.category(for: "com.valvesoftware.steam", name: "Steam"), .games)
+        XCTAssertEqual(AppCatalog.category(for: "x.unknown", name: "Ollama"), .aiTools)
+    }
+
     func testVersionCompare() {
         XCTAssertTrue(VersionCompare.isNewer("4.4-stable", than: "4.3"))
         XCTAssertTrue(VersionCompare.isNewer("v4.3.1", than: "4.3.stable"))

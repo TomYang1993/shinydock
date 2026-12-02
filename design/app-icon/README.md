@@ -11,4 +11,4 @@ Six glowing fibers (green → cyan → blue → violet → purple) fan up out of
 | `exports/SmartDock.icns`, `exports/AppIcon.iconset/` | macOS icon set rendered from the SVGs. |
 | `fiber.js`, `render.js` | Generate the SVGs and PNGs (`node fiber.js && node render.js`, needs Playwright). |
 
-Not wired into the app build yet: `Resources/AppIcon.png` and `scripts/make-bundle.sh` still use the old icon.
+Wired into the app build by `scripts/make-bundle.sh`: `exports/SmartDock.icns` becomes `AppIcon.icns`, and `SmartDock.icon` is compiled with `actool` into `Assets.car` (Liquid Glass on macOS 26+).

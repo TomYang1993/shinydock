@@ -11,7 +11,10 @@ APP="$2"
 ARCHS="${3:-}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUNDLE_ID="app.smartdock.SmartDock"
-VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
+VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"   # e.g. 0.1.0-alpha.1
+# macOS wants plain numbers in CFBundleShortVersionString; the full pre-release name goes
+# in SmartDockVersion (shown in the app and used for the DMG name and release tag).
+SHORT_VERSION="${VERSION%%-*}"
 BUILD="$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 1)"
 
 cd "$ROOT"
@@ -35,9 +38,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>SmartDock</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleShortVersionString</key><string>$SHORT_VERSION</string>
+  <key>SmartDockVersion</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleIconName</key><string>SmartDock</string>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHumanReadableCopyright</key><string>© $(date +%Y) SmartDock</string>
@@ -49,15 +54,21 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# App icon: Resources/AppIcon.png (1024 px, rendered from AppIcon.svg) -> AppIcon.icns.
-ICONSET="$(mktemp -d)/AppIcon.iconset"
-mkdir -p "$ICONSET"
-for size in 16 32 128 256 512; do
-  sips -z $size $size "$ROOT/Resources/AppIcon.png" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
-  sips -z $((size * 2)) $((size * 2)) "$ROOT/Resources/AppIcon.png" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
-done
-iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
-rm -rf "$(dirname "$ICONSET")"
+# App icon ("Fiber bundle", design/app-icon). AppIcon.icns is the flat icon every macOS
+# version can show. On Xcode 26+, the Icon Composer source is also compiled into
+# Assets.car so macOS 26+ shows the Liquid Glass version (CFBundleIconName above).
+ICON_DIR="$ROOT/design/app-icon"
+cp "$ICON_DIR/exports/SmartDock.icns" "$APP/Contents/Resources/AppIcon.icns"
+PARTIAL_PLIST="$(mktemp -d)/icon.plist"
+if xcrun actool "$ICON_DIR/SmartDock.icon" --compile "$APP/Contents/Resources" \
+     --app-icon SmartDock --platform macosx --target-device mac \
+     --minimum-deployment-target 15.0 --enable-on-demand-resources NO \
+     --output-partial-info-plist "$PARTIAL_PLIST" >/dev/null 2>&1; then
+  echo "Compiled Liquid Glass icon (Assets.car)"
+else
+  echo "actool could not compile SmartDock.icon; using AppIcon.icns only"
+fi
+rm -rf "$(dirname "$PARTIAL_PLIST")"
 
 # Menu-bar template icon (loaded with NSImage(named: "MenuBarIcon")).
 cp "$ROOT/Resources/MenuBarIcon.png" "$ROOT/Resources/MenuBarIcon@2x.png" "$APP/Contents/Resources/"

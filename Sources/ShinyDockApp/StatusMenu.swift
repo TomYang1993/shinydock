@@ -9,6 +9,13 @@ struct StatusMenu: View {
     @ObservedObject var store: SnapshotStore
     @Environment(\.openWindow) private var openWindow
 
+    /// "0.1.0-alpha.1" (full pre-release name), else the plain short version.
+    static let appVersion: String = {
+        let info = Bundle.main.infoDictionary
+        return info?["SmartDockVersion"] as? String
+            ?? info?["CFBundleShortVersionString"] as? String ?? "dev"
+    }()
+
     var body: some View {
         if !DockAccessibility.isTrusted {
             Button("Allow Accessibility to show chips…") { DockAccessibility.requestTrust() }
@@ -23,6 +30,7 @@ struct StatusMenu: View {
         }
         .keyboardShortcut(",")
         Divider()
+        Text("SmartDock \(Self.appVersion)")
         Button("Quit SmartDock") { NSApplication.shared.terminate(nil) }
             .keyboardShortcut("q")
     }
