@@ -34,6 +34,14 @@ final class ShinyDockTests: XCTestCase {
         XCTAssertEqual(built.providers.count, AppConfig.sample.providers.count)
     }
 
+    func testKnownAppsAreCategorized() {
+        // Touching the dictionary also proves the literal has no duplicate keys (that traps).
+        XCTAssertGreaterThan(AppCatalog.knownCategories.count, 150)
+        XCTAssertEqual(AppCatalog.category(for: "com.spotify.client", name: "Spotify"), .designMedia)
+        XCTAssertEqual(AppCatalog.category(for: "com.valvesoftware.steam", name: "Steam"), .games)
+        XCTAssertEqual(AppCatalog.category(for: "x.unknown", name: "Ollama"), .aiTools)
+    }
+
     func testVersionCompare() {
         XCTAssertTrue(VersionCompare.isNewer("4.4-stable", than: "4.3"))
         XCTAssertTrue(VersionCompare.isNewer("v4.3.1", than: "4.3.stable"))
@@ -300,6 +308,21 @@ final class ProcessUsageTests: XCTestCase {
         ])
         XCTAssertEqual(ProcessUsageProvider.metrics(cpuPercent: 0, footprintBytes: 300 * 1_048_576)[1],
                        .quantity(label: "Memory", value: 300, unit: "MB"))
+    }
+
+    func testCPUIgnoresHelpersThatExitAndIsShareOfWholeMac() {
+        // A renderer (pid 3) exits between samples; a new one (pid 4) starts. Before the fix the
+        // family total dropped and the subtraction wrapped around to trillions of percent.
+        let first = ProcessUsageProvider.Sample(cpuByPID: [1: 1_000_000_000, 2: 500_000_000, 3: 90_000_000_000])
+        let second = ProcessUsageProvider.Sample(cpuByPID: [1: 1_400_000_000, 2: 500_000_000, 4: 10_000_000])
+        // 0.4 s of CPU over 0.5 s on 8 cores = 10% of the Mac.
+        XCTAssertEqual(ProcessUsageProvider.cpuPercent(first: first, second: second,
+                                                       wallNanoseconds: 500_000_000, cores: 8), 10, accuracy: 0.001)
+        // Never above 100, never below 0.
+        let busy = ProcessUsageProvider.Sample(cpuByPID: [1: 100_000_000_000])
+        XCTAssertEqual(ProcessUsageProvider.cpuPercent(first: first, second: busy, wallNanoseconds: 500_000_000, cores: 8), 100)
+        XCTAssertEqual(ProcessUsageProvider.cpuPercent(first: second, second: first, wallNanoseconds: 500_000_000, cores: 8), 0)
+        XCTAssertEqual(ProcessUsageProvider.cpuPercent(first: first, second: second, wallNanoseconds: 0, cores: 8), 0)
     }
 
     func testSampleReadsAProcessTree() {

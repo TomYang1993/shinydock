@@ -2,8 +2,8 @@ import ShinyDockCore
 import SwiftUI
 
 /// Hover look for CPU & memory: thin concentric rings centered on the icon, Apple Watch style,
-/// over a small dark glass disc so they read on any artwork. Outer ring = CPU (share of one
-/// core, capped at 100%), inner ring = memory (share of this Mac's RAM). Only the metrics the
+/// over a small dark glass disc so they read on any artwork. Outer ring = CPU (share of the
+/// whole Mac, 0–100%), inner ring = memory (share of this Mac's RAM). Only the metrics the
 /// person chose for this app are drawn; with one, it gets the outer ring on its own.
 ///
 /// One number in the middle: whichever is higher in absolute percent, in that ring's colour,
@@ -48,10 +48,11 @@ struct ActivityRings: View {
                     ring(memoryFraction, color: Self.memoryColor,
                          diameter: disc - stroke * (cpuFraction == nil ? 1.2 : 3.6), stroke: stroke)
                 }
-                Text("\(Int(min(headline.percent, 999).rounded()))")
+                Text(Self.number(headline.percent))
                     .font(.system(size: side * 0.17, weight: .heavy, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(headline.color)
+                    .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .frame(width: disc - stroke * 6)
             }
@@ -60,6 +61,12 @@ struct ActivityRings: View {
         }
         .animation(.easeInOut(duration: 0.35), value: cpuFraction)
         .animation(.easeInOut(duration: 0.35), value: memoryFraction)
+    }
+
+    /// The centre number: a whole percent, 0–100, so it always fits on one line.
+    static func number(_ percent: Double) -> String {
+        guard percent.isFinite else { return "0" }
+        return "\(Int(min(max(percent, 0), 100).rounded()))"
     }
 
     private func ring(_ fraction: Double, color: Color, diameter: CGFloat, stroke: CGFloat) -> some View {

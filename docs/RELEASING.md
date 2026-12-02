@@ -22,7 +22,10 @@ People download it, drag it to Applications, and open it with no Gatekeeper warn
 
 ## Each release
 
-1. Set the version in `VERSION` (e.g. `1.0.0`). The build number is the commit count.
+1. Set the version in `VERSION`. Pre-releases use semver: `0.1.0-alpha.1` → `0.1.0-alpha.2`
+   … → `0.1.0-beta.1` → `0.1.0-rc.1` → `0.1.0`. The app's `CFBundleShortVersionString` gets
+   the plain part (`0.1.0`), the full name goes in `SmartDockVersion` (shown in the menu),
+   the DMG name and the release tag (`v0.1.0-alpha.1`). The build number is the commit count.
 2. Run `./scripts/release.sh`. It:
    - builds a universal binary (Apple silicon + Intel),
    - assembles `dist/SmartDock.app` (bundle ID `app.smartdock.SmartDock`, icon, Info.plist),
