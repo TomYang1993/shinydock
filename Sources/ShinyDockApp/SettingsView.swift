@@ -516,14 +516,14 @@ private struct SectionCard: View {
         Set((entry?.option("hide") ?? "").split(separator: ",").map(String.init))
     }
     private var isProcess: Bool { app.kind == "process.usage" }
-    private var isRclone: Bool { app.kind == "rclone.about" }
-    /// PikPak's step-by-step rclone setup; only used on that card.
-    @StateObject private var rclone = RcloneSetupModel()
+    private var isPikPak: Bool { app.kind == "pikpak.storage" }
+    /// PikPak's step-by-step setup; only used on that card.
+    @StateObject private var pikpakSetup = PikPakSetupModel()
     /// Its helper tool is installed (e.g. agy for Antigravity), and for PikPak, every setup
     /// step is done: the switch stays off until then.
     private var available: Bool {
         guard AppCatalog.isAvailable(kind: app.kind) else { return false }
-        return !isRclone || rclone.isReady(chosen: entry?.option("remote"))
+        return !isPikPak || pikpakSetup.isReady
     }
     private var title: String { isProcess ? "CPU & memory" : app.category.title }
     private var subtitle: String {
@@ -555,9 +555,9 @@ private struct SectionCard: View {
             if let requirement = app.requirement, health.state != .working || !available {
                 Label(requirement, systemImage: "wrench.and.screwdriver").font(.caption)
             }
-            if isRclone, health.state != .notInstalled {
+            if isPikPak, health.state != .notInstalled {
                 Divider().padding(.vertical, 2)
-                PikPakSetup(app: app, delegate: delegate, model: rclone)
+                PikPakSetup(model: pikpakSetup)
             }
             if enabled, app.category == .aiTools, OverlayLook(kind: app.kind) == .fill {
                 Divider().padding(.vertical, 2)

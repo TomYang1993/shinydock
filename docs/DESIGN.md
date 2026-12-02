@@ -70,7 +70,7 @@ Each data source is a **Provider**. The hard part of this product is here, so ea
 | Claude 5h / weekly (optional live mode) | Claude Code's documented status-line data via `scripts/claude-statusline-bridge.sh`; used first when it wrote data in the last 15 min | **Documented** | edits `statusLine` in `~/.claude/settings.json`, with consent |
 | **Grok Bot weekly** | Grok Bot app's own cache: `~/Library/Application Support/Grok Bot/sand-client-persistence/<base32 name>.blob`, `value.reading.usage.percentUsed` / `nextResetMs` (plain JSON). xAI's official billing API covers API credits only, not Grok Bot | **Unofficial**, local; only as fresh as the app's last read | none |
 | Claude token usage (fallback) | Parse `~/.claude/projects/**/*.jsonl` and estimate (ccusage-style) | Local, but it's an estimate, not the real limit | none |
-| **PikPak storage** | The person's own rclone: `rclone about <remote> --json`, run directly by path (never through a shell). SmartDock doesn't bundle rclone; PikPak's page walks through Homebrew → rclone → sign in (in Terminal, password never seen by SmartDock) → storage check, each step ticking itself off | **Unofficial** (rclone uses PikPak's private API) | Shell, network |
+| **PikPak storage** | PikPak's official CLI: `pikpak auth status -F json`, run directly by path. Not bundled: PikPak's page walks through install (Homebrew or PikPak's installer) → sign in (browser) → storage check, each step ticking itself off. Replaced rclone (unofficial API, needed a PikPak password) on 2026-12-02 | **Official** | Shell, network |
 | Anything else | `shell.json` provider: any script that prints a small JSON schema | Whatever the script does | Shell |
 
 Notes:

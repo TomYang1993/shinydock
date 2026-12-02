@@ -77,55 +77,49 @@ final class ShinyDockTests: XCTestCase {
     func testRetiredSourcesAreRemoved() {
         var config = AppConfig(providers: [
             ProviderConfig(id: "pikpak-storage", kind: "rclone.about", target: .virtual(id: "pikpak")),
-            ProviderConfig(id: "pikpak-storage", kind: "rclone.about", target: .app(bundleID: "com.pikcloud.pikpak.mac")),
+            ProviderConfig(id: "pikpak-storage", kind: "rclone.about", target: .app(bundleID: "com.pikcloud.pikpak.mac"),
+                           enabled: true, options: ["remote": "pikpak:"]),
             ProviderConfig(id: "codex-usage", kind: "codex.usage", target: .app(bundleID: "c")),
         ])
         XCTAssertTrue(config.removeRetiredSources())
-        XCTAssertEqual(config.providers.map(\.kind), ["rclone.about", "codex.usage"])
+        XCTAssertEqual(config.providers.map(\.kind), ["pikpak.storage", "codex.usage"])
+        XCTAssertEqual(config.providers[0].enabled, false)
+        XCTAssertNil(config.providers[0].options)
         XCTAssertFalse(config.removeRetiredSources())
     }
 
-    func testRcloneAboutParse() throws {
-        let json = #"{"total":10000000000,"used":2500000000,"free":7500000000}"#
-        let metrics = try RcloneAboutProvider.parse(Data(json.utf8))
-        XCTAssertEqual(metrics, [.gauge(label: "Used", fraction: 0.25, resetsAt: nil),
-                                 .quantity(label: "Free", value: 7.5, unit: "GB")])
-        // No "free" in the answer: worked out from total and used.
-        let noFree = try RcloneAboutProvider.parse(Data(#"{"total":4000000000,"used":1000000000}"#.utf8))
-        XCTAssertEqual(noFree.last, .quantity(label: "Free", value: 3, unit: "GB"))
+    func testPikPakStatusParse() {
+        let json = #"{"logged_in":true,"user_id":"u","storage":{"total":10000000000,"used":"2500000000","in_trash":0,"is_unlimited":false}}"#
+        XCTAssertEqual(PikPakStorageProvider.parse(Data(json.utf8)),
+                       .storage([.gauge(label: "Used", fraction: 0.25, resetsAt: nil),
+                                 .quantity(label: "Free", value: 7.5, unit: "GB")]))
+        // Display strings work too.
+        let display = #"{"logged_in":true,"storage":{"total":"6 TB","used":"1.5 TB"}}"#
+        XCTAssertEqual(PikPakStorageProvider.parse(Data(display.utf8)),
+                       .storage([.gauge(label: "Used", fraction: 0.25, resetsAt: nil),
+                                 .quantity(label: "Free", value: 4500, unit: "GB")]))
+        XCTAssertEqual(PikPakStorageProvider.parse(Data(#"{"logged_in":false}"#.utf8)), .signedOut)
+        XCTAssertNil(PikPakStorageProvider.parse(Data("not json".utf8)))
+        let unlimited = #"{"logged_in":true,"storage":{"total":0,"used":3000000000,"is_unlimited":true}}"#
+        XCTAssertEqual(PikPakStorageProvider.parse(Data(unlimited.utf8)),
+                       .storage([.quantity(label: "Stored", value: 3, unit: "GB")]))
     }
 
-    func testRcloneRemotesParse() {
-        let text = """
-        gdrive:        drive
-        pikpak:        pikpak
-        my pikpak:     PikPak    Second account
-
-        """
-        let remotes = Rclone.parseRemotes(text)
-        XCTAssertEqual(remotes.map(\.name), ["gdrive", "pikpak", "my pikpak"])
-        XCTAssertEqual(remotes.filter { $0.type == "pikpak" }.map(\.spec), ["pikpak:", "my pikpak:"])
-        XCTAssertEqual(Rclone.freeName(taken: remotes), "pikpak2")
-        XCTAssertEqual(Rclone.freeName(taken: []), "pikpak")
+    func testPikPakBytes() {
+        XCTAssertEqual(PikPakStorageProvider.bytes(1234), 1234)
+        XCTAssertEqual(PikPakStorageProvider.bytes("512MB"), 512_000_000)
+        XCTAssertEqual(PikPakStorageProvider.bytes("1.2 GB"), 1_200_000_000)
+        XCTAssertEqual(PikPakStorageProvider.bytes("2 TiB"), 2_000_000_000_000)
+        XCTAssertNil(PikPakStorageProvider.bytes(true))
+        XCTAssertNil(PikPakStorageProvider.bytes("lots"))
     }
 
-    func testRcloneRemoteSpecIsChecked() {
-        XCTAssertTrue(Rclone.isValidSpec("pikpak:"))
-        XCTAssertTrue(Rclone.isValidSpec("my pikpak:"))
-        for bad in ["pikpak", "-x:", ":", "/tmp:", "a:b:", " pikpak:", "a;rm:"] {
-            XCTAssertFalse(Rclone.isValidSpec(bad), bad)
-        }
-    }
-
-    func testRcloneSignInScriptKeepsPasswordOut() {
-        let script = Rclone.signInScript(rclone: URL(fileURLWithPath: "/opt/homebrew/bin/rclone"), name: "pikpak")
-        XCTAssertTrue(script.contains("read -s"))
-        XCTAssertTrue(script.contains("'/opt/homebrew/bin/rclone' config create 'pikpak' pikpak"))
-        XCTAssertTrue(script.contains("--no-obscure"))
-        XCTAssertTrue(script.contains("config delete 'pikpak'"))
-        let again = Rclone.signInScript(rclone: URL(fileURLWithPath: "/opt/homebrew/bin/rclone"), name: "it's", again: true)
-        XCTAssertTrue(again.contains(#"config update 'it'\''s'"#))
-        XCTAssertFalse(again.contains("config delete"))
+    func testPikPakTerminalCommands() {
+        XCTAssertEqual(PikPakCLI.install(brew: URL(fileURLWithPath: "/opt/homebrew/bin/brew")),
+                       "'/opt/homebrew/bin/brew' install pikcloud/tap/pikpak-cli")
+        XCTAssertTrue(PikPakCLI.install(brew: nil).hasPrefix("curl -fsSL https://download.mypikpak.com/cli/install.sh"))
+        XCTAssertEqual(PikPakCLI.signIn(pikpak: URL(fileURLWithPath: "/Users/me/.local/bin/pikpak")),
+                       "'/Users/me/.local/bin/pikpak' auth login")
     }
 
     func testGaugeDrivesStatus() {
