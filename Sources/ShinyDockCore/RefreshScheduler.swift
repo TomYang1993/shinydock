@@ -104,6 +104,11 @@ public actor RefreshScheduler {
             failures[provider.id] = nil
             notBefore[provider.id] = nil
             return true
+        } catch ProviderError.notRunning {
+            // Drop the old numbers; Settings still says "Not running".
+            await store.clear(providerID: provider.id)
+            await store.recordError(providerID: provider.id, message: ProviderError.notRunning.description)
+            return true
         } catch {
             await store.recordError(providerID: provider.id, message: String(describing: error))
             // "Waiting for data" is not a failure: keep the normal interval, no backoff.

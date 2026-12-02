@@ -326,7 +326,11 @@ final class DockOverlayController {
         var seen = Set<String>()
         for item in items {
             guard let bundleID = item.bundleID else { continue }
+            // CPU & memory only while the app is open in the Dock (running dot): a closed app
+            // would otherwise keep showing its last numbers.
+            let open = ProcessUsageProvider.isOpenInDock(bundleID: bundleID)
             let all = store.snapshots(for: .app(bundleID: bundleID))
+                .filter { open || !$0.providerID.hasPrefix("proc-") }
             // An app can have its category's info (usage, storage…) and CPU & memory on at
             // once; the category's info is the one shown, CPU & memory only when it's alone.
             let trait = all.filter { !$0.providerID.hasPrefix("proc-") }

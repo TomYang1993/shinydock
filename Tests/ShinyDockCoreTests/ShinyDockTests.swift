@@ -414,6 +414,19 @@ final class SnapshotStoreTests: XCTestCase {
         XCTAssertNil(second.errors["claude-usage"])
     }
 
+    func testClearForgetsAQuitAppsNumbersForGood() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("smartdock-test-\(UUID().uuidString)/last-values.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let store = SnapshotStore(persistTo: url)
+        store.record(Snapshot(providerID: "proc-pikpak", target: .app(bundleID: "pikpak"),
+                              metrics: [.quantity(label: "CPU", value: 3, unit: "%")], reliability: .local))
+        store.clear(providerID: "proc-pikpak")
+        XCTAssertNil(store.snapshots["proc-pikpak"])
+        XCTAssertNil(SnapshotStore(persistTo: url).snapshots["proc-pikpak"])  // not back after a restart
+        XCTAssertEqual(ProviderError.notRunning.description, "Not running")
+    }
+
     func testRateLimitMessageIsPlain() {
         XCTAssertEqual(String(describing: ProviderError.rateLimited("Try later")), "Try later")
     }

@@ -30,8 +30,8 @@ public struct ProcessUsageProvider: Provider {
 
     public func fetch() async throws -> Snapshot {
         guard let bundlePath = InstalledApp.url(bundleID: bundleID)?.path,
-              NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty == false else {
-            throw ProviderError.waiting("Not running")
+              Self.isOpenInDock(bundleID: bundleID) else {
+            throw ProviderError.notRunning
         }
         let first = Self.sample(bundlePath: bundlePath)
         let start = DispatchTime.now().uptimeNanoseconds
@@ -43,6 +43,15 @@ public struct ProcessUsageProvider: Provider {
         return Snapshot(providerID: id, target: target,
                         metrics: Self.metrics(cpuPercent: cpu, footprintBytes: second.footprint),
                         reliability: .local)
+    }
+
+    /// True when the app is open the way the Dock shows it (with the running dot). An app
+    /// that closed its window but stays in the menu bar (PikPak, many cloud drives) switches to
+    /// an "accessory" app: no dot, so no CPU & memory chip either, to match what the Dock says.
+    public static func isOpenInDock(bundleID: String) -> Bool {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).contains {
+            $0.activationPolicy == .regular && !$0.isTerminated
+        }
     }
 
     /// Share of the whole Mac's CPU used between two samples, 0–100.

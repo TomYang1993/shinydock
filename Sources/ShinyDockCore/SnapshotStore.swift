@@ -36,6 +36,14 @@ public final class SnapshotStore: ObservableObject {
         errors[providerID] = message
     }
 
+    /// Forgets one provider's data, e.g. CPU & memory of an app that has quit.
+    public func clear(providerID: String) {
+        guard snapshots[providerID] != nil || errors[providerID] != nil else { return }
+        snapshots[providerID] = nil
+        errors[providerID] = nil
+        save()
+    }
+
     /// Drops data for providers that were removed or turned off.
     public func retain(providerIDs: Set<String>) {
         snapshots = snapshots.filter { providerIDs.contains($0.key) }
