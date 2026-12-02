@@ -162,6 +162,18 @@ final class DockSettleTrackerTests: XCTestCase {
         XCTAssertEqual(tracker.update([item("A", x: 0)]), .changing)
     }
 
+    func testHoldKeepsChipsHiddenUntilStillAfterIt() {
+        // An icon bouncing while its app launches: the frames never change, but we hold.
+        var tracker = DockSettleTracker(ticksToSettle: 1)
+        let rest = [item("A", x: 0), item("PikPak", x: 70)]
+        tracker.update(rest)
+        XCTAssertEqual(tracker.update(rest, hold: true), .changing)
+        XCTAssertEqual(tracker.update(rest, hold: true), .changing)
+        // Launch finished: one more still poll is needed before chips return.
+        XCTAssertEqual(tracker.update(rest), .changing)
+        XCTAssertEqual(tracker.update(rest), .settled)
+    }
+
     func testBadgeChangeDoesNotHideChips() {
         var tracker = DockSettleTracker(ticksToSettle: 1)
         tracker.update([item("Notion", x: 0)])
