@@ -5,16 +5,16 @@ import ShinyDockCore
 ///
 /// 1. `codex app-server`, Codex's own JSON-RPC interface: `account/rateLimits/read`.
 ///    First-party and read-only; SmartDock never starts a thread or runs a command.
-/// 2. ~/.codex/auth.json plus chatgpt.com/backend-api/wham/usage (UNOFFICIAL, read-only:
-///    SmartDock never refreshes or writes the token).
-/// 3. The newest session log in ~/.codex/sessions (UNOFFICIAL format; only as fresh as the
+/// 2. The newest session log in ~/.codex/sessions (UNOFFICIAL format; only as fresh as the
 ///    last Codex reply).
+///
+/// SmartDock never reads Codex's saved login (~/.codex/auth.json).
 public struct CodexUsageProvider: Provider {
     public let id: String
     public let displayName = "Codex usage"
     public let target: TileTarget
     public let refreshInterval: TimeInterval
-    public let requiredPermissions: Set<Permission> = [.network]
+    public let requiredPermissions: Set<Permission> = []
     let sessionsDir: URL
     let codexHome: URL
 
@@ -31,15 +31,6 @@ public struct CodexUsageProvider: Provider {
         if let metrics = await CodexAppServer.readRateLimits(), !metrics.isEmpty {
             return Snapshot(providerID: id, target: target, metrics: metrics, reliability: .local)
         }
-        var signedOut = false
-        do {
-            let metrics = try await fetchFromWham()
-            if !metrics.isEmpty {
-                return Snapshot(providerID: id, target: target, metrics: metrics, reliability: .unofficial)
-            }
-        } catch ProviderError.waiting {
-            signedOut = true
-        } catch {}
         if let file = Self.newestRollout(in: sessionsDir),
            let tail = try? Self.readTail(of: file, bytes: 512 * 1024) {
             let metrics = Self.parseLatestRateLimits(jsonl: tail)
@@ -47,25 +38,11 @@ public struct CodexUsageProvider: Provider {
                 return Snapshot(providerID: id, target: target, metrics: metrics, reliability: .unofficial)
             }
         }
-        throw ProviderError.waiting(signedOut ? "Sign in to Codex again" : "Waiting for Codex: sign in and send one message")
+        throw ProviderError.waiting("Waiting for Codex: sign in and send one message")
     }
 
-    private func fetchFromWham() async throws -> [Metric] {
-        guard let data = try? Data(contentsOf: codexHome.appendingPathComponent("auth.json")),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let tokens = json["tokens"] as? [String: Any],
-              let access = tokens["access_token"] as? String else { return [] }
-        var headers = ["Authorization": "Bearer \(access)", "Accept": "application/json"]
-        if let account = tokens["account_id"] as? String { headers["ChatGPT-Account-Id"] = account }
-        let (body, status) = try await HTTP.get(URL(string: "https://chatgpt.com/backend-api/wham/usage")!,
-                                               headers: headers)
-        if status == 401 || status == 403 { throw ProviderError.waiting("Sign in to Codex again") }
-        guard (200..<300).contains(status) else { throw ProviderError.badResponse("HTTP \(status) from chatgpt.com") }
-        return Self.parseUsageResponse(body)
-    }
-
-    /// Tolerant parser for both the app-server result (`rateLimits.primary`, camelCase) and the
-    /// wham response (`rate_limit.primary_window`, snake_case).
+    /// Tolerant parser for the app-server result (`rateLimits.primary`, camelCase); also accepts
+    /// the snake_case `rate_limit.primary_window` shape in case Codex switches to it.
     public static func parseUsageResponse(_ data: Data, now: Date = Date()) -> [Metric] {
         guard let root = try? JSONSerialization.jsonObject(with: data) else { return [] }
         let limits = (findKey("rateLimits", in: root) ?? findKey("rate_limit", in: root)

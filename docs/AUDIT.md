@@ -35,7 +35,7 @@ An app or a piece of info goes into `AppCatalog` only after all of these hold:
 | App | Info | Source | Reliability | Reviewed |
 |---|---|---|---|---|
 | Claude | 5-hour, weekly limit | Claude Code's saved login (read-only) + `api.anthropic.com/api/oauth/usage`; optional live mode from the documented status line | Unofficial (live mode: documented) | 2026-12-01 |
-| Codex | 5-hour, weekly limit | `codex app-server` `account/rateLimits/read` → `~/.codex/auth.json` + `chatgpt.com/backend-api/wham/usage` → session logs | Local first-party → unofficial | 2026-12-01 |
+| Codex | 5-hour, weekly limit | `codex app-server` `account/rateLimits/read` → session logs (never the saved login) | Local first-party → unofficial | 2026-12-03 |
 | Grok Bot | Weekly allowance | `~/Library/Application Support/Grok Bot/sand-client-persistence/*.blob` (`…weekly-usage.cache`, plain JSON) | Unofficial, local | 2026-12-01, app 1.4.0 |
 | PikPak | Storage used (how full) | PikPak's official CLI (`pikpak`, github.com/pikcloud): `pikpak auth status -F json` → `storage.total/used/in_trash/is_unlimited`. The person installs it and signs in with it (browser sign-in, Google/Apple work); SmartDock only checks that its sign-in file exists (never opens it) and runs the status command | Official | 2026-12-02, app 2.7.1 |
 | Xcode | Open project | Xcode scripting (Apple Events) | Local | 2026-12-01 |
