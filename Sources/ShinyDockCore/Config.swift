@@ -69,11 +69,13 @@ public struct AppConfig: Codable, Sendable {
 
     /// Drops or moves sources SmartDock no longer ships: PikPak through rclone gave way to
     /// PikPak's official CLI. The old entry not tied to PikPak's icon is dropped; the one on
-    /// PikPak's icon moves to the CLI, switched off until its setup is done.
+    /// PikPak's icon moves to the CLI, switched off until its setup is done. Xcode's "open
+    /// project" option is gone (Xcode shows CPU & memory like any app until it gets more).
     /// Returns true if anything changed.
     @discardableResult
     public mutating func removeRetiredSources() -> Bool {
         let before = providers
+        providers.removeAll { $0.kind == "xcode.activeWorkspace" }
         providers.removeAll { $0.kind == "rclone.about" && $0.target == .virtual(id: "pikpak") }
         for index in providers.indices where providers[index].kind == "rclone.about" {
             providers[index].kind = "pikpak.storage"
@@ -125,8 +127,6 @@ public struct AppConfig: Codable, Sendable {
     /// Mirrors Config/config.sample.json; written on first launch. Everything starts switched
     /// off: people turn on only the apps they care about in Connect apps.
     public static let sample = AppConfig(providers: [
-        ProviderConfig(id: "xcode-project", kind: "xcode.activeWorkspace", target: .app(bundleID: "com.apple.dt.Xcode"),
-                       refreshInterval: 300, enabled: false),
         ProviderConfig(id: "deepseek", kind: "deepseek.balance", target: .virtual(id: "deepseek"),
                        refreshInterval: 1800, enabled: false, options: ["keychainAccount": "deepseek"]),
         ProviderConfig(id: "godot-update", kind: "github.release", target: .app(bundleID: "org.godotengine.godot"),

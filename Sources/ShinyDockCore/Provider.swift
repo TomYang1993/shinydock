@@ -4,7 +4,7 @@ import Foundation
 public enum Permission: Hashable, Codable, Sendable, CustomStringConvertible {
     /// Read the Dock's AX tree (icon geometry, native badges) or other apps' windows.
     case accessibility
-    /// Send Apple Events to an app (e.g. ask Xcode for its active workspace).
+    /// Send Apple Events to an app.
     case automation(bundleID: String)
     /// Read a secret from the login Keychain (our own items, or another app's after a prompt).
     case keychain

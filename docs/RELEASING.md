@@ -53,6 +53,5 @@ can ship without them and add them in 1.1.
 ## Entitlements and permissions
 
 - Not sandboxed (it reads the Dock through Accessibility and other apps' local files).
-- Hardened runtime with one exception: `com.apple.security.automation.apple-events`, for
-  asking Xcode its open project (macOS still asks the person the first time).
+- Hardened runtime with no exceptions.
 - Accessibility is granted by the person in System Settings; no entitlement needed.

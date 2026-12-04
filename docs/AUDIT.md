@@ -38,5 +38,4 @@ An app or a piece of info goes into `AppCatalog` only after all of these hold:
 | Codex | 5-hour, weekly limit | `codex app-server` `account/rateLimits/read` → `~/.codex/auth.json` + `chatgpt.com/backend-api/wham/usage` → session logs | Local first-party → unofficial | 2026-12-01 |
 | Grok Bot | Weekly allowance | `~/Library/Application Support/Grok Bot/sand-client-persistence/*.blob` (`…weekly-usage.cache`, plain JSON) | Unofficial, local | 2026-12-01, app 1.4.0 |
 | PikPak | Storage used (how full) | PikPak's official CLI (`pikpak`, github.com/pikcloud): `pikpak auth status -F json` → `storage.total/used/in_trash/is_unlimited`. The person installs it and signs in with it (browser sign-in, Google/Apple work); SmartDock only checks that its sign-in file exists (never opens it) and runs the status command | Official | 2026-12-02, app 2.7.1 |
-| Xcode | Open project | Xcode scripting (Apple Events) | Local | 2026-12-01 |
 | Any app (CPU & memory) | CPU, memory | `proc_pid_rusage` (CPU time over 0.5 s, physical footprint) for every process inside the app bundle; sampled on hover | Local, public macOS API | 2026-12-01 |
