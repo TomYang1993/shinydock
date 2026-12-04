@@ -67,7 +67,7 @@ private struct AppsTab: View {
             case .connected: connectedList
             case .app(let providerID):
                 if let app = (allApps + connected).first(where: { $0.providerID == providerID }) {
-                    page(title: app.name) {
+                    page(title: "") {
                         AppDetail(app: app, delegate: delegate,
                                   sections: sections(for: app).map { (app: $0, health: health(for: $0)) })
                     }
@@ -434,58 +434,56 @@ private struct AppIcon: View {
     }
 }
 
-/// A titled, rounded group used in the app detail (a Form can't size itself inside a ScrollView).
-private struct Card<Content: View>: View {
-    let title: String?
-    @ViewBuilder let content: Content
-
-    init(_ title: String? = nil, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.content = content()
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let title { Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary) }
-            content
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.04)))
-    }
-}
-
-/// One app's page: a card per kind of info it can show (its category's trait first, then
-/// CPU & memory, which every app has), each with its own switch, options and source.
-/// Only one card can be on at a time: turning one on turns the others off.
+/// One app's page, "glass cards": the app's icon and what it's showing, then a card per kind
+/// of info it can show (its category's trait first, then CPU & memory, which every app has).
+/// Only one card can be on at a time: the one that's on opens up with previews and options,
+/// the others fold into a single line with their switch.
 private struct AppDetail: View {
     let app: SupportedApp
     @ObservedObject var delegate: AppDelegate
     let sections: [(app: SupportedApp, health: AppHealth)]
 
-    /// The section the preview pictures: the first one that's on, else the first.
-    private var shown: (app: SupportedApp, health: AppHealth)? {
-        sections.first { delegate.entry(for: $0.app)?.enabled == true } ?? sections.first
+    private var on: (app: SupportedApp, health: AppHealth)? {
+        sections.first { delegate.entry(for: $0.app)?.enabled == true }
     }
-    private var anyOn: Bool { sections.contains { delegate.entry(for: $0.app)?.enabled == true } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let shown {
-                DockPreview(bundleID: app.bundleID, look: OverlayLook(kind: shown.app.kind),
-                            metrics: shown.health.snapshot?.metrics ?? [])
-            }
+        VStack(alignment: .leading, spacing: 14) {
+            header
             ForEach(sections.indices, id: \.self) { index in
                 SectionCard(app: sections[index].app, delegate: delegate, health: sections[index].health,
-                            others: sections.indices.filter { $0 != index }.map { sections[$0].app })
-            }
-            if anyOn {
-                if app.kind == "claude.usage" {
-                    Card("Live mode") { ClaudeCodeSetup(delegate: delegate) }
-                }
+                            others: sections.indices.filter { $0 != index }.map { sections[$0].app },
+                            showsLiveMode: sections[index].app.kind == "claude.usage")
             }
         }
+        .frame(maxWidth: 680)
+        .frame(maxWidth: .infinity)
+        .animation(.spring(duration: 0.35, bounce: 0.15), value: on?.app.providerID)
         .onAppear(perform: keepOneOn)
+    }
+
+    private var header: some View {
+        HStack(spacing: 16) {
+            AppIcon(bundleID: app.bundleID).frame(width: 64, height: 64)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(app.name).font(.system(size: 24, weight: .bold)).lineLimit(1)
+                HStack(spacing: 6) {
+                    Circle().fill(on?.health.color ?? .secondary).frame(width: 7, height: 7)
+                    Text(headerStatus).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 4).padding(.bottom, 2)
+    }
+
+    private var headerStatus: String {
+        guard let on else { return "Not on the Dock" }
+        let title = SectionCard.title(for: on.app)
+        if on.health.state == .working, let snapshot = on.health.snapshot {
+            return "Showing \(title) · updated \(snapshot.fetchedAt.formatted(.relative(presentation: .named)))"
+        }
+        return "Showing \(title)"
     }
 
     /// Settings saved before cards were exclusive may have two on: keep the first.
@@ -499,16 +497,19 @@ private struct AppDetail: View {
             delegate.setApp(fallback, enabled: true)
         }
     }
-
 }
 
-/// One kind of info for one app: title, switch, status, what to show, and where it comes from.
+/// One kind of info for one app. Open (when it's on, or needs a setup step first): title and
+/// switch, a strip of previews on the app's own icon beside its options, then where the info
+/// comes from. Folded (when it's off): one line with its switch.
 private struct SectionCard: View {
     let app: SupportedApp
     @ObservedObject var delegate: AppDelegate
     let health: AppHealth
     /// The app's other cards; turning this one on turns them off.
     var others: [SupportedApp] = []
+    /// Claude's optional live mode, shown inside its open card.
+    var showsLiveMode = false
 
     private var entry: ProviderConfig? { delegate.entry(for: app) }
     private var enabled: Bool { entry.map { $0.enabled ?? true } ?? false }
@@ -517,6 +518,7 @@ private struct SectionCard: View {
     }
     private var isProcess: Bool { app.kind == "process.usage" }
     private var isPikPak: Bool { app.kind == "pikpak.storage" }
+    private var look: OverlayLook { OverlayLook(kind: app.kind) }
     /// PikPak's step-by-step setup; only used on that card.
     @StateObject private var pikpakSetup = PikPakSetupModel()
     /// Its helper tool is installed (e.g. agy for Antigravity), and for PikPak, every setup
@@ -525,57 +527,201 @@ private struct SectionCard: View {
         guard AppCatalog.isAvailable(kind: app.kind) else { return false }
         return !isPikPak || pikpakSetup.isReady
     }
-    private var title: String { isProcess ? "CPU & memory" : app.category.title }
+    /// Off but waiting on a setup step: stays open so the steps are visible.
+    private var needsSetup: Bool { !enabled && !available && health.state != .notInstalled }
+    private var open: Bool { enabled || needsSetup }
+
+    static func title(for app: SupportedApp) -> String {
+        app.kind == "process.usage" ? "CPU & memory" : app.category.title
+    }
+    private var title: String { Self.title(for: app) }
     private var subtitle: String {
         isProcess ? "How hard \(app.name) is working your Mac" : app.category.trait
     }
 
     var body: some View {
-        Card {
-            HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(tint.gradient))
+        Group {
+            if open { openCard } else { foldedCard }
+        }
+        .transition(.opacity)
+    }
+
+    // MARK: Folded
+
+    private var foldedCard: some View {
+        HStack(spacing: 14) {
+            badge(size: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(title).fontWeight(.semibold)
+                    Text("· \(subtitle)").font(.callout).foregroundStyle(.secondary)
+                }
+                .lineLimit(1)
+                if health.state == .notInstalled {
+                    Text("\(app.name) isn't installed on this Mac.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 8)
+            toggle
+        }
+        .padding(.horizontal, 20).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.5)))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.5))
+    }
+
+    // MARK: Open
+
+    private var openCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                badge(size: 34)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.body.weight(.medium))
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                    Text(title).font(.system(size: 14, weight: .semibold))
+                    Text(subtitle).font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Toggle("Show on Dock", isOn: Binding(
-                    get: { enabled }, set: { setEnabled($0) }))
-                    .toggleStyle(.switch)
-                    .disabled(health.state == .notInstalled || (!enabled && !available))
+                toggle
             }
-            HStack(spacing: 6) {
-                Circle().fill(health.color).frame(width: 7, height: 7)
-                Text(statusLine).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }
-            if let requirement = app.requirement, health.state != .working || !available {
-                Label(requirement, systemImage: "wrench.and.screwdriver").font(.caption)
-            }
-            if isPikPak, health.state != .notInstalled {
-                Divider().padding(.vertical, 2)
-                PikPakSetup(model: pikpakSetup)
-            }
-            if enabled, app.category == .aiTools, OverlayLook(kind: app.kind) == .fill {
-                Divider().padding(.vertical, 2)
-                LowQuotaOptions(app: app, delegate: delegate)
-            }
-            if enabled, app.info.count > 1 {
-                Divider().padding(.vertical, 2)
-                ForEach(app.info) { option in
-                    let shown = !hidden.contains(option.label)
-                    let lastShown = shown && app.info.filter { !hidden.contains($0.label) }.count == 1
-                    Toggle(option.title, isOn: Binding(
-                        get: { shown }, set: { delegate.setInfo(app, label: option.label, shown: $0) }))
-                        .disabled(lastShown)
+            if health.state != .working {
+                HStack(spacing: 6) {
+                    Circle().fill(health.color).frame(width: 7, height: 7)
+                    Text(statusLine).font(.callout).foregroundStyle(.secondary).lineLimit(2)
                 }
             }
-            DisclosureGroup("Source") { source.padding(.top, 4) }
-                .font(.caption)
+            if let requirement = app.requirement, health.state != .working || !available {
+                Label(requirement, systemImage: "wrench.and.screwdriver").font(.callout)
+            }
+            if isPikPak, health.state != .notInstalled {
+                PikPakSetup(model: pikpakSetup)
+            }
+            if enabled {
+                previewPanel
+                if app.category == .aiTools, look == .fill {
+                    LowQuotaOptions(app: app, delegate: delegate)
+                }
+                if showsLiveMode {
+                    ClaudeCodeSetup(delegate: delegate)
+                }
+            }
+            Divider()
+            source
         }
+        .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 16)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .fill(Color(nsColor: .controlBackgroundColor).opacity(0.8)))
+        .overlay(alignment: .top) {
+            if enabled {
+                LinearGradient(colors: [tint, tint.opacity(0.7), tint.opacity(0)],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(height: 3)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+        .shadow(color: (enabled ? tint : .black).opacity(enabled ? 0.16 : 0.05), radius: 20, y: 8)
+    }
+
+    /// The app's own icon at rest, pointed at, and at its limit, beside what it shows.
+    private var previewPanel: some View {
+        let metrics = health.snapshot?.metrics ?? []
+        let windows = UsageWindow.from(metrics)
+        let used = windows.first?.fraction ?? 0.36
+        let rings = ActivityRings.values(from: metrics)
+        return HStack(alignment: .center, spacing: 22) {
+            previewFrame("Resting") { PreviewIcon(bundleID: app.bundleID, look: look, size: 58) }
+            previewFrame("Pointing") {
+                PreviewIcon(bundleID: app.bundleID, look: look, pointing: true, used: min(used, 0.79),
+                            cpu: rings.map { $0.cpu } ?? 38,
+                            memoryBytes: rings.map { $0.memory }
+                                ?? Double(ProcessInfo.processInfo.physicalMemory) * 0.18,
+                            size: 58)
+            }
+            switch look {
+            case .fill:
+                previewFrame("Almost out") {
+                    PreviewIcon(bundleID: app.bundleID, look: .fill, pointing: true, used: 0.88, size: 58)
+                }
+            case .storage:
+                previewFrame("Almost full") {
+                    PreviewIcon(bundleID: app.bundleID, look: .storage, pointing: true, used: 0.88, size: 58)
+                }
+            default:
+                EmptyView()
+            }
+            Spacer(minLength: 12)
+            if app.info.count > 1 {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(app.info) { option in
+                        infoRow(option, windows: windows)
+                    }
+                }
+                .frame(maxWidth: 250)
+            } else if look == .rings {
+                VStack(alignment: .leading, spacing: 8) {
+                    legend("CPU", color: ActivityRings.cpuColor)
+                    legend("Memory", color: ActivityRings.memoryColor)
+                }
+            }
+        }
+        .padding(.horizontal, 18).padding(.vertical, 14)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(LinearGradient(colors: [Color.primary.opacity(0.03), Color.primary.opacity(0.06)],
+                                 startPoint: .top, endPoint: .bottom)))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
+    }
+
+    /// One thing it can show, with its current value, and a switch (the last one stays on).
+    private func infoRow(_ option: SupportedApp.InfoOption, windows: [UsageWindow]) -> some View {
+        let shown = !hidden.contains(option.label)
+        let lastShown = shown && app.info.filter { !hidden.contains($0.label) }.count == 1
+        let value: String? = windows.first { $0.label == option.label }.map {
+            $0.isStorage ? "\($0.percent)% used" : "\(100 - $0.percent)% left"
+        }
+        return HStack(spacing: 10) {
+            Text(option.title.replacingOccurrences(of: " limit", with: "")).lineLimit(1)
+            Spacer(minLength: 6)
+            if let value { Text(value).font(.callout).foregroundStyle(.secondary).monospacedDigit() }
+            Toggle(option.title, isOn: Binding(
+                get: { shown }, set: { delegate.setInfo(app, label: option.label, shown: $0) }))
+                .toggleStyle(.switch).labelsHidden()
+                .disabled(lastShown)
+        }
+    }
+
+    private func previewFrame<Content: View>(_ caption: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(spacing: 6) {
+            content()
+            Text(caption).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func legend(_ title: String, color: Color) -> some View {
+        HStack(spacing: 6) {
+            Circle().strokeBorder(color, lineWidth: 3).frame(width: 14, height: 14)
+            Text(title).font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: Parts
+
+    private var toggle: some View {
+        Toggle("Show on Dock", isOn: Binding(get: { enabled }, set: { setEnabled($0) }))
+            .toggleStyle(.switch)
+            .labelsHidden()
+            .help("Show on Dock")
+            .disabled(health.state == .notInstalled || (!enabled && !available))
+    }
+
+    private func badge(size: CGFloat) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.47, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(tint.gradient))
     }
 
     /// One card per app on the Dock at a time.
@@ -607,17 +753,22 @@ private struct SectionCard: View {
         }
     }
 
+    /// Where it comes from, on one quiet line; details on hover.
     @ViewBuilder private var source: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(app.audit.source).font(.caption)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(app.audit.source).lineLimit(1).truncationMode(.tail)
                 if ProviderCatalog.info(for: app.kind).unofficial { UnofficialPill() }
-            }
-            HStack {
-                Text("Reviewed \(app.audit.reviewed) with \(app.audit.appVersion)")
-                if !isProcess, let installed = InstalledApp.shortVersion(bundleID: app.bundleID) {
-                    Text("· you have \(installed)")
+                Spacer(minLength: 8)
+                Group {
+                    if !isProcess, let installed = InstalledApp.shortVersion(bundleID: app.bundleID) {
+                        Text("Reviewed \(app.audit.reviewed) · you have \(installed)")
+                    } else {
+                        Text("Reviewed \(app.audit.reviewed)")
+                    }
                 }
+                .lineLimit(1)
+                .help("Reviewed \(app.audit.reviewed) with \(app.audit.appVersion)")
             }
             .font(.caption).foregroundStyle(.secondary)
             if health.state == .needsReview {
@@ -632,15 +783,13 @@ private struct SectionCard: View {
         switch health.state {
         case .notInstalled: return "\(app.name) isn't installed on this Mac."
         case .off: return "Off."
-        case .working:
-            let when = health.snapshot.map { " · updated \($0.fetchedAt.formatted(.relative(presentation: .named)))" } ?? ""
-            return "Working: \(health.summary)\(when)"
+        case .working: return "Working: \(health.summary)"
         default: return health.message ?? health.summary
         }
     }
 }
 
-/// For one AI tool: what happens when it's almost out, with a live preview on its own icon.
+/// For one AI tool: what happens when it's almost out. The "Almost out" preview above shows it.
 private struct LowQuotaOptions: View {
     let app: SupportedApp
     @ObservedObject var delegate: AppDelegate
@@ -653,19 +802,21 @@ private struct LowQuotaOptions: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
+        HStack {
+            Text("When it's almost out")
+            Spacer()
             Picker("When it's almost out", selection: Binding(
                 get: { style }, set: { style = $0; delegate.refreshOverlay() })) {
                 Text("Red pill").tag(LowQuotaStyle.pill.rawValue)
                 Text("Gentle pulse").tag(LowQuotaStyle.pulse.rawValue)
             }
+            .pickerStyle(.segmented)
+            .labelsHidden()
             .fixedSize()
-            Spacer()
-            PreviewIcon(bundleID: app.bundleID, look: .fill, pointing: true, used: 0.88, size: 52)
-                .id(style)
         }
     }
 }
+
 
 // MARK: - Claude Code live mode
 
