@@ -30,7 +30,6 @@ struct StatusMenu: View {
         }
         .keyboardShortcut(",")
         Divider()
-        Text("SmartDock \(Self.appVersion)")
         Button("Quit SmartDock") { NSApplication.shared.terminate(nil) }
             .keyboardShortcut("q")
     }
