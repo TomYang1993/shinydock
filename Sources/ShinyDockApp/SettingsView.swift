@@ -814,7 +814,7 @@ private struct SectionCard: View {
     private var symbol: String {
         if isProcess { return "gauge.with.dots.needle.33percent" }
         switch app.category {
-        case .aiTools, .aiCredit: return "sparkles"
+        case .aiTools: return "sparkles"
         case .cloudDrives: return "externaldrive.fill.badge.icloud"
         case .developerTools: return "hammer.fill"
         default: return "info.circle.fill"
@@ -824,7 +824,7 @@ private struct SectionCard: View {
     private var tint: Color {
         if isProcess { return ActivityRings.cpuColor }
         switch app.category {
-        case .aiTools, .aiCredit: return .green
+        case .aiTools: return .green
         case .cloudDrives: return .gray
         default: return .blue
         }

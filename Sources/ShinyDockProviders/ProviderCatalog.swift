@@ -3,13 +3,12 @@ import ShinyDockCore
 
 /// App categories: each one has a standard trait its connectors show (docs/DESIGN.md, section 2).
 public enum ProviderCategory: Int, CaseIterable, Sendable, Comparable {
-    case aiTools, aiCredit, cloudDrives, developerTools, productivity, designMedia, communication,
+    case aiTools, cloudDrives, developerTools, productivity, designMedia, communication,
          browsers, games, utilities, other
 
     public var title: String {
         switch self {
         case .aiTools: "AI tools"
-        case .aiCredit: "AI API credit"
         case .cloudDrives: "Cloud drives"
         case .developerTools: "Developer tools"
         case .productivity: "Productivity"
@@ -27,7 +26,6 @@ public enum ProviderCategory: Int, CaseIterable, Sendable, Comparable {
     public var trait: String {
         switch self {
         case .aiTools: "Usage left before a limit, and when it resets"
-        case .aiCredit: "Prepaid credit left"
         case .cloudDrives: "Storage used and free"
         case .developerTools: "Current project and updates"
         default: "CPU and memory use"
@@ -102,7 +100,7 @@ public enum ProviderCatalog {
         case "deepseek.balance":
             return ProviderInfo(title: "DeepSeek balance",
                                 detail: "API credit left, from DeepSeek's official balance API.",
-                                setup: .apiKey(optionKey: "keychainAccount", defaultAccount: "deepseek"), category: .aiCredit)
+                                setup: .apiKey(optionKey: "keychainAccount", defaultAccount: "deepseek"), category: .aiTools)
         case "github.release":
             return ProviderInfo(title: "Update available",
                                 detail: "Compares the installed version with the latest GitHub release.",
