@@ -99,10 +99,6 @@ public enum ProviderCatalog {
                                 detail: "Storage used and free, from PikPak's official command-line tool. "
                                     + "Uses the tool's own sign-in; SmartDock never sees your PikPak login.",
                                 setup: .none, category: .cloudDrives)
-        case "xcode.activeWorkspace":
-            return ProviderInfo(title: "Xcode project",
-                                detail: "Name of the project open in Xcode. Asks once to control Xcode.",
-                                setup: .none, category: .developerTools)
         case "deepseek.balance":
             return ProviderInfo(title: "DeepSeek balance",
                                 detail: "API credit left, from DeepSeek's official balance API.",

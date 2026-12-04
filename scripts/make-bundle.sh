@@ -48,8 +48,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSHumanReadableCopyright</key><string>© $(date +%Y) SmartDock</string>
   <!-- Menu-bar only: no Dock icon of its own, no app switcher entry. -->
   <key>LSUIElement</key><true/>
-  <key>NSAppleEventsUsageDescription</key>
-  <string>SmartDock asks Xcode for the name of the open project to show it on Xcode's Dock icon.</string>
 </dict>
 </plist>
 PLIST

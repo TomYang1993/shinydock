@@ -30,17 +30,6 @@
       "enabled": false
     },
     {
-      "id": "xcode-project",
-      "kind": "xcode.activeWorkspace",
-      "target": {
-        "app": {
-          "bundleID": "com.apple.dt.Xcode"
-        }
-      },
-      "refreshInterval": 300,
-      "enabled": false
-    },
-    {
       "id": "codex-usage",
       "kind": "codex.usage",
       "target": {

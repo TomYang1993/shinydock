@@ -1,6 +1,6 @@
 # SmartDock design
 
-Live, useful information on macOS Dock icons: Claude/Codex usage windows on their icons, DeepSeek credit left, "update available" on Godot, the current Xcode project, alongside the native badges apps like Notion already show.
+Live, useful information on macOS Dock icons: Claude/Codex usage windows on their icons, DeepSeek credit left, "update available" on Godot, alongside the native badges apps like Notion already show.
 
 The goal is usefulness with almost no cost: a tiny background app that people forget is running. iconswapper.app is visual inspiration only, and animation is used to signal a change (a value ticking, a threshold crossed), never as decoration.
 
@@ -63,7 +63,7 @@ Each data source is a **Provider**. The hard part of this product is here, so ea
 | **DeepSeek credit** | `GET https://api.deepseek.com/user/balance` with API key | **Official** | Network; key in Keychain |
 | **Godot update** | Installed `CFBundleShortVersionString` vs GitHub `releases/latest` of `godotengine/godot` | **Official** | Network |
 | Updates for other apps (generic) | Sparkle `SUFeedURL` in the app's Info.plist → appcast XML; `brew outdated --cask --json`; Mac App Store: no public API | Official / local | Network, shell |
-| **Xcode current project** | Xcode's AppleScript dictionary: `name of active workspace document`; fallback: front window `AXTitle` | **Local, stable** | Automation (Xcode) or Accessibility |
+| Xcode current project (removed 2026-12-04, to be redesigned) | Was: Xcode's AppleScript dictionary `name of active workspace document`. Xcode shows CPU & memory for now | Local | Automation (Xcode) |
 | **Native badges** (Notion, Slack, Mail) | Dock AX tree: `AXDockItem` → `AXStatusLabel` | Local, undocumented attribute but stable for years | Accessibility |
 | **Codex 5h / weekly** | 1) `codex app-server` JSON-RPC `account/rateLimits/read` (first-party). 2) `~/.codex/auth.json` + `chatgpt.com/backend-api/wham/usage`. 3) Session logs `~/.codex/sessions/**/*.jsonl` `rate_limits` | 1) Local, first-party; 2–3) **Unofficial** | network (2) |
 | **Claude 5h / weekly** (default) | Claude Code's saved login (`~/.claude/.credentials.json`, else Keychain via `/usr/bin/security`), read-only, + `GET api.anthropic.com/api/oauth/usage` (`anthropic-beta: oauth-2025-04-20`). Never refreshes the token; 401 → "sign in to Claude Code again" | **Unofficial** | Keychain prompt for `security` once, network |
@@ -87,7 +87,6 @@ Notes:
 | Permission | Needed for | When asked |
 |---|---|---|
 | Accessibility | Dock geometry (overlay) and native badges | When the user turns on the overlay |
-| Automation (per app) | Xcode project name via Apple Events | First fetch of the Xcode provider |
 | Keychain | Our API keys; optionally Claude Code's token | On save / on opt-in |
 | Network | API providers | Implicit (no sandbox) |
 

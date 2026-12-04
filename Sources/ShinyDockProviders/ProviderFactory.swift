@@ -16,8 +16,6 @@ public enum ProviderFactory {
             guard let repo = config.option("repo") else { throw ProviderError.missingOption("repo") }
             return GitHubReleaseUpdateProvider(id: config.id, bundleID: bundleID, repo: repo,
                                                refreshInterval: interval ?? 86_400)
-        case "xcode.activeWorkspace":
-            return XcodeActiveWorkspaceProvider(id: config.id, refreshInterval: interval ?? 300)
         case "codex.usage":
             return CodexUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 300)
         case "claude.usage", "claude.statusline":  // statusline = old config; live mode is built in now

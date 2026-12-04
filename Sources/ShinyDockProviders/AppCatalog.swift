@@ -87,13 +87,6 @@ public enum AppCatalog {
             audit: .init(appVersion: "2.7.1 (PikPak CLI)", reviewed: "2026-12-02",
                          source: "PikPak's official command-line tool: pikpak auth status -F json (read-only). You sign in with the tool yourself; SmartDock never sees your PikPak login."),
             requirement: nil),
-        SupportedApp(
-            name: "Xcode", bundleID: "com.apple.dt.Xcode", category: .developerTools,
-            kind: "xcode.activeWorkspace", providerID: "xcode-project",
-            info: [.init(label: "Project", title: "Open project")],
-            audit: .init(appVersion: "16", reviewed: "2026-12-01",
-                         source: "Xcode's own scripting interface (asks once to control Xcode)."),
-            requirement: nil),
     ]
 
     /// Whether a source can run on this Mac at all (its helper tool is installed). When it

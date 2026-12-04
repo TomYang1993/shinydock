@@ -400,7 +400,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     /// Event-driven refresh: pause network work while the screens sleep, and refresh an
-    /// app's providers when you switch to that app (e.g. Xcode's project name).
+    /// app's providers when you switch to that app.
     private func observeSystemEvents() {
         let center = NSWorkspace.shared.notificationCenter
         observers.append(center.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in

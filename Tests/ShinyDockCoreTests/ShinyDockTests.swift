@@ -79,6 +79,7 @@ final class ShinyDockTests: XCTestCase {
             ProviderConfig(id: "pikpak-storage", kind: "rclone.about", target: .virtual(id: "pikpak")),
             ProviderConfig(id: "pikpak-storage", kind: "rclone.about", target: .app(bundleID: "com.pikcloud.pikpak.mac"),
                            enabled: true, options: ["remote": "pikpak:"]),
+            ProviderConfig(id: "xcode-project", kind: "xcode.activeWorkspace", target: .app(bundleID: "com.apple.dt.Xcode")),
             ProviderConfig(id: "codex-usage", kind: "codex.usage", target: .app(bundleID: "c")),
         ])
         XCTAssertTrue(config.removeRetiredSources())

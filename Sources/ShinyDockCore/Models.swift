@@ -39,7 +39,7 @@ public enum Metric: Hashable, Codable, Sendable {
     case gauge(label: String, fraction: Double, resetsAt: Date?)
     /// A number with a unit (e.g. 23.40 CNY, 812 GB free).
     case quantity(label: String, value: Double, unit: String)
-    /// Free text (e.g. current Xcode project name).
+    /// Free text (e.g. a project name).
     case text(label: String, value: String)
     /// A short badge string (e.g. "3", "↑").
     case badge(String)
