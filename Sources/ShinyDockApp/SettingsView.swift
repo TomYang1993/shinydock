@@ -137,10 +137,7 @@ private struct AppsTab: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 22) {
                     LooksGuide(examples: looks).fixedSize()
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Your Dock, with live info").font(.system(size: 21, weight: .bold))
-                        Text("AI usage left · storage · CPU & memory").foregroundStyle(.secondary)
-                    }
+                    Text("Your Dock, with live info").font(.system(size: 21, weight: .bold))
                     Spacer(minLength: 0)
                 }
                 .padding(16)
@@ -196,8 +193,6 @@ private struct AppsTab: View {
                     Text(dockApps.isEmpty ? "No apps found in your Dock." : "No app in your Dock matches \u{201C}\(query)\u{201D}.")
                         .foregroundStyle(.secondary)
                 }
-                Text("Drag an app onto another category, or onto a category button above, to move it.")
-                    .font(.caption).foregroundStyle(.tertiary)
             }
             .padding(.horizontal, 28).padding(.vertical, 20)
         }
@@ -209,7 +204,7 @@ private struct AppsTab: View {
         let health = health(for: app)
         let parts = sections(for: app)
         let isConnected = parts.contains { delegate.entry(for: $0)?.enabled ?? false }
-        return AppRow(app: app, subtitle: shortTrait(app)) {
+        return AppRow(app: app, subtitle: requirement(app)) {
             // On turns on the app's main section; off turns every section off.
             Toggle("", isOn: Binding(get: { isConnected }, set: { on in
                 // The first card that can run here: the app's own info, else CPU & memory.
@@ -225,16 +220,9 @@ private struct AppsTab: View {
         .onTapGesture { path = [.app(app.providerID)] }
     }
 
-    /// A few words under each app in the catalog: what it would show, or what it needs first.
-    private func shortTrait(_ app: SupportedApp) -> String {
-        if !AppCatalog.isAvailable(kind: app.kind), let requirement = app.requirement { return requirement }
-        if app.kind == "process.usage" { return "CPU & memory" }
-        switch app.category {
-        case .aiTools: return "Usage left"
-        case .aiCredit: return "Credit left"
-        case .cloudDrives: return "Storage used"
-        default: return "CPU & memory"
-        }
+    /// Only when the app needs a step before it can be turned on (e.g. installing agy).
+    private func requirement(_ app: SupportedApp) -> String? {
+        AppCatalog.isAvailable(kind: app.kind) ? nil : app.requirement
     }
 
     // MARK: Level 2: connected apps
@@ -625,9 +613,6 @@ private struct SectionCard: View {
         app.kind == "process.usage" ? "CPU & memory" : app.category.title
     }
     private var title: String { Self.title(for: app) }
-    private var subtitle: String {
-        isProcess ? "How hard \(app.name) is working your Mac" : app.category.trait
-    }
 
     var body: some View {
         Group {
@@ -642,11 +627,7 @@ private struct SectionCard: View {
         HStack(spacing: 14) {
             badge(size: 30)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(title).fontWeight(.semibold)
-                    Text("· \(subtitle)").font(.callout).foregroundStyle(.secondary)
-                }
-                .lineLimit(1)
+                Text(title).fontWeight(.semibold).lineLimit(1)
                 if health.state == .notInstalled {
                     Text("\(app.name) isn't installed on this Mac.").font(.caption).foregroundStyle(.secondary)
                 }
@@ -667,10 +648,7 @@ private struct SectionCard: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 14) {
                 badge(size: 34)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 14, weight: .semibold))
-                    Text(subtitle).font(.callout).foregroundStyle(.secondary)
-                }
+                Text(title).font(.system(size: 14, weight: .semibold))
                 Spacer()
                 toggle
             }
@@ -1017,11 +995,7 @@ private struct GeneralTab: View {
                     .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 4)
                     .background(DockShelf())
                     .opacity(delegate.overlayEnabled ? 1 : 0.45)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Show info on Dock icons").font(.system(size: 14, weight: .semibold))
-                        Text(chipsOnHoverOnly ? "Only the icon you point at shows its info." : "Every connected icon shows its info.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
+                    Text("Show info on Dock icons").font(.system(size: 14, weight: .semibold))
                     Spacer()
                     Toggle("Show info on Dock icons", isOn: Binding(
                         get: { delegate.overlayEnabled },
@@ -1051,13 +1025,9 @@ private struct GeneralTab: View {
                                 Circle().fill(.green).frame(width: 7, height: 7)
                                 Text("Accessibility allowed")
                                 Spacer()
-                                Text("Needed to find your Dock").font(.callout).foregroundStyle(.secondary)
                             } else {
                                 Circle().fill(.orange).frame(width: 7, height: 7)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Accessibility")
-                                    Text("Needed to find your Dock").font(.caption).foregroundStyle(.secondary)
-                                }
+                                Text("Accessibility")
                                 Spacer()
                                 Button("Allow…") { DockAccessibility.requestTrust() }
                             }
@@ -1079,23 +1049,13 @@ private struct GeneralTab: View {
                         }
                         Divider().padding(.leading, 16)
                         row {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Menu bar icon")
-                                if !showMenuBarIcon {
-                                    Text("To bring it back, open SmartDock again from Applications.")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
+                            Text("Menu bar icon")
                             Spacer()
                             Toggle("Menu bar icon", isOn: $showMenuBarIcon).toggleStyle(.switch).labelsHidden()
                         }
                         Divider().padding(.leading, 16)
                         row {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Refresh all apps")
-                                Text("Info refreshes on its own and when you point at an icon.")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
+                            Text("Refresh all apps")
                             Spacer()
                             Button("Refresh Now") { delegate.refreshAll() }
                         }
