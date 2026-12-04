@@ -277,7 +277,7 @@ struct LoopFrame {
 }
 
 /// A translucent slab like the Dock itself.
-private struct DockShelf: View {
+struct DockShelf: View {
     var body: some View {
         RoundedRectangle(cornerRadius: 18, style: .continuous)
             .fill(.ultraThinMaterial)
