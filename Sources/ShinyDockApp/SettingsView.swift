@@ -599,6 +599,7 @@ private struct SectionCard: View {
     private var look: OverlayLook { OverlayLook(kind: app.kind) }
     /// PikPak's step-by-step setup; only used on that card.
     @StateObject private var pikpakSetup = PikPakSetupModel()
+    @AppStorage("chipsOnHoverOnly") private var chipsOnHoverOnly = true
     /// Its helper tool is installed (e.g. agy for Antigravity), and for PikPak, every setup
     /// step is done: the switch stays off until then.
     private var available: Bool {
@@ -692,16 +693,22 @@ private struct SectionCard: View {
         .shadow(color: (enabled ? tint : .black).opacity(enabled ? 0.16 : 0.05), radius: 20, y: 8)
     }
 
-    /// The app's own icon at rest, pointed at, and at its limit, beside what it shows.
+    /// The app's own icon as the Dock shows it: plain and on hover (or, with "Always", just
+    /// always), and when it's running low, beside what it shows.
     private var previewPanel: some View {
         let metrics = health.snapshot?.metrics ?? []
         let windows = UsageWindow.from(metrics)
         let used = windows.first?.fraction ?? 0.36
         let rings = ActivityRings.values(from: metrics)
+        // With "Always" there's no hover: the info is simply on the icon, no cursor.
+        let cursor: Double = chipsOnHoverOnly ? 1 : 0
         return HStack(alignment: .center, spacing: 22) {
-            previewFrame("Resting") { PreviewIcon(bundleID: app.bundleID, look: look, size: 58) }
-            previewFrame("Pointing") {
-                PreviewIcon(bundleID: app.bundleID, look: look, pointing: true, used: min(used, 0.79),
+            if chipsOnHoverOnly {
+                previewFrame("Default") { PreviewIcon(bundleID: app.bundleID, look: look, size: 58) }
+            }
+            previewFrame(chipsOnHoverOnly ? "On hover" : "Always") {
+                PreviewIcon(bundleID: app.bundleID, look: look, pointing: true, cursor: cursor, overlayOpacity: 1,
+                            used: min(used, 0.79),
                             cpu: rings.map { $0.cpu } ?? 38,
                             memoryBytes: rings.map { $0.memory }
                                 ?? Double(ProcessInfo.processInfo.physicalMemory) * 0.18,
@@ -709,12 +716,14 @@ private struct SectionCard: View {
             }
             switch look {
             case .fill:
-                previewFrame("Almost out") {
-                    PreviewIcon(bundleID: app.bundleID, look: .fill, pointing: true, used: 0.88, size: 58)
+                previewFrame("Running low") {
+                    PreviewIcon(bundleID: app.bundleID, look: .fill, pointing: true, cursor: cursor, overlayOpacity: 1,
+                                used: 0.88, size: 58)
                 }
             case .storage:
-                previewFrame("Almost full") {
-                    PreviewIcon(bundleID: app.bundleID, look: .storage, pointing: true, used: 0.88, size: 58)
+                previewFrame("Nearly full") {
+                    PreviewIcon(bundleID: app.bundleID, look: .storage, pointing: true, cursor: cursor, overlayOpacity: 1,
+                                used: 0.88, size: 58)
                 }
             default:
                 EmptyView()
@@ -1014,7 +1023,7 @@ private struct GeneralTab: View {
                             Picker("Show info", selection: Binding(
                                 get: { chipsOnHoverOnly },
                                 set: { chipsOnHoverOnly = $0; delegate.refreshOverlay() })) {
-                                Text("When I point").tag(true)
+                                Text("On hover").tag(true)
                                 Text("Always").tag(false)
                             }
                             .pickerStyle(.segmented).labelsHidden().fixedSize()
