@@ -355,7 +355,8 @@ final class DockOverlayController {
             let hovered = bundleID == hoveredBundleID
             // Hover-only (default): nothing at rest.
             if Self.hoverOnly && !hovered { continue }
-            let expanded = hovered
+            // "Always" shows the same look as hover (fill, rings), just all the time.
+            let expanded = hovered || !Self.hoverOnly
             seen.insert(bundleID)
             // Text looks after itself (auto contrast per icon); per-app Look settings are gone for now.
             let appearance = ChipAppearance.resolve(bundleID: bundleID, style: nil)

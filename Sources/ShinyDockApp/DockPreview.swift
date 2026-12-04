@@ -108,8 +108,8 @@ struct DockPreview: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 28) {
-            frame("Resting") { PreviewIcon(bundleID: bundleID, look: look) }
-            frame("Pointing") {
+            frame("Default") { PreviewIcon(bundleID: bundleID, look: look) }
+            frame("On hover") {
                 PreviewIcon(bundleID: bundleID, look: look, pointing: true, used: min(used, 0.79),
                             cpu: rings.map { $0.cpu } ?? 38,
                             memoryBytes: rings.map { $0.memory }
@@ -118,9 +118,9 @@ struct DockPreview: View {
             }
             switch look {
             case .fill:
-                frame("Almost out") { PreviewIcon(bundleID: bundleID, look: .fill, pointing: true, used: 0.88) }
+                frame("Running low") { PreviewIcon(bundleID: bundleID, look: .fill, pointing: true, used: 0.88) }
             case .storage:
-                frame("Almost full") { PreviewIcon(bundleID: bundleID, look: .storage, pointing: true, used: 0.88) }
+                frame("Nearly full") { PreviewIcon(bundleID: bundleID, look: .storage, pointing: true, used: 0.88) }
             case .rings, .cpu, .memory:
                 VStack(alignment: .leading, spacing: 8) {
                     legend("CPU", color: ActivityRings.cpuColor)
