@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Style 4 v2 — A24 CinemaScope 35mm Teaser (THE MONOLITH, 1080p 60fps)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background: #000000;
+  }
+  canvas#gl {
+    display: block;
+    width: 1920px; height: 1080px;
+  }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  const W = 1920, H = 1080, FPS = 60, TOTAL_FRAMES = 1560; // 26.00s complete theatrical arc
+
+  // Exact dramatic timing cues verified directly against uploaded score peaks!
+  const T_CORRIDOR = 2.18;  // Act 1B: Brutalist concrete tunnel + horizontal credit ribbon
+  const T_CRIMSON  = 4.35;  // Act 2A: -4.2dB TIMPANI STRIKE -> Hard Shock Cut to A24 Crimson Laurel!
+  const T_CHURCH   = 6.60;  // Act 2B: Tadao Ando / Brutalist Concrete Cathedral & Volumetric Cross
+  const T_QUOTE1   = 9.60;  // Act 3B: Brass Strike #3 -> Pitch-black 5-star Pull-Quote #1
+  const T_MONOLITH = 10.60; // Act 3C: Brass Strike #4 -> 35mm Film Burn -> Golden-Hour Water Monolith
+  const T_QUOTE2   = 14.80; // Act 4B: Quiet Piano Suspense -> Pitch-black 5-star Pull-Quote #2
+  const T_ECLIPSE  = 16.80; // Act 4C: Eclipsing Cruciform Light Aperture on Raw Concrete
+  const T_TITLE    = 19.83; // Act 5:  Section C Epilogue -> Monumental THE MONOLITH Main Title + Billing
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lerp(a, b, x) { return a + (b - a) * x; }
+  function smoothstep(a, b, x) {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+  function easeOutCubic(x) { const t = clamp(x, 0, 1); return 1 - Math.pow(1 - t, 3); }
+  function easeInOutCubic(x) {
+    const t = clamp(x, 0, 1);
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  // =========================================================================
+  // 1. 2D CINEMA TYPOGRAPHY & LAUREL OVERLAY CANVAS (1920 x 1080)
+  // Rendered INSIDE the WebGL2 35mm film post-pass so ALL titles inherit real
+  // 24fps gate-weave, Kodak Vision3 red-orange halation & silver-halide grain!
+  // =========================================================================
+  const ovCanvas = document.createElement("canvas");
+  ovCanvas.width = W;
+  ovCanvas.height = H;
+  const ctx = ovCanvas.getContext("2d");
+
+  // Active 2.39:1 CinemaScope vertical bounds: y in [138 .. 942] (height 804px)
+  const SCOPE_TOP = 138, SCOPE_BOT = 942, SCOPE_CY = 540;
+
+  // Hand-crafted vector Festival Laurel Wreath (Zone of Interest / Cannes homage!)
+  function drawLaurelWreath(cx, cy, r, col) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = col;
+    ctx.fillStyle = col;
+    for (const side of [-1, 1]) {
+      // Curved stem
+      ctx.beginPath();
+      for (let i = 0; i <= 24; i++) {
+        const u = i / 24;
+        const ang = lerp(Math.PI * 0.42, -Math.PI * 0.36, u);
+        const px = side * Math.cos(ang) * r * 1.15;
+        const py = Math.sin(ang) * r * 0.84;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+
+      // Delicate paired olive/palm leaves along arc
+      for (let k = 1; k <= 10; k++) {
+        const u = k / 11;
+        const ang = lerp(Math.PI * 0.38, -Math.PI * 0.34, u);
+        const px = side * Math.cos(ang) * r * 1.15;
+        const py = Math.sin(ang) * r * 0.84;
+        const tangent = Math.atan2(-Math.cos(ang) * 0.84, side * -Math.sin(ang) * 1.15);
+        const leafLen = lerp(16, 11, Math.abs(u - 0.5) * 1.6);
+        for (const spread of [-0.52, 0.52]) {
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(tangent + spread);
+          ctx.beginPath();
+          ctx.ellipse(leafLen * 0.55, 0, leafLen * 0.58, 3.6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawPullQuote(quote, pub, stars = "★★★★★", alpha = 1.0) {
+    ctx.save();
+    ctx.fillStyle = "#020202";
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = clamp(alpha, 0, 1);
+
+    // Zone of Interest ultra-restrained single-line condensed white quote
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "600 40px 'Helvetica Neue', 'Arial Narrow', sans-serif";
+    ctx.fillStyle = "#F3F1EC";
+    ctx.fillText(quote, W * 0.5, SCOPE_CY - 12);
+
+    // Tiny right-shifted 5-star & italic publication credit cleanly tucked below
+    const qw = ctx.measureText(quote).width;
+    ctx.textAlign = "right";
+    ctx.font = "500 17px 'Georgia', serif";
+    ctx.fillStyle = "rgba(243,241,236,0.82)";
+    ctx.fillText(`${stars}   `, W * 0.5 + qw * 0.48 - ctx.measureText(pub).width - 6, SCOPE_CY + 34);
+    ctx.font = "italic 400 19px 'Georgia', serif";
+    ctx.fillStyle = "rgba(243,241,236,0.72)";
+    ctx.fillText(pub, W * 0.5 + qw * 0.48, SCOPE_CY + 34);
+    ctx.restore();
+  }
+
+  function renderOverlay(t) {
+    ctx.clearRect(0, 0, W, H);
+
+    // 1. ACT 1A (0.00 - 2.18s): The Brutalist-style Architectural Studio Opening on Pitch Black
+    if (t < T_CORRIDOR) {
+      ctx.fillStyle = "#020202";
+      ctx.fillRect(0, 0, W, H);
+      const a = smoothstep(0.25, 0.72, t) * (1.0 - smoothstep(1.90, 2.16, t));
+      const slide = easeInOutCubic(clamp((t - 0.85) / 1.15, 0, 1));
+      const cx = lerp(W * 0.5, W * 0.34, slide);
+
+      ctx.save();
+      ctx.globalAlpha = clamp(a, 0, 1);
+
+      // Bold geometric studio emblem (custom clean brutalist cinema monogram "M24")
+      ctx.fillStyle = "#F4F2EC";
+      ctx.font = "800 84px 'Helvetica Neue', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("M24", cx, SCOPE_CY - 14);
+
+      // Razor architectural diagonal cut slash + crisp wide-tracked PRESENTS
+      ctx.strokeStyle = "#020202";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(cx - 108, SCOPE_CY + 24);
+      ctx.lineTo(cx + 108, SCOPE_CY - 52);
+      ctx.stroke();
+
+      ctx.font = "600 16px 'Helvetica Neue', sans-serif";
+      ctx.fillStyle = "rgba(244,242,236,0.85)";
+      ctx.fillText("P   R   E   S   E   N   T   S", cx, SCOPE_CY + 44);
+
+      // Horizontal architectural credit rule sliding in from right (brutalist_0.jpg homage!)
+      if (t > 1.05) {
+        const rx = lerp(W + 60, W * 0.62, easeOutCubic((t - 1.05) / 0.85));
+        ctx.fillStyle = "#F4F2EC";
+        ctx.font = "700 18px 'Helvetica Neue', sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText("A FILM BY LUKAS VERA", rx, SCOPE_CY + 14);
+        ctx.fillRect(rx, SCOPE_CY + 30, 320, 2.5);
+      }
+      ctx.restore();
+      return;
+    }
+
+    // 2. ACT 1B (2.18 - 4.35s): Horizontal Brutalist Credit Ribbon + Vertical Drop-Line over 3D Corridor!
+    if (t >= T_CORRIDOR && t < T_CRIMSON) {
+      const lt = t - T_CORRIDOR;
+      const a = smoothstep(0.08, 0.38, lt);
+      ctx.save();
+      ctx.globalAlpha = a;
+
+      const ruleY = SCOPE_BOT - 185;
+      const slideX = lerp(420, 0, easeOutCubic(lt / 1.4));
+      const rightEdge = W - 155;
+
+      // Crisp horizontal architectural credit bar (exact brutalist_2.jpg grammar!)
+      ctx.fillStyle = "#F4F2EC";
+      ctx.fillRect(W * 0.24 + slideX, ruleY, rightEdge - (W * 0.24 + slideX), 2.5);
+      // Right vertical drop-line down to CinemaScope bottom edge
+      ctx.fillRect(rightEdge - 2.5, ruleY, 2.5, SCOPE_BOT - ruleY);
+
+      ctx.font = "700 22px 'Helvetica Neue', sans-serif";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("ELENA VANCE   ·   HENRIK LIND   ·   TOMASZ KOWALSKI", rightEdge - 14 + slideX * 0.35, ruleY - 12);
+
+      // Supporting cast column tucked neatly inside the vertical drop-line!
+      ctx.font = "600 13px 'Helvetica Neue', sans-serif";
+      ctx.fillStyle = "rgba(244,242,236,0.86)";
+      ctx.textBaseline = "top";
+      const cast = ["CLARA HOLM", "SØREN BERG", "MARTA NOWAK", "WITH JULIAN MERCER", "AND VIKTOR ROTH"];
+      for (let i = 0; i < cast.length; i++) {
+        const extraGap = i >= 3 ? 12 : 0;
+        ctx.fillText(cast[i], rightEdge - 18, ruleY + 18 + i * 21 + extraGap);
+      }
+      ctx.restore();
+      return;
+    }
+
+    // 3. ACT 2A (4.35 - 6.60s): HARD SHOCK CUT TO PURE A24 CINEMA CRIMSON + FESTIVAL LAUREL (zone_0.jpg!)
+    if (t >= T_CRIMSON && t < T_CHURCH) {
+      ctx.fillStyle = "#9C090C"; // Authentic deep A24 Zone of Interest theatrical crimson!
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.save();
+      drawLaurelWreath(W * 0.5, SCOPE_CY - 22, 84, "#F5F2EC");
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#F5F2EC";
+      ctx.font = "700 24px 'Georgia', serif";
+      ctx.fillText("OFFICIAL", W * 0.5, SCOPE_CY - 44);
+      ctx.fillText("SELECTION", W * 0.5, SCOPE_CY - 12);
+
+      ctx.font = "600 17px 'Helvetica Neue', sans-serif";
+      ctx.fillText("F E S T I V A L   D E   C A N N E S", W * 0.5, SCOPE_CY + 78);
+      ctx.font = "500 14px 'Helvetica Neue', sans-serif";
+      ctx.fillStyle = "rgba(245,242,236,0.85)";
+      ctx.fillText("GRAND PRIX   ·   MMXXVI", W * 0.5, SCOPE_CY + 106);
+      ctx.restore();
+      return;
+    }
+
+    // 4. ACT 3B (9.60 - 10.60s): Pitch-Black Pull-Quote #1
+    if (t >= T_QUOTE1 && t < T_MONOLITH) {
+      drawPullQuote('"A monumental work of light and concrete."', "The New Yorker", "★★★★★", 1.0);
+      return;
+    }
+
+    // 5. ACT 4B (14.80 - 16.80s): Pitch-Black Pull-Quote #2
+    if (t >= T_QUOTE2 && t < T_ECLIPSE) {
+      const a = smoothstep(14.80, 14.92, t) * (1.0 - smoothstep(16.65, 16.80, t));
+      drawPullQuote('"Unforgettable. Pure 35mm cinema."', "Sight & Sound", "★★★★★", a);
+      return;
+    }
+
+    // 6. ACT 5 (19.83 - 26.00s): MONUMENTAL A24 MAIN TITLE CARD + THEATRICAL BILLING BLOCK!
+    if (t >= T_TITLE) {
+      const lt = t - T_TITLE;
+      ctx.fillStyle = "#030303";
+      ctx.fillRect(0, 0, W, H);
+
+      const titleIn = smoothstep(0.0, 0.75, lt);
+      const fadeOut = 1.0 - smoothstep(4.95, 6.12, lt);
+      const masterA = clamp(titleIn * fadeOut, 0, 1);
+
+      ctx.save();
+      ctx.globalAlpha = masterA;
+
+      // Subtle architectural micro-kicker above main title
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "500 16px 'Helvetica Neue', sans-serif";
+      ctx.fillStyle = "rgba(244,240,232,0.68)";
+      ctx.fillText("A   F I L M   B Y   L U K A S   V E R A", W * 0.5, SCOPE_CY - 128);
+
+      // Monumental architectural wide-tracked main title: THE MONOLITH
+      // Slightly tall monumental proportions inspired by VistaVision prestige posters
+      ctx.save();
+      const grow = 0.985 + 0.025 * clamp(lt / 5.5, 0, 1);
+      ctx.translate(W * 0.5, SCOPE_CY - 22);
+      ctx.scale(grow * 0.92, grow * 1.18);
+      ctx.font = "300 112px 'Georgia', 'Times New Roman', serif";
+      ctx.fillStyle = "#F6F3EC";
+      const chars = "THE MONOLITH".split("");
+      const step = 92;
+      const startX = -((chars.length - 1) * step) * 0.5;
+      for (let i = 0; i < chars.length; i++) {
+        ctx.fillText(chars[i], startX + i * step, 0);
+      }
+      ctx.restore();
+
+      // Delicate crimson architectural hairline rule under title (echoing Act 2!)
+      const ruleW = 360 * easeOutCubic(clamp((lt - 0.25) / 0.85, 0, 1));
+      ctx.fillStyle = "#B81216";
+      ctx.fillRect(W * 0.5 - ruleW * 0.5, SCOPE_CY + 72, ruleW, 2.0);
+
+      // Authentic steel-tall condensed theatrical Billing Block (fades in cleanly at 21.1s)
+      const billA = smoothstep(1.10, 1.85, lt) * fadeOut;
+      if (billA > 0.01) {
+        ctx.globalAlpha = billA;
+        ctx.save();
+        ctx.translate(W * 0.5, SCOPE_BOT - 126);
+        ctx.scale(0.68, 1.15);
+        ctx.font = "500 15px 'Helvetica Neue', sans-serif";
+        ctx.fillStyle = "rgba(236,232,224,0.58)";
+        ctx.fillText("M24 PRESENTS   A NORDIC ARCHITECTURAL PRODUCTION   A FILM BY LUKAS VERA   \"THE MONOLITH\"   ELENA VANCE   HENRIK LIND   TOMASZ KOWALSKI", 0, 0);
+        ctx.fillText("DIRECTOR OF PHOTOGRAPHY ANDERS HOLM   PRODUCTION DESIGN CLARA LINDQVIST   ORIGINAL SCORE STUDIO V6   SHOT ON 35MM VISTAVISION", 0, 22);
+        ctx.restore();
+
+        ctx.font = "600 17px 'Helvetica Neue', sans-serif";
+        ctx.fillStyle = "rgba(245,241,234,0.88)";
+        ctx.fillText("O N L Y   I N   T H E A T E R S   ·   3 5 M M   &   7 0 M M", W * 0.5, SCOPE_BOT - 54);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // 2. WEBGL2 3D VOLUMETRIC BRUTALIST ARCHITECTURE + KODAK 35MM FILM ENGINE
+  // =========================================================================
+  const glCanvas = document.getElementById("gl");
+  const gl = glCanvas.getContext("webgl2", {
+    antialias: false, alpha: false, preserveDrawingBuffer: true
+  });
+  if (!gl) throw new Error("WebGL2 unavailable");
+
+  const VERT_SRC = `#version 300 es
+  in vec2 aPos;
+  out vec2 vUv;
+  void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+  }`;
+
+  // ZERO GLSL reserved words (no active, sample, input, output, filter, smooth)
+  const FRAG_SRC = `#version 300 es
+  precision highp float;
+
+  in vec2 vUv;
+  out vec4 fragColor;
+
+  uniform sampler2D u_overlayTex;
+  uniform float u_time;
+  uniform int u_scene;        // 0=Card Only, 1=Corridor Portal, 2=Concrete Cathedral, 3=Water Monolith
+  uniform float u_sceneP;     // 0..1 progress inside active 3D scene
+  uniform float u_slitScale;  // 1.0 -> 0.08 eclipse narrowing in Act 4C
+  uniform float u_filmBurn;   // 0..1 authentic 35mm amber/red edge light-leak splice flash
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash12(i);
+    float b = hash12(i + vec2(1.0, 0.0));
+    float c = hash12(i + vec2(0.0, 1.0));
+    float d = hash12(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+
+  float fbm2(vec2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++) {
+      v += a * noise2(p);
+      p = p * 2.04 + vec2(13.1, 7.7);
+      a *= 0.5;
+    }
+    return v;
+  }
+
+  float sdBox(vec3 p, vec3 b) {
+    vec3 q = abs(p) - b;
+    return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
+  }
+
+  // Raw poured architectural concrete texture (board seams + Tadao Ando tie-rod dimples)
+  float concreteTex(vec3 p) {
+    vec2 uv = p.xy + p.zy * 0.7;
+    float macro = fbm2(uv * 1.4);
+    float fine = noise2(uv * 18.0);
+    // Horizontal formwork panel seam lines
+    float seamY = smoothstep(0.025, 0.0, abs(fract(p.y * 0.8) - 0.5));
+    float seamX = smoothstep(0.02, 0.0, abs(fract((p.x + p.z) * 0.45) - 0.5));
+    // Recessed circular tie-rod cone holes
+    vec2 cell = fract(vec2(p.x + p.z, p.y) * 1.6) - 0.5;
+    float hole = smoothstep(0.06, 0.03, length(cell));
+    return clamp(0.45 + 0.35 * macro + 0.14 * fine - 0.18 * seamY - 0.10 * seamX - 0.22 * hole, 0.12, 1.0);
+  }
+
+  // =========================================================================
+  // WORLD 1: BRUTALIST CONCRETE CORRIDOR -> BLINDING ARCHED SKY PORTAL
+  // =========================================================================
+  float mapCorridor(vec3 p) {
+    // Hollow tunnel interior (width 4.4, height 3.6)
+    float tunnel = -sdBox(p - vec3(0.0, 0.4, 0.0), vec3(2.2, 2.0, 40.0));
+    // Periodic monumental concrete ceiling & wall structural ribs every 2.0m
+    vec3 rp = p;
+    rp.z = mod(p.z + 1.0, 2.0) - 1.0;
+    float leftCol = sdBox(rp - vec3(-2.05, 0.4, 0.0), vec3(0.32, 2.0, 0.26));
+    float rightCol = sdBox(rp - vec3(2.05, 0.4, 0.0), vec3(0.32, 2.0, 0.26));
+    float topBeam = sdBox(rp - vec3(0.0, 2.22, 0.0), vec3(2.2, 0.28, 0.28));
+    float ribs = min(topBeam, min(leftCol, rightCol));
+
+    // Far end wall at z = -11.5 with monumental circular/arched sky aperture cut out!
+    float endWall = sdBox(p - vec3(0.0, 0.4, -11.8), vec3(2.6, 2.4, 0.45));
+    float archCut = min(
+      length(p.xy - vec2(0.0, 0.48)) - 0.92,
+      sdBox(p - vec3(0.0, -0.55, -11.8), vec3(0.92, 1.05, 1.2))
+    );
+    endWall = max(endWall, -archCut);
+
+    return min(min(tunnel, ribs), endWall);
+  }
+
+  vec3 renderCorridor(vec2 ndc, float prog) {
+    vec3 ro = vec3(0.0, -0.22, mix(0.8, -3.2, prog));
+    vec3 rd = normalize(vec3(ndc.x * 0.72, ndc.y * 0.72 + 0.04, -1.0));
+
+    float t = 0.05;
+    bool hit = false;
+    for (int i = 0; i < 64; i++) {
+      vec3 p = ro + rd * t;
+      float d = mapCorridor(p);
+      if (d < 0.004) { hit = true; break; }
+      t += d * 0.9;
+      if (t > 16.0) break;
+    }
+
+    vec3 portalPos = vec3(0.0, 0.35, -11.8);
+    vec3 col = vec3(0.0);
+
+    if (!hit) {
+      // Blinding overcast warm-ivory sky shining through arched portal!
+      float skyGrad = clamp(rd.y * 1.4 + 0.55, 0.0, 1.0);
+      col = mix(vec3(1.55, 1.38, 1.15), vec3(1.10, 1.22, 1.32), skyGrad);
+    } else {
+      vec3 p = ro + rd * t;
+      vec2 e = vec2(0.008, -0.008);
+      vec3 n = normalize(
+        e.xyy * mapCorridor(p + e.xyy) + e.yyx * mapCorridor(p + e.yyx) +
+        e.yxy * mapCorridor(p + e.yxy) + e.xxx * mapCorridor(p + e.xxx)
+      );
+
+      vec3 toLight = portalPos - p;
+      float lDist = length(toLight);
+      vec3 lDir = toLight / max(lDist, 0.001);
+      float atten = 22.0 / (lDist * lDist + 3.2);
+      float diff = max(dot(n, lDir), 0.0);
+
+      // Wet dark concrete floor specular streak from portal
+      vec3 h = normalize(lDir - rd);
+      float isFloor = smoothstep(0.75, 0.95, n.y);
+      float spec = pow(max(dot(n, h), 0.0), mix(18.0, 56.0, isFloor)) * mix(0.25, 1.45, isFloor);
+
+      float tex = concreteTex(p);
+      vec3 concCol = vec3(0.16, 0.165, 0.17) * tex;
+      vec3 lightCol = vec3(1.15, 0.96, 0.78);
+      col = concCol * (0.04 + diff * atten * lightCol) + lightCol * spec * atten * 0.85;
+    }
+
+    // Volumetric god-rays & cinema dust pouring out of the sunlit archway!
+    float vol = 0.0;
+    float maxDist = min(t, 12.0);
+    for (int j = 0; j < 12; j++) {
+      float st = (float(j) + 0.5) / 12.0 * maxDist;
+      vec3 vp = ro + rd * st;
+      float beam = exp(-length(vp.xy - vec2(0.0, 0.25)) * 0.72) * smoothstep(-2.0, -11.5, vp.z);
+      float dust = 0.7 + 0.3 * noise2(vp.xy * 2.5 + vec2(u_time * 0.18, -u_time * 0.12));
+      vol += beam * dust * 0.045;
+    }
+    col += vec3(1.10, 0.84, 0.58) * vol;
+    return col;
+  }
+
+  // =========================================================================
+  // WORLD 2: TADAO ANDO / BRUTALIST CONCRETE CATHEDRAL & CRUCIFORM SUNBEAM
+  // =========================================================================
+  float mapCathedral(vec3 p, float slitW) {
+    // Huge raw concrete sanctuary room
+    float room = -sdBox(p - vec3(0.0, 1.8, -4.0), vec3(4.5, 4.2, 6.2));
+    // Monumental flanking brutalist concrete monolith buttresses
+    float bL = sdBox(p - vec3(-2.6, 1.8, -5.2), vec3(0.75, 4.2, 1.8));
+    float bR = sdBox(p - vec3( 2.6, 1.8, -5.2), vec3(0.75, 4.2, 1.8));
+    // Altar / front concrete wall at z = -9.6 with blazing CRUCIFORM LIGHT SLIT cut straight through!
+    float backWall = sdBox(p - vec3(0.0, 1.8, -9.8), vec3(4.8, 4.5, 0.55));
+    float vSlit = sdBox(p - vec3(0.0, 1.9, -9.8), vec3(0.16 * slitW, 2.75, 1.2));
+    float hSlit = sdBox(p - vec3(0.0, 2.45, -9.8), vec3(1.75 * smoothstep(0.18, 0.85, slitW), 0.13 * slitW, 1.2));
+    float crossCut = min(vSlit, hSlit);
+    backWall = max(backWall, -crossCut);
+
+    return min(min(room, min(bL, bR)), backWall);
+  }
+
+  vec3 renderCathedral(vec2 ndc, float prog, float slitW) {
+    // Awe-inspiring low-angle architectural tilt upward toward the blazing concrete cross
+    vec3 ro = vec3(mix(-0.28, 0.14, prog), mix(0.55, 1.15, prog), mix(-0.5, -2.8, prog));
+    float pitch = mix(0.14, 0.22, prog);
+    vec3 rd0 = normalize(vec3(ndc.x * 0.78, ndc.y * 0.78, -1.0));
+    vec3 rd = normalize(vec3(rd0.x, rd0.y * cos(pitch) - rd0.z * sin(pitch), rd0.y * sin(pitch) + rd0.z * cos(pitch)));
+
+    float t = 0.05;
+    bool hit = false;
+    for (int i = 0; i < 64; i++) {
+      vec3 p = ro + rd * t;
+      float d = mapCathedral(p, slitW);
+      if (d < 0.005) { hit = true; break; }
+      t += d * 0.88;
+      if (t > 14.0) break;
+    }
+
+    vec3 sunCol = mix(vec3(1.85, 0.78, 0.24), vec3(1.65, 1.32, 0.88), smoothstep(0.12, 0.9, slitW));
+    vec3 col = vec3(0.0);
+
+    if (!hit) {
+      // Blazing golden-hour light pouring straight through the cruciform aperture!
+      col = sunCol * 1.45;
+    } else {
+      vec3 p = ro + rd * t;
+      vec2 e = vec2(0.01, -0.01);
+      vec3 n = normalize(
+        e.xyy * mapCathedral(p + e.xyy, slitW) + e.yyx * mapCathedral(p + e.yyx, slitW) +
+        e.yxy * mapCathedral(p + e.yxy, slitW) + e.xxx * mapCathedral(p + e.xxx, slitW)
+      );
+      vec3 lPos = vec3(0.0, 2.3, -9.6);
+      vec3 lVec = lPos - p;
+      float lDist = length(lVec);
+      vec3 lDir = lVec / max(lDist, 0.001);
+      float atten = 28.0 / (lDist * lDist + 5.0) * (0.25 + 0.75 * slitW);
+      float diff = max(dot(n, lDir), 0.0);
+      vec3 h = normalize(lDir - rd);
+      float spec = pow(max(dot(n, h), 0.0), 28.0) * 0.45;
+
+      float tex = concreteTex(p * 0.85);
+      vec3 conc = vec3(0.19, 0.185, 0.18) * tex;
+      col = conc * (0.035 + diff * atten * sunCol * 0.85) + sunCol * spec * atten * 0.35;
+    }
+
+    // Diagonal golden volumetric sunbeam shafts & sunlit dust motes inside the sanctuary!
+    float vol = 0.0;
+    float maxD = min(t, 10.5);
+    for (int j = 0; j < 14; j++) {
+      float st = (float(j) + 0.5) / 14.0 * maxD;
+      vec3 vp = ro + rd * st;
+      // Diagonal shift as sunlight streams down and forward from the cross aperture
+      float zFromWall = clamp(vp.z + 9.6, 0.0, 10.0);
+      vec2 beamXY = vp.xy - vec2(0.0, 2.2 - zFromWall * 0.18);
+      float vRay = exp(-abs(beamXY.x) / (0.22 * slitW + 0.06 * zFromWall)) * smoothstep(3.2, 0.2, abs(beamXY.y));
+      float hRay = exp(-abs(beamXY.y - 0.25) / (0.18 * slitW + 0.04 * zFromWall)) * smoothstep(2.2, 0.1, abs(beamXY.x)) * smoothstep(0.18, 0.85, slitW);
+      float ray = max(vRay, hRay * 0.85) * exp(-zFromWall * 0.14);
+      float dust = 0.68 + 0.32 * fbm2(vp.xy * 1.8 + vec2(u_time * 0.12, -u_time * 0.09));
+      vol += ray * dust * 0.055;
+    }
+    col += sunCol * vol;
+    return col;
+  }
+
+  // =========================================================================
+  // WORLD 3: GOLDEN-HOUR BRUTALIST MONOLITH OVER MIRROR-STILL DARK WATER
+  // =========================================================================
+  vec3 renderWaterMonolith(vec2 ndc, float prog) {
+    // Slow Kubrickian push across mirror-still twilight water toward monumental sunlit obelisk
+    vec3 ro = vec3(mix(-0.18, 0.0, prog), 1.15, mix(9.5, 6.2, prog));
+    vec3 rd = normalize(vec3(ndc.x * 0.82, ndc.y * 0.82 - 0.02, -1.0));
+
+    // Golden-hour Nordic twilight sky (deep cinema slate-blue zenith -> molten amber horizon)
+    vec3 skyZenith = vec3(0.055, 0.095, 0.145);
+    vec3 skyMid    = vec3(0.24, 0.22, 0.24);
+    vec3 skyHoriz  = vec3(0.96, 0.56, 0.26);
+
+    // Low golden sun sitting right behind the monolith's shoulder!
+    vec3 sunDir = normalize(vec3(0.14, 0.11, -1.0));
+
+    // Helper for sky color in any ray direction
+    float sy = clamp(rd.y, 0.0, 1.0);
+    vec3 sky = mix(skyHoriz, skyMid, smoothstep(0.0, 0.22, sy));
+    sky = mix(sky, skyZenith, smoothstep(0.16, 0.65, sy));
+    float sunDot = max(dot(rd, sunDir), 0.0);
+    sky += vec3(1.5, 0.95, 0.52) * pow(sunDot, 48.0) * 1.4;
+    sky += vec3(0.95, 0.45, 0.18) * pow(sunDot, 8.0) * 0.35;
+    // Soft wispy twilight cloud strata
+    if (rd.y > 0.01) {
+      vec2 clUv = rd.xz / (rd.y + 0.18) * 0.85;
+      float cl = fbm2(clUv + vec2(u_time * 0.015, 0.0));
+      sky = mix(sky, vec3(0.12, 0.14, 0.18), smoothstep(0.48, 0.82, cl) * 0.45 * smoothstep(0.01, 0.15, rd.y));
+    }
+
+    vec3 col = sky;
+
+    // Towering Brutalist Concrete Monolith & Submerged Architectural Plinth at z = -4.5
+    float tMono = 1e5;
+    bool hitMono = false;
+    {
+      float t = 2.0;
+      for (int i = 0; i < 60; i++) {
+        vec3 p = ro + rd * t;
+        float mainSlab = sdBox(p - vec3(0.0, 2.35, -4.5), vec3(0.68, 2.95, 0.48));
+        // Wide submerged brutalist concrete plinth anchoring monolith solidly into the twilight lake
+        float plinth   = sdBox(p - vec3(0.0, -0.35, -4.5), vec3(2.35, 0.65, 0.85));
+        float slit     = sdBox(p - vec3(0.0, 2.55, -4.5), vec3(0.068, 1.95, 1.2));
+        float d = min(max(mainSlab, -slit), plinth);
+        if (d < 0.004) { tMono = t; hitMono = true; break; }
+        t += d * 0.78;
+        if (t > 20.0) break;
+      }
+    }
+
+    if (hitMono && ro.y + rd.y * tMono > 0.0) {
+      vec3 p = ro + rd * tMono;
+      float tex = concreteTex(p * 0.65);
+      // Crisp grazing golden rim ONLY along true vertical silhouette & slit edges!
+      float outerEdge = smoothstep(0.56, 0.68, abs(p.x)) * step(0.32, p.y);
+      float slitEdge  = smoothstep(0.11, 0.068, abs(p.x)) * step(0.55, p.y) * step(p.y, 4.55);
+      float rim = max(outerEdge * 0.65, slitEdge * 0.95);
+      col = vec3(0.032, 0.036, 0.042) * tex + vec3(1.05, 0.56, 0.22) * rim * 0.42;
+    } else if (rd.y < -0.001) {
+      // Mirror-still dark twilight water plane (y = 0.0) with subtle breeze ripples!
+      float tw = -ro.y / rd.y;
+      vec3 wp = ro + rd * tw;
+      float rip1 = fbm2(wp.xz * vec2(1.4, 3.8) + vec2(u_time * 0.08, u_time * 0.14));
+      float rip2 = fbm2(wp.xz * vec2(3.5, 9.0) - vec2(u_time * 0.11, 0.0));
+      vec3 wn = normalize(vec3((rip1 - 0.5) * 0.06, 1.0, (rip2 - 0.5) * 0.10));
+      vec3 refl = reflect(rd, wn);
+      float rsy = clamp(refl.y, 0.0, 1.0);
+      vec3 rSky = mix(skyHoriz, skyMid, smoothstep(0.0, 0.22, rsy));
+      rSky = mix(rSky, skyZenith, smoothstep(0.16, 0.65, rsy));
+      float rSun = max(dot(refl, sunDir), 0.0);
+      rSky += vec3(1.5, 0.92, 0.45) * pow(rSun, 36.0) * 1.15;
+
+      // Dark monolith & plinth shadow reflection cast down across the mirror water!
+      float rx = abs(wp.x + (rip1 - 0.5) * 0.22);
+      float monoShadow = smoothstep(0.88, 0.52, rx) * smoothstep(-4.5, 4.5, wp.z);
+      float plinthShadow = smoothstep(2.45, 2.05, rx) * smoothstep(-4.5, -1.5, wp.z) * smoothstep(-1.2, -3.5, wp.z);
+      // Narrow golden reflection of the central vertical slit shimmering down the dark shadow!
+      float slitRefl = exp(-rx * 16.0) * smoothstep(-4.5, 3.5, wp.z);
+      rSky *= (1.0 - max(monoShadow, plinthShadow) * 0.80);
+      rSky += vec3(1.15, 0.68, 0.30) * slitRefl * 0.55;
+
+      float fres = pow(1.0 - max(dot(-rd, wn), 0.0), 3.2);
+      col = mix(vec3(0.016, 0.022, 0.030), rSky * 0.84, clamp(0.28 + 0.72 * fres, 0.0, 1.0));
+    }
+
+    // Authentic 35mm Anamorphic Horizontal Amber/Blue Lens Flare Streak from low golden sun!
+    vec2 sunScreen = vec2(0.14 / 0.82, (0.11 + 0.02) / 0.82);
+    float dyFlare = abs(ndc.y - sunScreen.y);
+    float streak = exp(-dyFlare * 58.0) * exp(-abs(ndc.x - sunScreen.x) * 1.45) * 0.34;
+    col += vec3(1.0, 0.62, 0.28) * streak;
+    col += vec3(0.28, 0.56, 0.95) * exp(-dyFlare * 95.0) * exp(-abs(ndc.x) * 0.85) * 0.14;
+
+    return col;
+  }
+
+  void main() {
+    // Quantized 24fps vintage 35mm projector mechanical gate-weave (+-0.65px)
+    float f24 = floor(u_time * 24.0);
+    vec2 weave = vec2(
+      (hash12(vec2(f24, 1.3)) - 0.5) * 0.0007,
+      (hash12(vec2(f24, 7.9)) - 0.5) * 0.0010
+    );
+
+    vec2 uvTop = vec2(vUv.x, 1.0 - vUv.y) + weave;
+
+    // 2.39:1 CinemaScope active matte aperture (y in [138/1080 .. 942/1080] = [0.1278 .. 0.8722])
+    vec2 scopeHalf = vec2(0.5, 402.0 / 1080.0);
+    vec2 qGate = abs(uvTop - 0.5) - scopeHalf + vec2(0.0045);
+    float gateDist = length(max(qGate, 0.0)) + min(max(qGate.x, qGate.y), 0.0) - 0.0045;
+    float gateMask = smoothstep(0.0012, -0.0012, gateDist);
+    if (gateMask < 0.001) {
+      fragColor = vec4(0.0, 0.0, 0.0, 1.0);
+      return;
+    }
+
+    vec2 ndc = (vUv * 2.0 - 1.0) + weave * 2.0;
+    ndc.x *= (1920.0 / 1080.0);
+
+    vec3 col = vec3(0.012, 0.012, 0.013);
+    if (u_scene == 1) {
+      col = renderCorridor(ndc, u_sceneP);
+    } else if (u_scene == 2) {
+      col = renderCathedral(ndc, u_sceneP, u_slitScale);
+    } else if (u_scene == 3) {
+      col = renderWaterMonolith(ndc, u_sceneP);
+    }
+
+    // Composite 2D Prestige Title Cards / Crimson Laurel / Brutalist Credits BEFORE 35mm film optics!
+    vec4 ov = texture(u_overlayTex, clamp(uvTop, 0.0, 1.0));
+    col = mix(col, ov.rgb, ov.a);
+
+    // Authentic Kodak Vision3 2383 Red-Orange Optical Halation (bleeds around high-luminance titles & sunlit apertures!)
+    vec2 px = vec2(1.0 / 1920.0, 1.0 / 1080.0);
+    vec3 ovHalo = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.78539816;
+      vec2 off = vec2(cos(a), sin(a)) * px * 5.5;
+      vec4 s = texture(u_overlayTex, clamp(uvTop + off, 0.0, 1.0));
+      float luma = dot(s.rgb, vec3(0.299, 0.587, 0.114)) * s.a;
+      ovHalo += vec3(1.0, 0.24, 0.05) * smoothstep(0.65, 1.0, luma) * 0.042;
+    }
+    // Also add subtle red-orange halation on ultra-bright 3D architectural sunlit zones
+    float sceneLuma = dot(col, vec3(0.299, 0.587, 0.114));
+    vec3 sceneHalo = vec3(1.0, 0.26, 0.06) * smoothstep(0.95, 1.85, sceneLuma) * 0.26;
+    col += ovHalo + sceneHalo;
+
+    // Authentic 2-Frame 35mm Kodak Film-Burn Edge Light-Leak Splice Flash (at 10.60s!)
+    if (u_filmBurn > 0.001) {
+      float burnShape = fbm2(vUv * vec2(4.0, 2.5) + vec2(u_time * 3.0, 1.2));
+      float edgeBias = smoothstep(0.95, 0.05, abs(vUv.x - 0.18));
+      vec3 burnCol = mix(vec3(1.2, 0.18, 0.02), vec3(1.6, 0.85, 0.25), burnShape);
+      col += burnCol * (0.45 + 0.85 * edgeBias * burnShape) * u_filmBurn;
+    }
+
+    // Kodak 2383 Cinema S-Curve Tone Mapping (rich lifted blacks, warm highlights, cinema contrast)
+    col = max(col, 0.0);
+    col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+    // Subtle CinemaScope anamorphic optical vignette
+    float vig = 1.0 - 0.28 * dot((vUv - 0.5) * vec2(1.25, 1.55), (vUv - 0.5) * vec2(1.25, 1.55));
+    col *= clamp(vig, 0.55, 1.0);
+
+    // Organic 24fps 35mm Silver-Halide Film Grain (peaks in midtones, silky in shadows/highlights)
+    float midWeight = 4.0 * clamp(dot(col, vec3(0.333)), 0.05, 0.95) * (1.0 - clamp(dot(col, vec3(0.333)), 0.05, 0.95));
+    float g1 = hash12(gl_FragCoord.xy + vec2(f24 * 17.3, f24 * 31.7)) - 0.5;
+    float g2 = hash12(floor(gl_FragCoord.xy * 0.5) + vec2(f24 * 43.1, f24 * 11.9)) - 0.5;
+    float grain = (g1 * 0.65 + g2 * 0.35) * (0.042 + 0.048 * midWeight);
+    col = clamp(col + grain, 0.0, 1.0);
+
+    fragColor = vec4(col * gateMask, 1.0);
+  }`;
+
+  function compileShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      throw new Error("Shader compile error: " + gl.getShaderInfoLog(s));
+    }
+    return s;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VERT_SRC));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FRAG_SRC));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    throw new Error("Program link error: " + gl.getProgramInfoLog(prog));
+  }
+  gl.useProgram(prog);
+
+  // Fullscreen 6-vertex VBO (ANGLE/Metal safe)
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+    -1, -1,  1, -1, -1,  1,
+    -1,  1,  1, -1,  1,  1
+  ]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, "aPos");
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const ovTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, ovTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ovCanvas);
+
+  const U = {
+    overlayTex: gl.getUniformLocation(prog, "u_overlayTex"),
+    time: gl.getUniformLocation(prog, "u_time"),
+    scene: gl.getUniformLocation(prog, "u_scene"),
+    sceneP: gl.getUniformLocation(prog, "u_sceneP"),
+    slitScale: gl.getUniformLocation(prog, "u_slitScale"),
+    filmBurn: gl.getUniformLocation(prog, "u_filmBurn")
+  };
+  gl.uniform1i(U.overlayTex, 0);
+
+  function renderFrame(frameIdx) {
+    const t = clamp(frameIdx / FPS, 0, TOTAL_FRAMES / FPS);
+
+    // Determine active 3D architectural world & timeline progression
+    let sceneId = 0;
+    let sceneP = 0.0;
+    let slitScale = 1.0;
+
+    if (t >= T_CORRIDOR && t < T_CRIMSON) {
+      sceneId = 1;
+      sceneP = clamp((t - T_CORRIDOR) / (T_CRIMSON - T_CORRIDOR), 0, 1);
+    } else if (t >= T_CHURCH && t < T_QUOTE1) {
+      sceneId = 2;
+      sceneP = clamp((t - T_CHURCH) / (T_QUOTE1 - T_CHURCH), 0, 1);
+      slitScale = 1.0;
+    } else if (t >= T_MONOLITH && t < T_QUOTE2) {
+      sceneId = 3;
+      sceneP = clamp((t - T_MONOLITH) / (T_QUOTE2 - T_MONOLITH), 0, 1);
+    } else if (t >= T_ECLIPSE && t < T_TITLE) {
+      sceneId = 2;
+      sceneP = clamp((t - T_ECLIPSE) / (T_TITLE - T_ECLIPSE), 0, 1);
+      // Haunting eclipse: cross narrows smoothly into a razor-thin vertical slit of amber fire!
+      slitScale = lerp(0.95, 0.08, easeInOutCubic(sceneP));
+    }
+
+    // Authentic 35mm Kodak film-burn splice flash right on the 10.60s brass strike (duration 0.22s)!
+    const fbDt = t - T_MONOLITH;
+    const filmBurn = (fbDt >= -0.05 && fbDt < 0.20) ? Math.exp(-Math.abs(fbDt - 0.03) * 18.0) : 0.0;
+
+    renderOverlay(t);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, ovTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, ovCanvas);
+
+    gl.viewport(0, 0, W, H);
+    gl.uniform1f(U.time, t);
+    gl.uniform1i(U.scene, sceneId);
+    gl.uniform1f(U.sceneP, sceneP);
+    gl.uniform1f(U.slitScale, slitScale);
+    gl.uniform1f(U.filmBurn, filmBurn);
+
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  window.setFrame = function(frameIdx) {
+    renderFrame(frameIdx);
+  };
+
+  const params = new URLSearchParams(location.search);
+  if (!params.get("capture")) {
+    let f = 0;
+    function loop() {
+      renderFrame(f % TOTAL_FRAMES);
+      f++;
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  } else {
+    renderFrame(0);
+  }
+})();
+</script>
+</body>
+</html>

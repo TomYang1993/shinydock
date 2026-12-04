@@ -1,0 +1,1338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Raycast — Liquid Glass Edition for macOS (1080p60)</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; background: #000; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  #stage-root {
+    position: relative; width: 1920px; height: 1080px;
+    background: #000; overflow: hidden; transform-origin: center center; flex-shrink: 0;
+  }
+  body.capture-mode { display: block; }
+  body.capture-mode #stage-root { position: fixed; top: 0; left: 0; transform: scale(1) !important; }
+  body.capture-mode #hud { display: none !important; }
+  #gl-canvas { display: block; width: 1920px; height: 1080px; }
+  #hud {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    z-index: 100; display: flex; align-items: center; gap: 12px;
+    padding: 8px 16px; border-radius: 999px;
+    background: rgba(16, 18, 24, 0.80); backdrop-filter: blur(14px);
+    border: 1px solid rgba(255,255,255,0.18); color: #F5F7FA; font-size: 12px;
+  }
+  #hud button {
+    background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.22);
+    color: #fff; border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: 11px;
+  }
+  #hud input[type="range"] { width: 260px; accent-color: #FF6363; }
+  #hud-readout { font-variant-numeric: tabular-nums; min-width: 112px; text-align: right; }
+</style>
+</head>
+<body>
+<div id="stage-root">
+  <canvas id="gl-canvas" width="1920" height="1080"></canvas>
+</div>
+<div id="hud">
+  <button id="btn-play">Pause</button>
+  <input id="scrubber" type="range" min="0" max="1439" value="0" step="1">
+  <span id="hud-readout">f0000 / 00.00s</span>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const W = 1920, H = 1080;
+  const FPS = 60.0;
+  const TOTAL_FRAMES = 1440; // 24.00s @ 60fps
+  window.TOTAL_FRAMES = TOTAL_FRAMES;
+
+  const params = new URLSearchParams(window.location.search);
+  const IS_CAPTURE = params.get('capture') === '1';
+  if (IS_CAPTURE) document.body.classList.add('capture-mode');
+
+  const stageRoot = document.getElementById('stage-root');
+  function fitStage() {
+    if (IS_CAPTURE) { stageRoot.style.transform = 'scale(1)'; return; }
+    const s = Math.min(window.innerWidth / W, window.innerHeight / H);
+    stageRoot.style.transform = 'scale(' + s.toFixed(6) + ')';
+  }
+  window.addEventListener('resize', fitStage);
+  fitStage();
+
+  // Official Raycast SVG path (viewBox 0 0 24 24)
+  const RAYCAST_PATH = new Path2D(
+    'M6.004 15.492v2.504L0 11.992l1.258-1.249Zm2.504 2.504H6.004L12.008 24l1.253-1.253zm14.24-4.747L24 11.997 12.003 0 10.75 1.251 15.491 6h-2.865L9.317 2.692 8.065 3.944l2.06 2.06H8.691v9.31H18v-1.432l2.06 2.06 1.252-1.252-3.312-3.32V8.506ZM6.63 5.372 5.38 6.625l1.342 1.343 1.251-1.253Zm10.655 10.655-1.247 1.251 1.342 1.343 1.253-1.251zM3.944 8.059 2.692 9.31l3.312 3.314v-2.506zm9.936 9.937h-2.504l3.314 3.312 1.25-1.252z'
+  );
+
+  function drawRaycastLogo(ctx, cx, cy, size, fill) {
+    ctx.save();
+    ctx.translate(cx - size * 0.5, cy - size * 0.5);
+    ctx.scale(size / 24, size / 24);
+    ctx.fillStyle = fill || '#FF6363';
+    ctx.fill(RAYCAST_PATH);
+    ctx.restore();
+  }
+
+  // Deterministic Math & Apple Spring Physics
+  function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function smoothstep(e0, e1, x) {
+    const t = clamp01((x - e0) / (e1 - e0));
+    return t * t * (3 - 2 * t);
+  }
+  function smootherstep(e0, e1, x) {
+    const t = clamp01((x - e0) / (e1 - e0));
+    return t * t * t * (t * (t * 6 - 15) + 10);
+  }
+  function easeOutQuint(x) { const t = clamp01(x); return 1 - Math.pow(1 - t, 5); }
+  function spring(x, omega, zeta) {
+    const t = clamp01(x);
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    const w = omega || 9.8;
+    const z = zeta || 0.72;
+    const wd = w * Math.sqrt(Math.max(1 - z * z, 0.001));
+    const val = 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + (z * w / wd) * Math.sin(wd * t));
+    return lerp(val, 1.0, smoothstep(0.88, 1.0, t));
+  }
+
+  function rrPath(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  function typedSubstr(str, t, startS, charsPerSec) {
+    if (t <= startS) return '';
+    const n = Math.min(str.length, Math.floor((t - startS) * charsPerSec));
+    return str.slice(0, n);
+  }
+
+  // Offscreen 1920x1080 2D Canvases
+  const bgCanvas = document.createElement('canvas');
+  bgCanvas.width = W; bgCanvas.height = H;
+  const bg = bgCanvas.getContext('2d');
+
+  const fgCanvas = document.createElement('canvas');
+  fgCanvas.width = W; fgCanvas.height = H;
+  const fg = fgCanvas.getContext('2d');
+
+  // Shared macOS Tahoe Menu Bar
+  function drawMacMenuBar(ctx, alpha, darkText) {
+    if (alpha <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = darkText ? 'rgba(255,255,255,0.22)' : 'rgba(10,16,32,0.16)';
+    ctx.fillRect(0, 0, W, 38);
+    ctx.fillStyle = darkText ? 'rgba(18,24,38,0.84)' : 'rgba(255,255,255,0.88)';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.font = '700 15px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+    ctx.fillText('⌘  Raycast', 28, 19);
+    ctx.font = '500 14px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+    ctx.fillStyle = darkText ? 'rgba(18,24,38,0.68)' : 'rgba(255,255,255,0.76)';
+    ctx.fillText('Commands     Quick AI     Extensions     Window     Help', 142, 19);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = darkText ? 'rgba(18,24,38,0.80)' : 'rgba(255,255,255,0.86)';
+    ctx.fillText('Wi-Fi   100%   Thu Jun 9   9:41 AM', W - 28, 19);
+    ctx.restore();
+  }
+
+  // Shared macOS Tahoe Aurora Silk Wallpaper (Acts 1 & 2)
+  function drawTahoeDesktopBg(t) {
+    const base = bg.createLinearGradient(0, 0, W, H);
+    base.addColorStop(0.0, '#1B3A94');
+    base.addColorStop(0.32, '#1A6AE0');
+    base.addColorStop(0.68, '#2AC2D2');
+    base.addColorStop(1.0, '#091848');
+    bg.fillStyle = base;
+    bg.fillRect(0, 0, W, H);
+
+    // Sweeping luminous silk ribbons with subtle crimson-coral Raycast warmth top-right
+    const ribbons = [
+      { y: 200, amp: 135, c0: 'rgba(166,238,246,0.82)', c1: 'rgba(42,148,255,0.70)', c2: 'rgba(15,44,148,0.0)', ph: 0.3 },
+      { y: 470, amp: 165, c0: 'rgba(255,148,128,0.66)', c1: 'rgba(118,92,248,0.72)', c2: 'rgba(12,26,96,0.0)', ph: 1.75 },
+      { y: 760, amp: 145, c0: 'rgba(64,188,242,0.74)', c1: 'rgba(18,62,196,0.88)', c2: 'rgba(6,14,52,0.96)', ph: 3.1 }
+    ];
+    for (let i = 0; i < ribbons.length; i++) {
+      const rb = ribbons[i];
+      bg.save();
+      bg.beginPath();
+      bg.moveTo(-40, H + 40);
+      for (let x = -40; x <= W + 40; x += 28) {
+        const y = rb.y - (x / W) * 170 + Math.sin(x * 0.0021 + t * 0.42 + rb.ph) * rb.amp;
+        bg.lineTo(x, y);
+      }
+      bg.lineTo(W + 40, H + 40);
+      bg.closePath();
+      const rg = bg.createLinearGradient(0, rb.y - 260, W * 0.55, rb.y + 420);
+      rg.addColorStop(0.0, rb.c0);
+      rg.addColorStop(0.48, rb.c1);
+      rg.addColorStop(1.0, rb.c2);
+      bg.fillStyle = rg;
+      bg.fill();
+      bg.restore();
+    }
+
+    // Raycast signature warm coral-amber sun orb drifting behind glass for vivid rim refraction!
+    const orbX = W * 0.72 - t * 22;
+    const orbY = H * 0.34 + Math.sin(t * 0.55) * 34;
+    const orb = bg.createRadialGradient(orbX, orbY, 20, orbX, orbY, 480);
+    orb.addColorStop(0.0, 'rgba(255, 118, 108, 0.72)');
+    orb.addColorStop(0.45, 'rgba(255, 168, 92, 0.30)');
+    orb.addColorStop(1.0, 'rgba(255, 118, 108, 0.0)');
+    bg.fillStyle = orb;
+    bg.fillRect(0, 0, W, H);
+
+    // Subtle crisp glass horizon grid line on desktop to amplify bezel lensing visibility
+    bg.save();
+    bg.strokeStyle = 'rgba(255,255,255,0.14)';
+    bg.lineWidth = 1.5;
+    bg.beginPath();
+    bg.moveTo(0, 540 + Math.sin(t * 0.6) * 28);
+    bg.bezierCurveTo(640, 440, 1280, 640, W, 500 - Math.sin(t * 0.6) * 24);
+    bg.stroke();
+    bg.restore();
+
+    drawMacMenuBar(bg, smoothstep(0.15, 0.7, t), false);
+  }
+
+  // --- ACT 1 (0.0 - 4.6s): ⌘ + Space Keycaps Press & Morph into Raycast Liquid Glass Bar ---
+  function drawAct1Foreground(t, keyPress, morphP, cmdX, cmdY, spcX, spcY, barW) {
+    // 1. Keycap labels (0.0 - 2.2s)
+    const keyOp = smoothstep(0.18, 0.65, t) * (1 - smoothstep(1.88, 2.28, t));
+    if (keyOp > 0.005) {
+      fg.save();
+      fg.globalAlpha = keyOp;
+      fg.textAlign = 'center';
+      fg.textBaseline = 'middle';
+      fg.fillStyle = '#FFFFFF';
+      fg.shadowColor = 'rgba(0, 18, 64, 0.34)';
+      fg.shadowBlur = 14;
+
+      const sc = 1.0 - 0.055 * keyPress;
+      // ⌘ symbol
+      fg.save();
+      fg.translate(cmdX, cmdY);
+      fg.scale(sc, sc);
+      fg.font = '500 72px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillText('⌘', 0, 4);
+      fg.restore();
+
+      // Space label
+      fg.save();
+      fg.translate(spcX, spcY);
+      fg.scale(sc, sc);
+      fg.font = '500 34px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillText('space', 0, 2);
+      fg.restore();
+
+      // Crisp prompt caption above keycaps
+      const capOp = smoothstep(0.35, 0.85, t) * (1 - smoothstep(1.75, 2.15, t));
+      fg.globalAlpha = capOp * 0.88;
+      fg.font = '600 18px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillStyle = 'rgba(235, 245, 255, 0.85)';
+      fg.fillText('ONE SHORTCUT. PURE OPTICS.', W * 0.5, 340);
+      fg.restore();
+    }
+
+    // 2. Raycast Command Bar Prompt Content (2.25 - 4.6s)
+    const barOp = smoothstep(2.22, 2.75, t);
+    if (barOp > 0.005) {
+      fg.save();
+      fg.globalAlpha = barOp;
+      const leftX = W * 0.5 - barW * 0.5;
+      drawRaycastLogo(fg, leftX + 54, H * 0.5, 42, '#FF6363');
+
+      fg.textAlign = 'left';
+      fg.textBaseline = 'middle';
+      fg.font = '400 32px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillStyle = 'rgba(255, 255, 255, 0.80)';
+      fg.shadowColor = 'rgba(0, 16, 52, 0.25)';
+      fg.shadowBlur = 10;
+      fg.fillText('Search apps, commands, or ask AI…', leftX + 98, H * 0.5 + 1);
+
+      // Blinking vertical cursor
+      const blink = Math.sin(t * 7.5) > -0.2 ? 1.0 : 0.2;
+      fg.fillStyle = 'rgba(255, 99, 99, ' + blink.toFixed(2) + ')';
+      rrPath(fg, leftX + 94, H * 0.5 - 20, 3.2, 40, 2);
+      fg.fill();
+
+      // Right-hand shortcut pill badge
+      rrPath(fg, leftX + barW - 150, H * 0.5 - 20, 122, 40, 20);
+      fg.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      fg.fill();
+      fg.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      fg.lineWidth = 1.2;
+      fg.stroke();
+      fg.textAlign = 'center';
+      fg.font = '600 16px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillStyle = 'rgba(255,255,255,0.92)';
+      fg.fillText('Ask AI  ⇥', leftX + barW - 89, H * 0.5 + 1);
+      fg.restore();
+    }
+  }
+
+  // --- ACT 2 (4.6 - 10.6s): Live Instant Calc ("4800 USD to CNY") -> Quick AI Unfold ---
+  function drawAct2Foreground(t, panelX, panelY, panelW, panelH) {
+    const op = smoothstep(4.60, 4.80, t) * (1 - smoothstep(10.22, 10.58, t));
+    if (op <= 0.005) return;
+
+    const topY = panelY - panelH * 0.5;
+    const leftX = panelX - panelW * 0.5;
+
+    fg.save();
+    fg.globalAlpha = op;
+
+    const isAI = t >= 7.35;
+
+    // Header input row (always anchored smoothly near top of Liquid Glass sheet)
+    const rowY = topY + 50;
+    drawRaycastLogo(fg, leftX + 54, rowY, 40, '#FF6363');
+
+    fg.textAlign = 'left';
+    fg.textBaseline = 'middle';
+    fg.shadowColor = 'rgba(0, 14, 48, 0.25)';
+    fg.shadowBlur = 8;
+
+    let queryText = '';
+    if (!isAI) {
+      queryText = typedSubstr('4800 USD to CNY', t, 4.72, 22);
+    } else {
+      queryText = typedSubstr('Ask AI: summarize WWDC Liquid Glass', t, 7.45, 32);
+    }
+    fg.font = '500 32px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+    fg.fillStyle = '#FFFFFF';
+    fg.fillText(queryText, leftX + 96, rowY + 1);
+
+    // Subtle cursor right after text
+    const tw = fg.measureText(queryText).width;
+    fg.fillStyle = '#FF6363';
+    rrPath(fg, leftX + 98 + tw, rowY - 19, 3, 38, 2);
+    fg.fill();
+
+    // Hairline glass divider
+    fg.shadowBlur = 0;
+    fg.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+    fg.lineWidth = 1.4;
+    fg.beginPath();
+    fg.moveTo(leftX + 26, topY + 100);
+    fg.lineTo(leftX + panelW - 26, topY + 100);
+    fg.stroke();
+
+    if (!isAI) {
+      // Instant Currency Calculator Result (5.35 - 7.35s)
+      const resOp = smoothstep(5.30, 5.75, t) * (1 - smoothstep(7.10, 7.34, t));
+      if (resOp > 0.01) {
+        fg.save();
+        fg.globalAlpha = op * resOp;
+
+        // Left source amount
+        fg.textAlign = 'center';
+        fg.fillStyle = 'rgba(255, 255, 255, 0.65)';
+        fg.font = '600 16px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        fg.fillText('US DOLLAR', leftX + 240, topY + 158);
+        fg.fillStyle = 'rgba(255, 255, 255, 0.96)';
+        fg.font = '600 54px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        fg.fillText('$4,800', leftX + 240, topY + 216);
+
+        // Center luminous arrow pill
+        rrPath(fg, panelX - 34, topY + 188, 68, 44, 22);
+        fg.fillStyle = 'rgba(255, 255, 255, 0.18)';
+        fg.fill();
+        fg.fillStyle = '#FFFFFF';
+        fg.font = '600 24px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        fg.fillText('→', panelX, topY + 211);
+
+        // Right converted amount
+        fg.fillStyle = 'rgba(255, 210, 200, 0.92)';
+        fg.font = '600 16px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        fg.fillText('CHINESE YUAN  ·  LIVE', leftX + panelW - 255, topY + 158);
+        fg.fillStyle = '#FFFFFF';
+        fg.shadowColor = 'rgba(0, 18, 60, 0.30)';
+        fg.shadowBlur = 16;
+        fg.font = '700 58px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        fg.fillText('¥34,820', leftX + panelW - 255, topY + 216);
+
+        // Bottom action footer bar
+        fg.shadowBlur = 0;
+        fg.textAlign = 'left';
+        fg.fillStyle = 'rgba(255, 255, 255, 0.68)';
+        fg.font = '500 16px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        fg.fillText('Calculator  ·  1 USD = 7.254 CNY', leftX + 36, topY + panelH - 32);
+
+        fg.textAlign = 'right';
+        fg.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        fg.font = '600 16px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        fg.fillText('Copy Answer  ↵', leftX + panelW - 36, topY + panelH - 32);
+        fg.restore();
+      }
+    } else {
+      // Quick AI Streamed Optical Answer Card (7.80 - 10.60s)
+      const aiOp = smoothstep(7.75, 8.20, t);
+      if (aiOp > 0.01) {
+        fg.save();
+        fg.globalAlpha = op * aiOp;
+
+        // AI Badge Pill
+        rrPath(fg, leftX + 36, topY + 124, 152, 34, 17);
+        const bgAi = fg.createLinearGradient(leftX + 36, topY + 124, leftX + 188, topY + 158);
+        bgAi.addColorStop(0.0, 'rgba(255, 99, 99, 0.85)');
+        bgAi.addColorStop(1.0, 'rgba(255, 138, 92, 0.72)');
+        fg.fillStyle = bgAi;
+        fg.fill();
+        fg.textAlign = 'center';
+        fg.fillStyle = '#FFFFFF';
+        fg.font = '700 15px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        fg.fillText('✦  QUICK AI', leftX + 112, topY + 142);
+
+        fg.textAlign = 'left';
+        fg.fillStyle = 'rgba(255,255,255,0.68)';
+        fg.font = '500 16px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        fg.fillText('Claude / Gemini  ·  0.14s', leftX + 206, topY + 142);
+
+        const lines = [
+          { t0: 8.05, title: 'Dynamic Edge Lensing', desc: 'Curved bevel refracts live wallpaper & motion underneath.' },
+          { t0: 8.45, title: 'Viscoelastic Morphing', desc: 'Command bars, pills & icons stretch and fuse like fluid.' },
+          { t0: 8.85, title: 'Adaptive Specular Rim', desc: 'Fresnel highlights shift automatically from light to dark mode.' }
+        ];
+        for (let i = 0; i < lines.length; i++) {
+          const ln = lines[i];
+          const lOp = smoothstep(ln.t0, ln.t0 + 0.35, t);
+          if (lOp <= 0.01) continue;
+          const ly = topY + 202 + i * 62;
+          fg.save();
+          fg.globalAlpha = op * aiOp * lOp;
+          // Crimson dot
+          fg.fillStyle = '#FF7272';
+          fg.beginPath(); fg.arc(leftX + 46, ly, 5.5, 0, Math.PI * 2); fg.fill();
+          fg.fillStyle = '#FFFFFF';
+          fg.font = '600 23px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+          fg.fillText(ln.title, leftX + 66, ly - 10);
+          fg.fillStyle = 'rgba(232, 244, 255, 0.80)';
+          fg.font = '400 19px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+          fg.fillText(ln.desc, leftX + 66, ly + 17);
+          fg.restore();
+        }
+        fg.restore();
+      }
+    }
+
+    fg.restore();
+  }
+
+  // --- ACT 3 (10.6 - 15.6s): 3 Floating Liquid Glass Power Modules + Fluted Curtain ---
+  function drawAct3Background(t) {
+    const lt = t - 10.6;
+    const g = bg.createLinearGradient(0, 0, W * 0.85, H);
+    g.addColorStop(0.0, '#1D5FD6');
+    g.addColorStop(0.42, '#3589E6');
+    g.addColorStop(0.75, '#46AFD6');
+    g.addColorStop(1.0, '#2B6CA8');
+    bg.fillStyle = g;
+    bg.fillRect(0, 0, W, H);
+
+    // Vivid coral, gold, emerald, violet soft blooms drifting behind the 3 glass modules
+    const blooms = [
+      { x: 360 + Math.sin(lt * 0.6) * 70, y: 360 + Math.cos(lt * 0.5) * 40, r: 360, c: 'rgba(255, 99, 99, 0.62)' },
+      { x: 960 + Math.cos(lt * 0.45) * 85, y: 740 + Math.sin(lt * 0.55) * 35, r: 440, c: 'rgba(136, 86, 255, 0.56)' },
+      { x: 1560 - Math.sin(lt * 0.5) * 65, y: 340 + Math.sin(lt * 0.6) * 40, r: 380, c: 'rgba(255, 186, 66, 0.56)' },
+      { x: 1460 - lt * 16, y: 800, r: 320, c: 'rgba(46, 214, 162, 0.50)' }
+    ];
+    for (let i = 0; i < blooms.length; i++) {
+      const b = blooms[i];
+      const og = bg.createRadialGradient(b.x, b.y, 15, b.x, b.y, b.r);
+      og.addColorStop(0.0, b.c);
+      og.addColorStop(0.65, b.c.replace(/0\.\d+\)/, '0.16)'));
+      og.addColorStop(1.0, 'rgba(255,255,255,0)');
+      bg.fillStyle = og;
+      bg.fillRect(0, 0, W, H);
+    }
+
+    // Diagonal glass light bands to refract dramatically across the 3 cards
+    bg.save();
+    bg.translate(W * 0.5, H * 0.5);
+    bg.rotate(-0.26);
+    const shift = lt * 54;
+    for (let i = -4; i <= 4; i++) {
+      bg.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(8,30,84,0.12)';
+      bg.fillRect(-1400, i * 210 + (shift % 420) - 210, 2800, 86);
+    }
+    bg.restore();
+
+    drawMacMenuBar(bg, 1.0, false);
+
+    const hdrOp = smoothstep(10.75, 11.20, t) * (1 - smoothstep(15.10, 15.55, t));
+    if (hdrOp > 0.01) {
+      bg.save();
+      bg.globalAlpha = hdrOp;
+      bg.textAlign = 'center';
+      bg.fillStyle = 'rgba(255, 255, 255, 0.90)';
+      bg.font = '600 19px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      bg.fillText('CLIPBOARD  ·  WINDOWS  ·  1,500+ EXTENSIONS', W * 0.5, 134);
+      bg.restore();
+    }
+  }
+
+  function drawAct3Foreground(t, c1X, c1Y, c2X, c2Y, c3X, c3Y) {
+    const op = smoothstep(10.75, 11.25, t) * (1 - smoothstep(15.10, 15.55, t));
+    if (op <= 0.005) return;
+
+    fg.save();
+    fg.globalAlpha = op;
+    fg.shadowColor = 'rgba(6, 22, 58, 0.24)';
+    fg.shadowBlur = 10;
+
+    // Card 1: Clipboard History
+    {
+      fg.save();
+      fg.translate(c1X, c1Y);
+      fg.textAlign = 'left';
+      fg.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      fg.font = '700 15px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillText('CLIPBOARD  ·  ⌘⇧V', -180, -172);
+      fg.fillStyle = '#FFFFFF';
+      fg.font = '600 29px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillText('Color & Assets', -180, -132);
+
+      const swatches = [
+        { hex: '#FF6363', name: 'Raycast Coral', time: 'Just now' },
+        { hex: '#38BDF8', name: 'Tahoe Aqua', time: '2m ago' },
+        { hex: '#A855F7', name: 'Prism Violet', time: '8m ago' },
+        { hex: '#34D399', name: 'Mint Glass', time: '14m ago' }
+      ];
+      for (let i = 0; i < swatches.length; i++) {
+        const sw = swatches[i];
+        const sy = -68 + i * 68;
+        rrPath(fg, -180, sy - 22, 360, 52, 16);
+        fg.fillStyle = i === 0 ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.10)';
+        fg.fill();
+        rrPath(fg, -166, sy - 11, 30, 30, 9);
+        fg.fillStyle = sw.hex;
+        fg.fill();
+        fg.fillStyle = '#FFFFFF';
+        fg.font = '600 18px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        fg.fillText(sw.name, -122, sy + 2);
+        fg.fillStyle = 'rgba(255,255,255,0.72)';
+        fg.font = '500 14px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        fg.fillText(sw.hex, -122, sy + 20);
+        fg.textAlign = 'right';
+        fg.fillText(sw.time, 164, sy + 10);
+        fg.textAlign = 'left';
+      }
+      fg.restore();
+    }
+
+    // Card 2: Window Management
+    {
+      fg.save();
+      fg.translate(c2X, c2Y);
+      fg.textAlign = 'left';
+      fg.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      fg.font = '700 15px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillText('WINDOW ENGINE', -180, -172);
+      fg.fillStyle = '#FFFFFF';
+      fg.font = '600 29px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillText('Snap Layouts', -180, -132);
+
+      // Animated active highlight cycling across 4 macOS window snap icons
+      const activeTile = Math.floor((t - 10.6) * 1.15) % 4;
+      const tiles = [
+        { x: -178, y: -74, label: 'Left Half', key: '⌥⌘←', mode: 0 },
+        { x: 10,   y: -74, label: 'Right Half', key: '⌥⌘→', mode: 1 },
+        { x: -178, y: 78,  label: 'Center', key: '⌥⌘C', mode: 2 },
+        { x: 10,   y: 78,  label: 'Maximize', key: '⌥⌘F', mode: 3 }
+      ];
+      for (let i = 0; i < tiles.length; i++) {
+        const tl = tiles[i];
+        const isOn = i === activeTile;
+        rrPath(fg, tl.x, tl.y, 168, 132, 22);
+        fg.fillStyle = isOn ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.10)';
+        fg.fill();
+        fg.strokeStyle = isOn ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.22)';
+        fg.lineWidth = isOn ? 2.0 : 1.2;
+        fg.stroke();
+
+        // Mini screen wireframe + active window pane
+        rrPath(fg, tl.x + 28, tl.y + 18, 112, 62, 10);
+        fg.fillStyle = 'rgba(12, 26, 58, 0.25)';
+        fg.fill();
+        fg.fillStyle = isOn ? '#FF7575' : 'rgba(255,255,255,0.72)';
+        if (tl.mode === 0) rrPath(fg, tl.x + 33, tl.y + 23, 50, 52, 6);
+        else if (tl.mode === 1) rrPath(fg, tl.x + 85, tl.y + 23, 50, 52, 6);
+        else if (tl.mode === 2) rrPath(fg, tl.x + 48, tl.y + 27, 72, 44, 6);
+        else rrPath(fg, tl.x + 33, tl.y + 23, 102, 52, 6);
+        fg.fill();
+
+        fg.textAlign = 'center';
+        fg.fillStyle = '#FFFFFF';
+        fg.font = '600 16px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        fg.fillText(tl.label, tl.x + 84, tl.y + 102);
+        fg.fillStyle = 'rgba(255,255,255,0.72)';
+        fg.font = '500 13px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        fg.fillText(tl.key, tl.x + 84, tl.y + 120);
+      }
+      fg.restore();
+    }
+
+    // Card 3: Extensions Store
+    {
+      fg.save();
+      fg.translate(c3X, c3Y);
+      fg.textAlign = 'left';
+      fg.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      fg.font = '700 15px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillText('EXTENSIONS', -180, -172);
+      fg.fillStyle = '#FFFFFF';
+      fg.font = '600 29px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillText('Instant Workflows', -180, -132);
+
+      const exts = [
+        { name: 'GitHub', sub: '3 Open Pull Requests', col: '#1F2937', badge: 'PR' },
+        { name: 'Linear', sub: '2 Issues Assigned', col: '#5E6AD2', badge: 'LN' },
+        { name: 'Figma', sub: 'Open Recent Files', col: '#F24E1E', badge: 'FG' },
+        { name: 'Vercel', sub: 'Production Ready', col: '#111827', badge: '▲' }
+      ];
+      for (let i = 0; i < exts.length; i++) {
+        const ex = exts[i];
+        const ey = -68 + i * 68;
+        rrPath(fg, -180, ey - 22, 360, 52, 16);
+        fg.fillStyle = 'rgba(255,255,255,0.12)';
+        fg.fill();
+        rrPath(fg, -166, ey - 12, 32, 32, 9);
+        fg.fillStyle = ex.col;
+        fg.fill();
+        fg.textAlign = 'center';
+        fg.fillStyle = '#FFFFFF';
+        fg.font = '700 13px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        fg.fillText(ex.badge, -150, ey + 5);
+
+        fg.textAlign = 'left';
+        fg.fillStyle = '#FFFFFF';
+        fg.font = '600 18px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        fg.fillText(ex.name, -120, ey + 2);
+        fg.fillStyle = 'rgba(255,255,255,0.74)';
+        fg.font = '400 14px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        fg.fillText(ex.sub, -120, ey + 20);
+      }
+      fg.restore();
+    }
+
+    fg.restore();
+  }
+
+  // --- ACT 4 (15.6 - 20.2s): Midnight Obsidian Dark Mode · Raycast Crimson Pro Deploy ---
+  function drawAct4Background(t, pressPulse) {
+    const g = bg.createRadialGradient(W * 0.5, H * 0.45, 50, W * 0.5, H * 0.52, 1260);
+    g.addColorStop(0.0, '#222634');
+    g.addColorStop(0.45, '#12151E');
+    g.addColorStop(1.0, '#07090D');
+    bg.fillStyle = g;
+    bg.fillRect(0, 0, W, H);
+
+    // Raycast signature crimson-coral radial ambient light pulsing on Execute!
+    const aura = bg.createRadialGradient(W * 0.5, H * 0.50, 20, W * 0.5, H * 0.50, 680);
+    const aInt = 0.14 + 0.40 * pressPulse;
+    aura.addColorStop(0.0, 'rgba(255, 99, 99, ' + aInt.toFixed(3) + ')');
+    aura.addColorStop(0.42, 'rgba(196, 62, 118, ' + (aInt * 0.36).toFixed(3) + ')');
+    aura.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+    bg.fillStyle = aura;
+    bg.fillRect(0, 0, W, H);
+
+    // Architectural concentric studio rings
+    bg.save();
+    bg.translate(W * 0.5, H * 0.50);
+    for (let i = 1; i <= 5; i++) {
+      bg.strokeStyle = 'rgba(255, 195, 195, ' + (0.04 + 0.05 * pressPulse * (1 - i * 0.14)).toFixed(3) + ')';
+      bg.lineWidth = 1.4;
+      bg.beginPath();
+      bg.arc(0, 0, 95 + i * 90 + pressPulse * 18, 0, Math.PI * 2);
+      bg.stroke();
+    }
+    bg.restore();
+
+    drawMacMenuBar(bg, 1.0, false);
+
+    const op = smoothstep(15.85, 16.30, t) * (1 - smoothstep(19.85, 20.18, t));
+    if (op > 0.01) {
+      bg.save();
+      bg.globalAlpha = op;
+      bg.textAlign = 'center';
+      bg.fillStyle = 'rgba(255, 214, 214, 0.72)';
+      bg.font = '600 18px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      bg.fillText('MIDNIGHT LIQUID GLASS  ·  SHIP AT THE SPEED OF THOUGHT', W * 0.5, 128);
+      bg.restore();
+    }
+  }
+
+  function drawAct4Foreground(t, pressPulse, deployP, barX, barY, barW, btnY) {
+    const op = smoothstep(15.80, 16.25, t) * (1 - smoothstep(19.85, 20.18, t));
+    if (op <= 0.005) return;
+
+    fg.save();
+    fg.globalAlpha = op;
+
+    const leftX = barX - barW * 0.5;
+    // Raycast crimson emblem inside dark bar
+    drawRaycastLogo(fg, leftX + 54, barY, 42, '#FF6363');
+
+    fg.textAlign = 'left';
+    fg.textBaseline = 'middle';
+    const done = deployP >= 0.99;
+
+    if (!done) {
+      const cmd = typedSubstr('deploy production --global', t, 15.85, 34);
+      fg.font = '500 32px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillStyle = '#FFFFFF';
+      fg.fillText(cmd, leftX + 96, barY - 6);
+
+      // Luminous crimson-to-white progress rail along bottom of command bar
+      const railW = barW - 140;
+      rrPath(fg, leftX + 96, barY + 26, railW, 6, 3);
+      fg.fillStyle = 'rgba(255,255,255,0.14)';
+      fg.fill();
+      if (deployP > 0.01) {
+        rrPath(fg, leftX + 96, barY + 26, Math.max(12, railW * deployP), 6, 3);
+        const pg = fg.createLinearGradient(leftX + 96, 0, leftX + 96 + railW, 0);
+        pg.addColorStop(0.0, '#FF4D4F');
+        pg.addColorStop(0.65, '#FF8A65');
+        pg.addColorStop(1.0, '#FFFFFF');
+        fg.fillStyle = pg;
+        fg.shadowColor = 'rgba(255, 99, 99, 0.75)';
+        fg.shadowBlur = 14;
+        fg.fill();
+        fg.shadowBlur = 0;
+      }
+    } else {
+      // Deployed confirmation state!
+      fg.fillStyle = '#4ADE80';
+      fg.font = '700 32px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillText('✓  Deployed to Production', leftX + 96, barY + 1);
+      fg.textAlign = 'right';
+      fg.fillStyle = 'rgba(255, 255, 255, 0.74)';
+      fg.font = '500 22px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillText('0.8s  ·  Global Edge', leftX + barW - 42, barY + 1);
+    }
+
+    // Below: Circular Liquid Glass Return/Execute Lens with radial crimson bloom
+    fg.save();
+    fg.translate(W * 0.5, btnY);
+    const bloom = fg.createRadialGradient(0, 0, 4, 0, 0, 96 + pressPulse * 28);
+    bloom.addColorStop(0.0, done ? 'rgba(74, 222, 128, 0.55)' : ('rgba(255, 118, 118, ' + (0.35 + 0.55 * pressPulse).toFixed(3) + ')'));
+    bloom.addColorStop(1.0, 'rgba(255, 99, 99, 0)');
+    fg.fillStyle = bloom;
+    fg.beginPath(); fg.arc(0, 0, 108, 0, Math.PI * 2); fg.fill();
+
+    fg.textAlign = 'center';
+    fg.textBaseline = 'middle';
+    fg.fillStyle = '#FFFFFF';
+    fg.font = '600 44px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+    fg.fillText(done ? '✓' : '↵', 0, 2);
+    fg.restore();
+
+    fg.restore();
+  }
+
+  // --- ACT 5 (20.2 - 24.0s): Serene Studio Alabaster + Iridescent Raycast Liquid Glass Squircle ---
+  function drawAct5Background(t) {
+    const lt = t - 20.2;
+    const g = bg.createRadialGradient(W * 0.5, H * 0.42, 60, W * 0.5, H * 0.5, 1180);
+    g.addColorStop(0.0, '#FFFFFF');
+    g.addColorStop(0.55, '#F5F7FA');
+    g.addColorStop(1.0, '#E6EAF2');
+    bg.fillStyle = g;
+    bg.fillRect(0, 0, W, H);
+
+    // Delicate coral + aqua + lavender iridescent caustic aura behind the Raycast crystal squircle
+    const aura = smoothstep(20.30, 21.15, t);
+    const rot = lt * 0.5;
+    const spots = [
+      { ang: rot + 0.0, col: 'rgba(255, 112, 112, 0.42)' },
+      { ang: rot + 2.1, col: 'rgba(116, 212, 255, 0.36)' },
+      { ang: rot + 4.2, col: 'rgba(186, 152, 255, 0.36)' }
+    ];
+    for (let i = 0; i < spots.length; i++) {
+      const sx = W * 0.5 + Math.cos(spots[i].ang) * 76;
+      const sy = H * 0.40 + Math.sin(spots[i].ang) * 52;
+      const sg = bg.createRadialGradient(sx, sy, 10, sx, sy, 235);
+      sg.addColorStop(0.0, spots[i].col);
+      sg.addColorStop(1.0, 'rgba(255,255,255,0)');
+      bg.save();
+      bg.globalAlpha = aura;
+      bg.fillStyle = sg;
+      bg.fillRect(W * 0.5 - 360, H * 0.40 - 360, 720, 720);
+      bg.restore();
+    }
+  }
+
+  function drawAct5Foreground(t) {
+    const iconOp = smoothstep(20.50, 21.15, t) * (1 - smoothstep(23.58, 23.98, t));
+    if (iconOp > 0.005) {
+      fg.save();
+      fg.globalAlpha = iconOp;
+      const sc = spring((t - 20.45) / 0.95, 9.6, 0.72);
+      fg.translate(W * 0.5, H * 0.40);
+      fg.scale(sc, sc);
+      // Official crimson Raycast prism mark floating suspended inside crystal glass squircle!
+      fg.shadowColor = 'rgba(255, 99, 99, 0.36)';
+      fg.shadowBlur = 24;
+      drawRaycastLogo(fg, 0, 0, 124, '#FF5757');
+      fg.restore();
+    }
+
+    const titleOp = smoothstep(20.85, 21.55, t) * (1 - smoothstep(23.58, 23.98, t));
+    if (titleOp > 0.005) {
+      fg.save();
+      fg.globalAlpha = titleOp;
+      fg.textAlign = 'center';
+      fg.textBaseline = 'middle';
+      const yLift = (1 - easeOutQuint(clamp01((t - 20.85) / 0.85))) * 18;
+      fg.fillStyle = '#12151C';
+      fg.font = '700 78px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif';
+      fg.fillText('Raycast', W * 0.5, 682 + yLift);
+
+      const subOp = smoothstep(21.20, 21.85, t) * (1 - smoothstep(23.58, 23.98, t));
+      fg.globalAlpha = subOp;
+      fg.fillStyle = 'rgba(24, 32, 48, 0.54)';
+      fg.font = '600 20px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillText('LIQUID GLASS EDITION  ·  BUILT FOR macOS', W * 0.5, 748 + yLift * 0.5);
+      fg.restore();
+    }
+  }
+
+  // =========================================================================
+  // WebGL2 Real-Time Apple Liquid Glass Optical Shader (GLSL ES 3.00)
+  // =========================================================================
+  const canvas = document.getElementById('gl-canvas');
+  const gl = canvas.getContext('webgl2', {
+    alpha: false, antialias: false, depth: false, stencil: false,
+    powerPreference: 'high-performance', preserveDrawingBuffer: true
+  });
+
+  const VERT_SRC = `#version 300 es
+precision highp float;
+in vec2 aPos;
+out vec2 vUv;
+void main() {
+  vUv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5);
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`;
+
+  const FRAG_SRC = `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform sampler2D u_bgTex;
+uniform sampler2D u_fgTex;
+uniform vec2 u_res;
+uniform float u_time;
+uniform int u_act;
+uniform vec4 u_p0;
+uniform vec4 u_p1;
+uniform vec4 u_p2;
+uniform vec4 u_p3; // pressPulse, sweepX, flutedPos, darkMode
+uniform vec4 u_p4; // bevelW, frostPx, fadeBlack, cornerR
+
+float sdRoundedBox(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + vec2(r);
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+float sdCircle(vec2 p, float r) {
+  return length(p) - r;
+}
+
+float smin(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / max(k, 1e-4), 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+// Returns vec2(signedDistance, styleId)
+// styleId: 0 = crystal clear pill/keycap, 1 = frosted smoked glass card, 2 = iridescent studio icon
+vec2 sceneGlassSDF(vec2 p) {
+  float d = 10.0;
+  float styleId = 0.0;
+
+  if (u_act == 1) {
+    // Act 1: ⌘ keycap + Space bar fusing viscoelastically into a razor-clean Raycast Command Bar!
+    float dCmd = sdRoundedBox(p - u_p0.xy, u_p0.zw, u_p4.w);
+    if (u_p2.x > 0.0005) {
+      float dSpc = sdRoundedBox(p - u_p1.xy, u_p1.zw, u_p4.w);
+      d = smin(dCmd, dSpc, u_p2.x);
+    } else {
+      d = dCmd;
+    }
+    styleId = 0.0;
+  } else if (u_act == 2) {
+    // Act 2: Expanding Raycast Command + Result/AI Liquid Glass Sheet
+    d = sdRoundedBox(p - u_p0.xy, u_p0.zw, u_p4.w);
+    styleId = 1.0;
+  } else if (u_act == 3) {
+    // Act 3: 3 Floating Power Modules (Clipboard, Window Engine, Extensions)
+    float d1 = sdRoundedBox(p - u_p0.xy, u_p0.zw, 0.056);
+    float d2 = sdRoundedBox(p - u_p1.xy, u_p1.zw, 0.056);
+    float d3 = sdRoundedBox(p - u_p2.xy, u_p2.zw, 0.056);
+    d = min(min(d1, d2), d3);
+    styleId = 1.0;
+  } else if (u_act == 4) {
+    // Act 4: Dark Mode Raycast Command Pill + Circular Execute Lens
+    float dBar = sdRoundedBox(p - u_p0.xy, u_p0.zw, u_p0.w);
+    float dBtn = sdCircle(p - u_p1.xy, u_p1.z);
+    d = min(dBar, dBtn);
+    styleId = 0.0;
+  } else {
+    // Act 5: Swirling droplets coalescing into Iridescent Raycast Squircle Icon
+    float dCore = sdRoundedBox(p - u_p0.xy, u_p0.zw, 0.062);
+    float dSat1 = sdCircle(p - u_p1.xy, u_p1.z);
+    float dSat2 = sdCircle(p - u_p2.xy, u_p2.z);
+    d = smin(smin(dCore, dSat1, 0.068), dSat2, 0.068);
+    styleId = 2.0;
+  }
+  return vec2(d, styleId);
+}
+
+vec3 sampleFrosted(vec2 uv, float radiusPx) {
+  if (radiusPx <= 0.25) {
+    return texture(u_bgTex, clamp(uv, 0.001, 0.999)).rgb;
+  }
+  vec2 px = radiusPx / u_res;
+  vec3 sum = texture(u_bgTex, clamp(uv, 0.001, 0.999)).rgb * 0.20;
+  for (int i = 0; i < 6; i++) {
+    float a = float(i) * 1.04719755;
+    vec2 o = vec2(cos(a), sin(a)) * px * 0.55;
+    sum += texture(u_bgTex, clamp(uv + o, 0.001, 0.999)).rgb * 0.08;
+  }
+  for (int i = 0; i < 6; i++) {
+    float a = float(i) * 1.04719755 + 0.52359877;
+    vec2 o = vec2(cos(a), sin(a)) * px * 1.15;
+    sum += texture(u_bgTex, clamp(uv + o, 0.001, 0.999)).rgb * 0.053333;
+  }
+  return sum;
+}
+
+void main() {
+  float aspect = u_res.x / u_res.y;
+  vec2 uv = vUv;
+  vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
+
+  // Fluted / Ribbed Prism Glass Curtain Sweep (Act 3 -> Act 4)
+  float flutePos = u_p3.z;
+  vec2 bgUv = uv;
+  float fluteHighlight = 0.0;
+  if (flutePos > -1.25 && flutePos < 1.25) {
+    float distCurtain = abs(p.x - flutePos);
+    float curtainMask = smoothstep(0.36, 0.02, distCurtain);
+    if (curtainMask > 0.001) {
+      float ribPhase = fract(p.x * 46.0) - 0.5;
+      bgUv.x += ribPhase * 0.026 * curtainMask;
+      fluteHighlight = pow(max(1.0 - abs(ribPhase * 2.0), 0.0), 4.0) * curtainMask * 0.28;
+    }
+  }
+
+  vec3 bgCol = texture(u_bgTex, clamp(bgUv, 0.001, 0.999)).rgb;
+  bgCol += vec3(0.92, 0.96, 1.0) * fluteHighlight;
+
+  vec2 sdInfo = sceneGlassSDF(p);
+  float d = sdInfo.x;
+  float styleId = sdInfo.y;
+
+  float eps = 0.0018;
+  float dx = sceneGlassSDF(p + vec2(eps, 0.0)).x - sceneGlassSDF(p - vec2(eps, 0.0)).x;
+  float dy = sceneGlassSDF(p + vec2(0.0, eps)).x - sceneGlassSDF(p - vec2(0.0, eps)).x;
+  vec2 grad = normalize(vec2(dx, dy) + vec2(1e-6));
+
+  float pressPulse = u_p3.x;
+  float sweepX = u_p3.y;
+  float darkMode = u_p3.w;
+  float bevelW = u_p4.x;
+  float frostAmt = u_p4.y;
+
+  // Floating Ambient Drop Shadow + Focused Caustic Halo
+  vec2 pShadow = p - vec2(0.014, 0.024);
+  float dShad = sceneGlassSDF(pShadow).x;
+  float outerShadow = exp(-max(dShad, 0.0) * 17.5) * smoothstep(-0.004, 0.012, d);
+  float shadowStrength = (styleId > 1.5) ? 0.14 : mix(0.28, 0.54, darkMode);
+  bgCol *= (1.0 - outerShadow * shadowStrength);
+
+  vec2 pCaustic = p - vec2(0.010, 0.020);
+  float dCaus = sceneGlassSDF(pCaustic).x;
+  float causticBand = exp(-abs(dCaus - 0.014) * 58.0) * smoothstep(0.0, 0.018, d);
+  vec3 causticColor = mix(vec3(1.0, 0.97, 0.92), vec3(1.0, 0.56, 0.56), darkMode);
+  bgCol += causticColor * causticBand * (0.14 + 0.28 * pressPulse);
+
+  float aa = 0.0022;
+  float insideMask = 1.0 - smoothstep(-aa, aa, d);
+
+  vec3 col = bgCol;
+  if (insideMask > 0.001) {
+    float depth = max(-d, 0.0);
+    float u = clamp(depth / max(bevelW, 1e-4), 0.0, 1.0);
+    float rimCurve = pow(max(1.0 - u, 0.0), 1.75);
+    float centerDome = (1.0 - u) * 0.12;
+
+    float lensStrength = (styleId > 0.5 && styleId < 1.5) ? 0.036 : 0.056;
+    vec2 refractDir = -grad * (rimCurve * lensStrength + centerDome * 0.010);
+
+    float dispAmt = (styleId > 1.5 ? 0.0095 : 0.0042) * rimCurve;
+    vec2 uvR = bgUv + refractDir * (1.0 + dispAmt * 12.0) + vec2(dispAmt * 0.35, 0.0);
+    vec2 uvG = bgUv + refractDir;
+    vec2 uvB = bgUv + refractDir * (1.0 - dispAmt * 12.0) - vec2(dispAmt * 0.35, 0.0);
+
+    float localBlur = frostAmt * mix(0.45, 1.0, smoothstep(0.0, 0.55, u));
+    float rCh = sampleFrosted(uvR, localBlur).r;
+    float gCh = sampleFrosted(uvG, localBlur).g;
+    float bCh = sampleFrosted(uvB, localBlur).b;
+    vec3 refracted = vec3(rCh, gCh, bCh);
+
+    float luma = dot(refracted, vec3(0.299, 0.587, 0.114));
+    refracted = mix(vec3(luma), refracted, 1.14);
+
+    // Smoked deep-cool frosted body tint for crisp white UI legibility on Cards & Command Sheet
+    vec3 tintCol = (styleId > 0.5 && styleId < 1.5)
+      ? vec3(0.14, 0.22, 0.36)
+      : mix(vec3(0.96, 0.98, 1.0), vec3(0.28, 0.32, 0.42), darkMode);
+    float bodyTint = (styleId > 0.5 && styleId < 1.5)
+      ? 0.34
+      : mix(0.12, 0.18, darkMode);
+    vec3 glassCol = mix(refracted, tintCol, bodyTint);
+
+    float slope = clamp(rimCurve * 0.86, 0.0, 0.94);
+    vec3 N = normalize(vec3(grad.x * slope, grad.y * slope, sqrt(max(1.0 - slope * slope, 0.02))));
+
+    vec3 L1 = normalize(vec3(-0.55 + sweepX * 0.55, -0.72, 0.42));
+    vec3 L2 = normalize(vec3(0.62 - sweepX * 0.35, 0.68, 0.36));
+    vec3 V = vec3(0.0, 0.0, 1.0);
+    vec3 H1 = normalize(L1 + V);
+    vec3 H2 = normalize(L2 + V);
+
+    float spec1 = pow(max(dot(N, H1), 0.0), 42.0);
+    float spec2 = pow(max(dot(N, H2), 0.0), 28.0);
+    float broadSheen = pow(max(dot(N, H1), 0.0), 6.0) * 0.14;
+
+    float fresnel = pow(clamp(1.0 - N.z, 0.0, 1.0), 2.3);
+    float razorRim = exp(-depth * 340.0);
+    float dirRim1 = max(dot(grad, normalize(vec2(-0.65 + sweepX * 0.4, -0.76))), 0.0);
+    float dirRim2 = max(dot(grad, normalize(vec2(0.65, 0.76))), 0.0);
+
+    float innerEdgeShadow = exp(-pow((depth - 0.0055) * 210.0, 2.0)) * 0.16;
+    glassCol *= (1.0 - innerEdgeShadow);
+
+    vec3 rimGlow = vec3(1.0) * (razorRim * (0.34 + 0.62 * dirRim1 + 0.32 * dirRim2));
+    rimGlow += vec3(0.96, 0.98, 1.0) * (spec1 * 0.70 + spec2 * 0.34 + broadSheen);
+    rimGlow += mix(vec3(0.94, 0.97, 1.0), vec3(1.0, 0.62, 0.62), darkMode) * fresnel * (0.28 + 0.30 * pressPulse);
+
+    if (styleId > 1.5) {
+      float ang = atan(grad.y, grad.x) + u_time * 0.55;
+      vec3 irid = 0.55 + 0.45 * cos(ang * 2.0 + vec3(0.0, 2.0, 4.1));
+      glassCol = mix(glassCol, mix(vec3(0.97), irid, 0.42), fresnel * 0.58);
+      rimGlow += irid * fresnel * 0.30;
+    }
+
+    float sweepBand = exp(-pow((p.x + p.y * 0.45 - sweepX * 1.15) * 5.2, 2.0));
+    glassCol += vec3(1.0) * sweepBand * (styleId > 0.5 ? 0.14 : 0.10);
+
+    if (pressPulse > 0.001) {
+      vec3 pulseTint = mix(vec3(0.85, 0.94, 1.0), vec3(1.0, 0.56, 0.56), darkMode);
+      glassCol += pulseTint * pressPulse * (0.20 + 0.36 * fresnel);
+    }
+
+    glassCol += rimGlow;
+    col = mix(bgCol, glassCol, insideMask);
+  }
+
+  vec4 fgSample = texture(u_fgTex, uv);
+  col = mix(col, fgSample.rgb, fgSample.a);
+
+  vec2 vigUv = (uv - 0.5) * vec2(1.05, 1.12);
+  float vig = 1.0 - dot(vigUv, vigUv) * mix(0.10, 0.22, darkMode);
+  col *= clamp(vig, 0.72, 1.0);
+  col *= (1.0 - u_p4.z);
+
+  fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`;
+
+  function compile(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      console.error('GLSL error:', gl.getShaderInfoLog(sh));
+      throw new Error(gl.getShaderInfoLog(sh));
+    }
+    return sh;
+  }
+
+  let prog = null, bgTex = null, fgTex = null;
+  const U = {};
+  if (gl) {
+    try {
+      const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
+      const fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+      prog = gl.createProgram();
+      gl.attachShader(prog, vs); gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+      gl.useProgram(prog);
+
+      const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+      const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(prog, 'aPos');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+      function makeTex(unit) {
+        const tex = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        return tex;
+      }
+      bgTex = makeTex(0); fgTex = makeTex(1);
+      ['u_bgTex','u_fgTex','u_res','u_time','u_act','u_p0','u_p1','u_p2','u_p3','u_p4'].forEach(k => {
+        U[k] = gl.getUniformLocation(prog, k);
+      });
+      gl.uniform1i(U.u_bgTex, 0);
+      gl.uniform1i(U.u_fgTex, 1);
+      gl.viewport(0, 0, W, H);
+    } catch (e) {
+      console.error('WebGL2 init error:', e);
+      prog = null;
+    }
+  }
+
+  const ASPECT = W / H;
+  function pxToX(px) { return ((px / W) - 0.5) * ASPECT; }
+  function pxToY(py) { return (py / H) - 0.5; }
+  function pxToS(ps) { return ps / H; }
+
+  const scrubber = document.getElementById('scrubber');
+  const hudReadout = document.getElementById('hud-readout');
+  let curFrame = 0;
+
+  window.setFrame = function setFrame(f) {
+    const frame = Math.max(0, Math.min(TOTAL_FRAMES - 1, Math.round(Number(f) || 0)));
+    curFrame = frame;
+    const t = frame / FPS;
+
+    bg.clearRect(0, 0, W, H);
+    fg.clearRect(0, 0, W, H);
+
+    let act = 1;
+    let p0 = [0, 0, 0.1, 0.1];
+    let p1 = [10, 10, 0.05, 0.05];
+    let p2 = [10, 10, 0.05, 0.05];
+    let p3 = [0, 0, -2.0, 0];
+    let p4 = [0.044, 6.0, 0, 0.042];
+
+    const openBlack = 1.0 - smootherstep(0.0, 0.36, t);
+    const closeBlack = smootherstep(23.58, 23.98, t);
+    let fadeBlack = Math.max(openBlack, closeBlack);
+
+    if (t < 4.6) {
+      // ACT 1: ⌘ + Space Keycaps Press & Fuse into Raycast Liquid Glass Command Bar
+      act = 1;
+      drawTahoeDesktopBg(t);
+
+      const enter = spring(t / 0.85, 10.0, 0.74);
+      const keyPress = Math.exp(-Math.pow((t - 1.38) / 0.22, 2.0));
+      const morphP = spring((t - 1.85) / 1.05, 9.2, 0.70);
+
+      // Before morph: ⌘ keycap (left) & Space pill (right). After morph: ONE seamless unified 1020x98 Command Bar!
+      const baseY = H * 0.5 + (1 - enter) * 110 + keyPress * 10;
+      const fuse = smoothstep(0.35, 1.0, morphP);
+      const cmdX = lerp(W * 0.5 - 230, W * 0.5, fuse);
+      const spcX = lerp(W * 0.5 + 115, W * 0.5, fuse);
+
+      const cmdHX = lerp(74, 510, morphP) * clamp01(enter * 1.1);
+      const cmdHY = lerp(74, 49, morphP) * clamp01(enter * 1.1);
+      const shrinkSpc = 1.0 - smoothstep(0.60, 0.96, morphP);
+      const spcHX = lerp(215, 220, morphP) * clamp01(enter * 1.1) * shrinkSpc;
+      const spcHY = lerp(74, 44, morphP) * clamp01(enter * 1.1) * shrinkSpc;
+      const blendK = 0.036 * shrinkSpc;
+
+      const barW = lerp(520, 1020, morphP);
+      drawAct1Foreground(t, keyPress, morphP, lerp(W * 0.5 - 230, W * 0.5 - 120, morphP), baseY, lerp(W * 0.5 + 115, W * 0.5 + 120, morphP), baseY, barW);
+
+      p0 = [pxToX(cmdX), pxToY(baseY), pxToS(cmdHX), pxToS(cmdHY)];
+      p1 = [pxToX(spcX), pxToY(baseY), pxToS(spcHX), pxToS(spcHY)];
+      p2 = [blendK, 0, 0, 0];
+      p3 = [keyPress * 0.85, Math.sin(t * 0.8) * 0.65, -2.0, 0.0];
+      p4 = [0.044, 8.0, fadeBlack, pxToS(lerp(36, 48, morphP))];
+
+    } else if (t < 10.6) {
+      // ACT 2: Live Calculator -> Quick AI Liquid Glass Sheet Unfolding
+      act = 2;
+      drawTahoeDesktopBg(t);
+
+      const calcExp = spring((t - 5.20) / 0.75, 10.0, 0.74);
+      const aiExp = spring((t - 7.65) / 0.80, 9.6, 0.72);
+      // Height: 98 -> 332 (Calc) -> 418 (Quick AI)
+      const panelW = 1020;
+      const panelH = 98 + calcExp * 234 + aiExp * 86;
+      const panelX = W * 0.5;
+      const panelY = lerp(H * 0.5, H * 0.5 + 16, calcExp);
+
+      drawAct2Foreground(t, panelX, panelY, panelW, panelH);
+
+      const aiPulse = Math.exp(-Math.pow((t - 7.75) / 0.35, 2.0));
+      p0 = [pxToX(panelX), pxToY(panelY), pxToS(panelW * 0.5), pxToS(panelH * 0.5)];
+      p3 = [aiPulse * 0.55, lerp(-0.85, 0.95, smootherstep(4.6, 10.4, t)), -2.0, 0.0];
+      p4 = [0.042, 14.5, fadeBlack, pxToS(38)];
+
+    } else if (t < 15.6) {
+      // ACT 3: Three Floating Liquid Glass Power Modules + Fluted Curtain Transition
+      act = 3;
+      drawAct3Background(t);
+
+      const lt = t - 10.6;
+      const e1 = spring((lt - 0.05) / 0.85, 9.6, 0.74);
+      const e2 = spring((lt - 0.18) / 0.85, 9.6, 0.74);
+      const e3 = spring((lt - 0.32) / 0.85, 9.6, 0.74);
+
+      const drift = Math.sin(lt * 0.72) * 14;
+      const c1X = W * 0.5 - 486 + drift * 0.6;
+      const c2X = W * 0.5 + drift * 0.85;
+      const c3X = W * 0.5 + 486 + drift * 1.1;
+
+      const c1Y = lerp(H + 220, 560, e1) + Math.sin(lt * 1.0) * 7;
+      const c2Y = lerp(H + 220, 560, e2) + Math.cos(lt * 1.0) * 7;
+      const c3Y = lerp(H + 220, 560, e3) + Math.sin(lt * 1.0 + 1.4) * 7;
+
+      drawAct3Foreground(t, c1X, c1Y, c2X, c2Y, c3X, c3Y);
+
+      const fluteSweep = t > 14.90 ? lerp(-1.15, 0.05, smootherstep(14.90, 15.60, t)) : -2.0;
+
+      p0 = [pxToX(c1X), pxToY(c1Y), pxToS(222), pxToS(236)];
+      p1 = [pxToX(c2X), pxToY(c2Y), pxToS(222), pxToS(236)];
+      p2 = [pxToX(c3X), pxToY(c3Y), pxToS(222), pxToS(236)];
+      p3 = [0, lerp(-1.1, 1.15, smootherstep(11.0, 14.8, t)), fluteSweep, 0.0];
+      p4 = [0.038, 15.5, fadeBlack, 0.056];
+
+    } else if (t < 20.2) {
+      // ACT 4: Midnight Dark Mode Raycast Pro Execute & Ship
+      act = 4;
+      const lt = t - 15.6;
+
+      const press1 = Math.exp(-Math.pow((t - 16.95) / 0.36, 2.0));
+      const press2 = Math.exp(-Math.pow((t - 18.42) / 0.42, 2.0));
+      const pressPulse = clamp01(press1 * 0.95 + press2 * 0.90);
+      const deployP = smootherstep(16.90, 18.38, t);
+
+      drawAct4Background(t, pressPulse);
+
+      const barIn = spring(lt / 0.80, 10.0, 0.74);
+      const barX = W * 0.5;
+      const barY = lerp(H * 0.44 + 80, 448, barIn);
+      const barW = 1020;
+      const btnY = lerp(H * 0.70 + 100, 696, spring((lt - 0.12) / 0.85, 9.6, 0.72));
+
+      drawAct4Foreground(t, pressPulse, deployP, barX, barY, barW, btnY);
+
+      const fluteSweep = t < 16.25 ? lerp(0.05, 1.25, smootherstep(15.60, 16.25, t)) : -2.0;
+      const btnR = 88 * (1.0 + 0.06 * pressPulse);
+
+      p0 = [pxToX(barX), pxToY(barY), pxToS(barW * 0.5), pxToS(54)];
+      p1 = [pxToX(W * 0.5), pxToY(btnY), pxToS(btnR), 0];
+      p3 = [pressPulse, lerp(-0.85, 0.95, smootherstep(16.0, 19.6, t)), fluteSweep, 1.0];
+      p4 = [0.046, 8.5, fadeBlack, 0.05];
+
+    } else {
+      // ACT 5: Serene Studio Alabaster + Iridescent Raycast Crystal Squircle Finale
+      act = 5;
+      const lt = t - 20.2;
+      drawAct5Background(t);
+      drawAct5Foreground(t);
+
+      const mergeP = smootherstep(20.22, 21.25, t);
+      const orbitR = lerp(240, 0, mergeP);
+      const ang = lt * 3.1;
+      const cx = W * 0.5, cy = H * 0.40;
+
+      const halfS = lerp(74, 118, spring((t - 20.30) / 1.05, 9.4, 0.72));
+      const satR = lerp(58, 16, mergeP) * (1.0 - smoothstep(21.10, 21.45, t));
+
+      p0 = [pxToX(cx), pxToY(cy), pxToS(halfS), pxToS(halfS)];
+      p1 = [pxToX(cx + Math.cos(ang) * orbitR), pxToY(cy + Math.sin(ang) * orbitR * 0.65), pxToS(satR), 0];
+      p2 = [pxToX(cx - Math.cos(ang) * orbitR), pxToY(cy - Math.sin(ang) * orbitR * 0.65), pxToS(satR), 0];
+      p3 = [0, lerp(-1.0, 1.1, smootherstep(20.5, 23.4, t)), -2.0, 0.0];
+      p4 = [0.052, 5.5, fadeBlack, 0.062];
+    }
+
+    if (gl && prog) {
+      gl.useProgram(prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, bgTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bgCanvas);
+
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, fgTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, fgCanvas);
+
+      gl.uniform2f(U.u_res, W, H);
+      gl.uniform1f(U.u_time, t);
+      gl.uniform1i(U.u_act, act);
+      gl.uniform4f(U.u_p0, p0[0], p0[1], p0[2], p0[3]);
+      gl.uniform4f(U.u_p1, p1[0], p1[1], p1[2], p1[3]);
+      gl.uniform4f(U.u_p2, p2[0], p2[1], p2[2], p2[3]);
+      gl.uniform4f(U.u_p3, p3[0], p3[1], p3[2], p3[3]);
+      gl.uniform4f(U.u_p4, p4[0], p4[1], p4[2], p4[3]);
+
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.flush();
+    }
+
+    if (!IS_CAPTURE) {
+      scrubber.value = String(frame);
+      hudReadout.textContent = 'f' + String(frame).padStart(4, '0') + ' / ' + t.toFixed(2).padStart(5, '0') + 's';
+    }
+  };
+
+  window.setFrame(0);
+
+  if (!IS_CAPTURE) {
+    let playing = true, lastTs = performance.now(), acc = 0;
+    const btn = document.getElementById('btn-play');
+    btn.addEventListener('click', () => {
+      playing = !playing; btn.textContent = playing ? 'Pause' : 'Play'; lastTs = performance.now();
+    });
+    scrubber.addEventListener('input', () => {
+      playing = false; btn.textContent = 'Play'; window.setFrame(parseInt(scrubber.value, 10));
+    });
+    function loop(now) {
+      if (playing) {
+        acc += (now - lastTs) / 1000; lastTs = now;
+        const step = 1 / FPS;
+        if (acc >= step) {
+          const adv = Math.floor(acc / step); acc -= adv * step;
+          window.setFrame((curFrame + adv) % TOTAL_FRAMES);
+        }
+      } else { lastTs = now; }
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  }
+})();
+</script>
+</body>
+</html>

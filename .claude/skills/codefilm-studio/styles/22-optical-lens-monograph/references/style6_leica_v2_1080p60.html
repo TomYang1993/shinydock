@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Style 6 v2 — Leica Wetzlar Optical Monograph (1080p 60fps)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background: #080809;
+  }
+  canvas#gl {
+    display: block;
+    width: 1920px; height: 1080px;
+  }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  const W = 1920, H = 1080, FPS = 60, TOTAL_FRAMES = 1380; // 23.00s matching both uploaded scores
+
+  // Act timestamps locked to both Track A (92.1 BPM) & Track B (96.4 BPM)
+  const T_ACT2    = 4.30;  // Macro Black-Paint Brass Shutter-Speed Dial (M11 Monochrom homage)
+  const T_ACT3    = 8.20;  // Floating Aspherical Glass Lens Stack over Sunlit Oak (Q3 43 homage)
+  const T_ACT4A   = 13.20; // Optical Rangefinder Viewfinder focusing on B&W Sandstone Canyon
+  const T_SHUTTER = 16.18; // Mechanical Cloth Shutter Click + 2-frame Blackout!
+  const T_ACT4B   = 16.28; // Museum Fine-Art Silver-Gelatin Gallery Monograph Spread!
+  const T_ACT5    = 19.35; // Wetzlar Crimson-Dot Luxury Sign-Off
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lerp(a, b, x) { return a + (b - a) * x; }
+  function smoothstep(a, b, x) {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+  function easeOutCubic(x) { const t = clamp(x, 0, 1); return 1 - Math.pow(1 - t, 3); }
+  function easeInOutCubic(x) {
+    const t = clamp(x, 0, 1);
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  // =========================================================================
+  // 1. STATIC ENGRAVED LENS RING & BRASS SHUTTER DIAL TEXTURES (1024 x 1024)
+  // =========================================================================
+  // A) Summilux Front Lens Bezel Engraving Ring Texture (Act 1)
+  const ringCanvas = document.createElement("canvas");
+  ringCanvas.width = 1024; ringCanvas.height = 1024;
+  const rctx = ringCanvas.getContext("2d");
+  function buildLensRingTex() {
+    rctx.clearRect(0, 0, 1024, 1024);
+    const cx = 512, cy = 512, rad = 398;
+    const text = "SUMMILUX-M  1:1.4/50  ASPH.     ·     LEITZ  WETZLAR     ·     E46  GERMANY     ·     ";
+    rctx.save();
+    rctx.translate(cx, cy);
+    rctx.font = "600 22px 'Helvetica Neue', sans-serif";
+    rctx.fillStyle = "rgba(232,228,220,0.88)";
+    rctx.textAlign = "center";
+    rctx.textBaseline = "middle";
+    const step = (Math.PI * 2) / text.length;
+    for (let i = 0; i < text.length; i++) {
+      rctx.save();
+      rctx.rotate(-Math.PI * 0.65 + i * step);
+      rctx.fillText(text[i], 0, -rad);
+      rctx.restore();
+    }
+    // Fine concentric machined thread rings on bezel
+    rctx.strokeStyle = "rgba(255,255,255,0.08)";
+    rctx.lineWidth = 1.5;
+    for (const rr of [345, 362, 434, 448, 464]) {
+      rctx.beginPath(); rctx.arc(0, 0, rr, 0, Math.PI * 2); rctx.stroke();
+    }
+    rctx.restore();
+  }
+  buildLensRingTex();
+
+  // B) Leica M11 Monochrom Brass Shutter-Speed Dial Engraving Texture (Act 2)
+  const dialCanvas = document.createElement("canvas");
+  dialCanvas.width = 1024; dialCanvas.height = 1024;
+  const dctx = dialCanvas.getContext("2d");
+  function buildShutterDialTex() {
+    dctx.fillStyle = "#101012";
+    dctx.fillRect(0, 0, 1024, 1024);
+    const cx = 512, cy = 512;
+    // Subtle circular brushed brass micro-rings
+    for (let r = 30; r < 490; r += 4) {
+      dctx.strokeStyle = (r % 8 === 0) ? "rgba(255,255,255,0.025)" : "rgba(0,0,0,0.04)";
+      dctx.lineWidth = 1.5;
+      dctx.beginPath(); dctx.arc(cx, cy, r, 0, Math.PI * 2); dctx.stroke();
+    }
+    // Classic Leica M engraved shutter stops arranged cleanly around dial perimeter!
+    const stops = ["A", "4000", "2000", "1000", "500", "250", "125", "60", "30", "15", "8", "B"];
+    dctx.textAlign = "center";
+    dctx.textBaseline = "middle";
+    for (let i = 0; i < stops.length; i++) {
+      const a = (i / stops.length) * Math.PI * 2;
+      dctx.save();
+      dctx.translate(cx, cy);
+      dctx.rotate(a);
+      const s = stops[i];
+      dctx.font = (s.length >= 4) ? "600 44px 'Helvetica Neue', sans-serif" : "600 50px 'Helvetica Neue', sans-serif";
+      // Classic Leica red 'A' auto stop, crisp white-enamel manual stops!
+      dctx.fillStyle = (s === "A") ? "#D9141E" : "#ECEAE4";
+      dctx.fillText(s, 0, -345);
+      // Small engraved tick dot outside each stop
+      dctx.beginPath();
+      dctx.arc(0, -424, 6, 0, Math.PI * 2);
+      dctx.fillStyle = (s === "A") ? "#D9141E" : "rgba(236,234,228,0.65)";
+      dctx.fill();
+      dctx.restore();
+    }
+    // Center recessed spindle ring
+    dctx.strokeStyle = "rgba(255,255,255,0.12)";
+    dctx.lineWidth = 3;
+    dctx.beginPath(); dctx.arc(cx, cy, 145, 0, Math.PI * 2); dctx.stroke();
+  }
+  buildShutterDialTex();
+
+  // =========================================================================
+  // 2. OVERLAY & GALLERY MONOGRAPH CANVAS (1920 x 1080)
+  // =========================================================================
+  const ovCanvas = document.createElement("canvas");
+  ovCanvas.width = W; ovCanvas.height = H;
+  const ctx = ovCanvas.getContext("2d");
+
+  function drawRedDot(x, y, r) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = "#D9141E";
+    ctx.fill();
+    // Subtle enameled specular sheen on red badge
+    const g = ctx.createRadialGradient(x - r * 0.28, y - r * 0.28, r * 0.05, x, y, r);
+    g.addColorStop(0, "rgba(255,255,255,0.34)");
+    g.addColorStop(0.55, "rgba(255,255,255,0.0)");
+    g.addColorStop(1, "rgba(0,0,0,0.22)");
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function renderOverlay(t, dialStopIdx) {
+    ctx.clearRect(0, 0, W, H);
+
+    // Subtle Wetzlar gallery top metadata in Acts 1-3 (ultra-restrained, whisper clean)
+    if (t < T_ACT4A) {
+      const isLight = t >= T_ACT3;
+      const col = isLight ? "rgba(28,26,24,0.48)" : "rgba(240,238,232,0.45)";
+      ctx.font = "500 12px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = col;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+      const lbl =
+        t < T_ACT2 ? "I.  APERTURE  ·  9-BLADE IRIS  f/16 → f/1.4" :
+        t < T_ACT3 ? "II.  MECHANICS  ·  BLACK-PAINT BRASS DIAL" :
+                     "III.  OPTICS  ·  5 ASPHERICAL GLASS ELEMENTS";
+      ctx.fillText(lbl, 62, 46);
+
+      ctx.textAlign = "right";
+      ctx.fillText("OPTIK M  ·  WETZLAR", W - 62, 46);
+
+      // In Act 2, display live active shutter stop subtly in bottom-right
+      if (t >= T_ACT2 && t < T_ACT3) {
+        const stopLabels = ["1/2000s", "1/1000s", "1/500s", "1/250s", "1/125s", "1/60s"];
+        const curLbl = stopLabels[clamp(Math.floor(dialStopIdx), 0, stopLabels.length - 1)];
+        ctx.font = "300 32px 'Helvetica Neue', sans-serif";
+        ctx.fillStyle = "rgba(242,240,234,0.84)";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(curLbl, W - 62, H - 56);
+        ctx.font = "500 11px 'SF Mono', 'Menlo', monospace";
+        ctx.fillStyle = "rgba(242,240,234,0.42)";
+        ctx.fillText("SHUTTER SPEED  ·  MANUAL", W - 62, H - 96);
+      }
+
+      // In Act 3, minimal optical engineering callout bottom-left over sunlit oak
+      if (t >= T_ACT3) {
+        ctx.textAlign = "left";
+        ctx.textBaseline = "bottom";
+        ctx.font = "300 30px 'Georgia', serif";
+        ctx.fillStyle = "rgba(28,26,24,0.82)";
+        ctx.fillText("Five elements. Pure glass.", 62, H - 62);
+        ctx.font = "500 11px 'SF Mono', 'Menlo', monospace";
+        ctx.fillStyle = "rgba(28,26,24,0.45)";
+        ctx.fillText("APO-SUMMILUX  50MM  1:1.4  ASPH.", 62, H - 98);
+      }
+      return;
+    }
+
+    // Act 4A (13.20 - 16.18s): ICONIC LEICA OPTICAL RANGEFINDER BRIGHTLINE VIEWFINDER!
+    if (t >= T_ACT4A && t < T_SHUTTER) {
+      const lt = t - T_ACT4A;
+      const focusErr = clamp(1.0 - easeOutCubic(lt / 2.45), 0, 1);
+
+      // Subtle dark optical viewfinder peripheral mask outside 50mm brightline
+      const fx = 280, fy = 128, fw = W - 560, fh = H - 256;
+
+      // Illuminated crisp white Leica 50mm brightline corner brackets!
+      ctx.save();
+      ctx.strokeStyle = "rgba(250,248,242,0.92)";
+      ctx.lineWidth = 2.6;
+      const bl = 96;
+      // 4 corners
+      const corners = [
+        [fx, fy, 1, 1], [fx + fw, fy, -1, 1],
+        [fx, fy + fh, 1, -1], [fx + fw, fy + fh, -1, -1]
+      ];
+      for (const [cx, cy, dx, dy] of corners) {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + dy * bl);
+        ctx.lineTo(cx, cy);
+        ctx.lineTo(cx + dx * bl, cy);
+        ctx.stroke();
+      }
+      // Mid-edge brightline ticks (classic Leica M frameline segments!)
+      ctx.beginPath();
+      ctx.moveTo(W * 0.5 - 32, fy); ctx.lineTo(W * 0.5 + 32, fy);
+      ctx.moveTo(W * 0.5 - 32, fy + fh); ctx.lineTo(W * 0.5 + 32, fy + fh);
+      ctx.moveTo(fx, H * 0.5 - 26); ctx.lineTo(fx, H * 0.5 + 26);
+      ctx.moveTo(fx + fw, H * 0.5 - 26); ctx.lineTo(fx + fw, H * 0.5 + 26);
+      ctx.stroke();
+
+      // Center illuminated rangefinder split-focusing patch frame
+      const pw = 112, ph = 82;
+      ctx.strokeStyle = focusErr < 0.02 ? "rgba(217,20,30,0.92)" : "rgba(250,248,242,0.58)";
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(W * 0.5 - pw * 0.5, H * 0.5 - ph * 0.5, pw, ph);
+
+      // Bottom Leica Red LED Viewfinder Exposure Readout (classic M11 red numeric display!)
+      ctx.font = "600 18px 'SF Mono', 'Menlo', monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const locked = focusErr < 0.02;
+      ctx.fillStyle = "#E8262F";
+      ctx.fillText(
+        locked ? "●   1/500     f/1.4     ISO 125     [50mm]" : "▸   1/500     f/1.4     ISO 125     [50mm]",
+        W * 0.5,
+        fy + fh + 48
+      );
+      ctx.restore();
+      return;
+    }
+
+    // 2-Frame Mechanical Cloth Shutter Blackout (16.18 - 16.28s)
+    if (t >= T_SHUTTER && t < T_ACT4B) {
+      ctx.fillStyle = "#030303";
+      ctx.fillRect(0, 0, W, H);
+      return;
+    }
+
+    // Act 4B (16.28 - 19.35s): MUSEUM FINE-ART SILVER-GELATIN MONOGRAPH SPREAD!
+    // NOTE: WebGL2 renders the crisp frozen B&W sandstone print inside the exact gallery mat window (x: 112..1182, y: 120..885),
+    // and this overlay paints the warm museum rag archival page AROUND that transparent print aperture!
+    if (t >= T_ACT4B && t < T_ACT5) {
+      const px = 118, py = 122, pw = 1054, ph = 744;
+      // Fill warm archival rag paper AROUND the transparent print window
+      ctx.fillStyle = "#F2EFE8";
+      ctx.fillRect(0, 0, W, py);                  // top
+      ctx.fillRect(0, py + ph, W, H - (py + ph)); // bottom
+      ctx.fillRect(0, py, px, ph);                // left
+      ctx.fillRect(px + pw, py, W - (px + pw), ph); // right
+
+      // Subtle museum mat recessed bevel around B&W silver-gelatin photograph
+      ctx.strokeStyle = "rgba(25,24,22,0.18)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px - 1, py - 1, pw + 2, ph + 2);
+      ctx.strokeStyle = "rgba(25,24,22,0.06)";
+      ctx.lineWidth = 8;
+      ctx.strokeRect(px - 5, py - 5, pw + 10, ph + 10);
+
+      // Subtle print caption tucked directly underneath the photograph
+      ctx.font = "500 12px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = "rgba(28,27,25,0.52)";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText("PLATE IV  —  STAR DUNE CREST, NAMIB", px, py + ph + 24);
+      ctx.textAlign = "right";
+      ctx.fillText("SILVER GELATIN ARCHIVAL PRINT  ·  1:1.4", px + pw, py + ph + 24);
+
+      // Right-hand Editorial Monograph Essay Column
+      const rx = px + pw + 82;
+      const lt = t - T_ACT4B;
+      const ta = smoothstep(0.08, 0.55, lt);
+      ctx.save();
+      ctx.globalAlpha = ta;
+
+      // Tiny crimson red dot marker above pull-quote
+      drawRedDot(rx + 8, py + 84, 7.5);
+      ctx.font = "600 12px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = "rgba(28,27,25,0.52)";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText("MONOGRAPH  ·  WETZLAR", rx + 28, py + 84);
+
+      // Refined luxury Leica editorial serif quote
+      ctx.font = "italic 400 50px 'Georgia', serif";
+      ctx.fillStyle = "#18181A";
+      ctx.fillText("A symphony in", rx, py + 206);
+      ctx.fillText("light and shadow.", rx, py + 268);
+
+      // Hairline divider
+      ctx.fillStyle = "rgba(24,24,26,0.22)";
+      ctx.fillRect(rx, py + 332, 420, 1.5);
+
+      // EXIF Technical Specification Block
+      const specs = [
+        ["CAMERA",   "M11 MONOCHROM"],
+        ["LENS",     "SUMMILUX-M 50 f/1.4 ASPH."],
+        ["EXPOSURE", "1/500 sec  ·  f/1.4  ·  ISO 125"],
+        ["SENSOR",   "60 MP PURE MONOCHROME"]
+      ];
+      for (let i = 0; i < specs.length; i++) {
+        const sy = py + 392 + i * 54;
+        ctx.font = "600 11px 'SF Mono', 'Menlo', monospace";
+        ctx.fillStyle = "rgba(24,24,26,0.44)";
+        ctx.fillText(specs[i][0], rx, sy);
+        ctx.font = "500 18px 'Helvetica Neue', sans-serif";
+        ctx.fillStyle = "#1B1B1D";
+        ctx.fillText(specs[i][1], rx, sy + 20);
+      }
+
+      ctx.restore();
+      return;
+    }
+
+    // Act 5 (19.35 - 23.00s): ICONIC WETZLAR RED-DOT LUXURY SIGN-OFF!
+    if (t >= T_ACT5) {
+      const lt = t - T_ACT5;
+      const a = smoothstep(0.0, 0.55, lt) * (1.0 - smoothstep(2.75, 3.60, lt));
+      ctx.fillStyle = "#0B0B0C";
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.save();
+      ctx.globalAlpha = clamp(a, 0, 1);
+
+      // Iconic Centered Wetzlar Crimson Optical Dot
+      drawRedDot(W * 0.5, H * 0.415, 36);
+
+      // Refined ultra-clean hairline script/serif wordmark inside/below dot
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "italic 600 22px 'Georgia', serif";
+      ctx.fillStyle = "#FAF8F4";
+      ctx.fillText("Optik", W * 0.5, H * 0.417);
+
+      ctx.font = "300 46px 'Helvetica Neue', sans-serif";
+      ctx.fillStyle = "#F2EFE9";
+      ctx.fillText("O P T I K   M   ·   W E T Z L A R", W * 0.5, H * 0.545);
+
+      ctx.font = "400 15px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = "rgba(242,239,233,0.46)";
+      ctx.fillText("DAS WESENTLICHE   ·   SUMMILUX 50MM  1:1.4  ASPH.", W * 0.5, H * 0.612);
+
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // 3. WEBGL2 4-WORLD 3D LEICA OPTICAL & MONOCHROME RAYMARCHER
+  // =========================================================================
+  const glCanvas = document.getElementById("gl");
+  const gl = glCanvas.getContext("webgl2", {
+    antialias: false, alpha: false, preserveDrawingBuffer: true
+  });
+  if (!gl) throw new Error("WebGL2 unavailable");
+
+  const VERT_SRC = `#version 300 es
+  in vec2 aPos;
+  out vec2 vUv;
+  void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+  }`;
+
+  // ZERO GLSL reserved words (no active, sample, input, output, filter, smooth, lerp)
+  const FRAG_SRC = `#version 300 es
+  precision highp float;
+
+  in vec2 vUv;
+  out vec4 fragColor;
+
+  uniform sampler2D u_ringTex;
+  uniform sampler2D u_dialTex;
+  uniform sampler2D u_overlayTex;
+  uniform float u_time;
+  uniform int u_world;        // 1=9-Blade Iris, 2=Brass Dial 3D, 3=Aspherical Glass Stack, 4=B&W Canyon, 5=Gallery Print, 0=Lockup
+  uniform float u_prog;       // 0..1 scene progress
+  uniform float u_dialAngle;  // mechanical step-clicked brass shutter dial angle
+  uniform float u_focusErr;   // 1..0 split-image rangefinder alignment error
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x),
+      mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), f.x),
+      f.y
+    );
+  }
+
+  float fbm2(vec2 p) {
+    float v = 0.0, a = 0.5;
+    for (int i = 0; i < 4; i++) {
+      v += a * noise2(p);
+      p = p * 2.05 + vec2(9.2, 5.7);
+      a *= 0.5;
+    }
+    return v;
+  }
+
+  float sdBox(vec3 p, vec3 b) {
+    vec3 q = abs(p) - b;
+    return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
+  }
+
+  float sdRoundBox(vec3 p, vec3 b, float r) {
+    vec3 q = abs(p) - b + vec3(r);
+    return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
+  }
+
+  float sdCylY(vec3 p, float r, float h) {
+    vec2 d = abs(vec2(length(p.xz), p.y)) - vec2(r, h);
+    return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
+  }
+
+  mat2 rot2(float a) {
+    float c = cos(a), s = sin(a);
+    return mat2(c, -s, s, c);
+  }
+
+  // =========================================================================
+  // WORLD 1: LEICA Q3 9-BLADE MECHANICAL IRIS & MULTI-COATED OPTICS
+  // =========================================================================
+  vec3 renderIris(vec2 ndc, float prog) {
+    float zoom = mix(0.88, 1.04, prog);
+    vec2 p = ndc / zoom;
+    float r = length(p);
+    float ang = atan(p.y, p.x);
+
+    // Deep pitch-black matte anodized Leica lens barrel backdrop
+    vec3 col = vec3(0.015, 0.016, 0.018);
+
+    // Outer stepped machined matte-black anodized lens barrel rings
+    float barrelMask = smoothstep(0.96, 0.94, r);
+    float stepRing = 0.5 + 0.5 * sin(r * 68.0);
+    float brushed = 0.92 + 0.08 * sin(r * 420.0);
+    // Soft overhead Wetzlar grazing light illuminating upper-left curve of barrel
+    float lightRim = max(dot(normalize(p + vec2(1e-4)), normalize(vec2(-0.45, 0.85))), 0.0);
+    vec3 barrelCol = vec3(0.045, 0.047, 0.052) * brushed * (0.55 + 0.85 * pow(lightRim, 2.2));
+    barrelCol += vec3(0.16, 0.165, 0.175) * smoothstep(0.88, 0.94, stepRing) * smoothstep(0.54, 0.92, r) * (0.3 + 0.7 * lightRim);
+
+    // Rotating engraved lens bezel ring sampling u_ringTex! (flip Y to match top-down Canvas 2D!)
+    if (r > 0.52 && r < 0.93) {
+      vec2 ruv = (rot2(-prog * 0.28) * p) / 1.86 + 0.5;
+      ruv.y = 1.0 - ruv.y;
+      vec4 eng = texture(u_ringTex, clamp(ruv, 0.0, 1.0));
+      barrelCol = mix(barrelCol, eng.rgb * (0.65 + 0.55 * lightRim), eng.a * 0.92);
+    }
+    col = mix(col, barrelCol, barrelMask);
+
+    // Inner Optical Element Glass Chamber (r < 0.53)
+    if (r < 0.53) {
+      // Smoothly opening 9-blade polygonal mechanical iris aperture (f/16 -> f/1.4!)
+      float openP = smoothstep(0.05, 0.88, prog);
+      float apRad = mix(0.055, 0.425, openP);
+
+      // Exact 9-blade curved overlapping iris geometry (intersection of 9 half-planes -> MAX!)
+      float nBlades = 9.0;
+      float sector = 6.2831853 / nBlades;
+      float rotIris = openP * 0.55;
+      float maxBlade = -1e5;
+      float bladeIdx = 0.0;
+      for (int i = 0; i < 9; i++) {
+        float a = float(i) * sector + rotIris;
+        vec2 nrm = vec2(cos(a), sin(a));
+        vec2 tanV = vec2(-nrm.y, nrm.x);
+        float dLine = dot(p, nrm) - apRad;
+        float curve = -0.06 * dot(p, tanV) * dot(p, tanV);
+        float d = dLine + curve;
+        if (d > maxBlade) { maxBlade = d; bladeIdx = float(i); }
+      }
+
+      if (maxBlade > 0.0) {
+        // Crisp visible matte-steel Leica 9-blade iris diaphragm (direct Q3 Row 1 homage!)
+        float bladeSeam = 0.0;
+        for (int i = 0; i < 9; i++) {
+          float a = float(i) * sector + rotIris + 0.32;
+          vec2 dir = vec2(cos(a), sin(a));
+          float dSeam = abs(dot(p - dir * apRad * 0.88, vec2(-dir.y, dir.x)));
+          float fwd = dot(p - dir * apRad * 0.88, dir);
+          if (fwd > 0.0) bladeSeam = max(bladeSeam, smoothstep(0.009, 0.0015, dSeam));
+        }
+        float radialBrush = 0.92 + 0.08 * sin(r * 260.0 + bladeIdx * 1.7);
+        float bShade = (0.14 + 0.045 * sin(bladeIdx * 2.1 + 1.0) + 0.11 * pow(lightRim, 1.8)) * radialBrush;
+        vec3 bladeCol = vec3(bShade, bShade * 1.01, bShade * 1.04);
+        // Razor-crisp bright machined steel inner iris aperture rim!
+        bladeCol += vec3(0.28, 0.29, 0.31) * smoothstep(0.012, 0.0, maxBlade);
+        bladeCol *= (1.0 - 0.68 * bladeSeam);
+        col = bladeCol;
+      } else {
+        // Deep optical chamber behind open aperture (subtle emerald-violet rear reflection)
+        float depthGlow = exp(-r * 4.2) * 0.10;
+        col = vec3(0.008, 0.012, 0.015) + vec3(0.06, 0.18, 0.14) * depthGlow;
+      }
+
+      // Convex Front Multi-Coated Aspherical Optical Glass Dome over entire r < 0.53!
+      float zGlass = sqrt(max(0.0, 0.53 * 0.53 - r * r));
+      vec3 gn = normalize(vec3(p, zGlass * 1.35));
+      float fres = pow(1.0 - max(gn.z, 0.0), 3.4);
+
+      // Refined Leica emerald-green & violet curved anti-reflective coating glints (non-obscuring!)
+      float glint1 = pow(max(dot(gn, normalize(vec3(-0.62, 0.68, 0.38))), 0.0), 64.0);
+      float glint2 = pow(max(dot(gn, normalize(vec3( 0.65, -0.52, 0.54))), 0.0), 48.0);
+      vec3 coatGreen = vec3(0.16, 0.78, 0.58) * glint1 * 0.62;
+      vec3 coatViolet = vec3(0.58, 0.22, 0.72) * glint2 * 0.35;
+      vec3 rimSpec = vec3(0.85, 0.90, 0.95) * fres * 0.28 * (0.4 + 0.6 * lightRim);
+
+      float lip = smoothstep(0.515, 0.526, r) * smoothstep(0.534, 0.526, r);
+      col += coatGreen + coatViolet + rimSpec + vec3(0.35) * lip * (0.4 + 0.6 * lightRim);
+    }
+
+    return col;
+  }
+
+  // =========================================================================
+  // WORLD 2: LEICA M11 MONOCHROM BLACK-PAINT BRASS SHUTTER DIAL 3D MACRO
+  // =========================================================================
+  vec2 mapCameraTop(vec3 p) {
+    // Leica M11 curved pill-ended brass top plate + vulcanite leatherette lower body
+    float topPlate = sdRoundBox(p - vec3(0.0, -0.18, 0.0), vec3(1.55, 0.18, 0.62), 0.025);
+    float bodyLower = sdRoundBox(p - vec3(0.0, -0.65, 0.0), vec3(1.54, 0.36, 0.61), 0.02);
+    // Subtle chamfer groove dividing brass top-plate and leatherette grip
+    vec2 res = (topPlate < bodyLower) ? vec2(topPlate, 1.0) : vec2(bodyLower, 2.0);
+
+    // Classic Leica M Knurled Brass Shutter-Speed Dial sitting at (-0.18, 0.06, -0.02)
+    vec3 dp = p - vec3(-0.18, 0.065, -0.02);
+    float da = atan(dp.z, dp.x) + u_dialAngle;
+    float knurl = 0.0045 * sin(da * 40.0) * smoothstep(0.065, 0.042, dp.y);
+    float dDial = sdCylY(dp, 0.285 + knurl, 0.068) - 0.006;
+    if (dDial < res.x) res = vec2(dDial, 3.0);
+
+    // Machined Shutter Release Collar & Button at (0.38, 0.075, -0.02)
+    vec3 sp = p - vec3(0.38, 0.055, -0.02);
+    float dCollar = sdCylY(sp, 0.135, 0.055) - 0.006;
+    float dBtn = sdCylY(sp - vec3(0.0, 0.065, 0.0), 0.078, 0.045) - 0.006;
+    float dRel = min(dCollar, dBtn);
+    if (dRel < res.x) res = vec2(dRel, 4.0);
+
+    // Small Leica White/Red Alignment Index Indicator right next to shutter dial
+    float dIdx = length(p - vec3(-0.18, 0.004, 0.305)) - 0.016;
+    if (dIdx < res.x) res = vec2(dIdx, 5.0);
+
+    return res;
+  }
+
+  vec3 renderBrassDial(vec2 ndc, float prog) {
+    // Intimate Leica M11 macro angle gliding softly across the clicking shutter dial!
+    vec3 ro = vec3(mix(-0.42, -0.08, prog), mix(0.68, 0.56, prog), mix(0.86, 0.78, prog));
+    vec3 ta = vec3(-0.12, 0.04, 0.0);
+    vec3 fwd = normalize(ta - ro);
+    vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+    vec3 up = cross(right, fwd);
+    vec3 rd = normalize(right * ndc.x + up * ndc.y + fwd * 2.15);
+
+    vec3 col = vec3(0.022, 0.023, 0.026) * (1.0 - 0.35 * length(ndc));
+    float t = 0.05;
+    float matId = -1.0;
+    for (int i = 0; i < 68; i++) {
+      vec3 p = ro + rd * t;
+      vec2 h = mapCameraTop(p);
+      if (h.x < 0.0008) { matId = h.y; break; }
+      t += h.x * 0.72;
+      if (t > 4.5) break;
+    }
+
+    if (matId > 0.0) {
+      vec3 p = ro + rd * t;
+      vec2 e = vec2(0.0015, -0.0015);
+      vec3 n = normalize(
+        e.xyy * mapCameraTop(p + e.xyy).x + e.yyx * mapCameraTop(p + e.yyx).x +
+        e.yxy * mapCameraTop(p + e.yxy).x + e.xxx * mapCameraTop(p + e.xxx).x
+      );
+
+      vec3 base = vec3(0.06, 0.062, 0.066);
+      float rough = 0.28;
+      float metal = 0.78;
+
+      if (matId < 1.5) {
+        // Matte black-paint brass top plate with subtle satin sheen
+        float micro = (hash12(floor(p.xz * 280.0)) - 0.5) * 0.02;
+        base = vec3(0.055, 0.056, 0.060) + micro;
+        rough = 0.26;
+        metal = 0.75;
+      } else if (matId < 2.5) {
+        // Tactile Leica vulcanite pebbled leatherette!
+        float pebble = noise2(p.xy * 55.0 + p.zy * 55.0);
+        n = normalize(n + vec3((pebble - 0.5) * 0.35, (pebble - 0.5) * 0.35, 0.0));
+        base = vec3(0.045, 0.045, 0.048);
+        rough = 0.52;
+        metal = 0.12;
+      } else if (matId < 3.5) {
+        // Engraved Brass Shutter-Speed Dial sampling u_dialTex!
+        vec2 dp = (p.xz - vec2(-0.18, -0.02)) / 0.285;
+        vec2 rdp = rot2(-u_dialAngle) * dp;
+        vec2 duv = rdp * 0.5 + 0.5;
+        vec3 dCol = texture(u_dialTex, clamp(duv, 0.0, 1.0)).rgb;
+        base = (n.y > 0.72) ? dCol : vec3(0.07, 0.072, 0.076);
+        rough = (n.y > 0.72) ? 0.34 : 0.22;
+        metal = (n.y > 0.72) ? 0.25 : 0.85;
+      } else if (matId < 4.5) {
+        // Brushed machined dark-chrome shutter release button
+        base = vec3(0.18, 0.185, 0.195);
+        rough = 0.18;
+        metal = 0.92;
+      } else {
+        // Leica Crimson Index Dot!
+        base = vec3(0.90, 0.08, 0.10);
+        rough = 0.22;
+        metal = 0.1;
+      }
+
+      // Warm Wetzlar grazing softbox lighting
+      vec3 l1 = normalize(vec3(-0.65, 0.78, 0.55));
+      vec3 l2 = normalize(vec3( 0.72, 0.45, -0.52));
+      vec3 v = -rd;
+      float ndl1 = max(dot(n, l1), 0.0);
+      float ndl2 = max(dot(n, l2), 0.0);
+      float specExp = mix(140.0, 18.0, rough);
+      float sp1 = pow(max(dot(n, normalize(l1 + v)), 0.0), specExp);
+      float sp2 = pow(max(dot(n, normalize(l2 + v)), 0.0), specExp * 0.7);
+      float fres = pow(1.0 - max(dot(n, v), 0.0), 4.0);
+
+      col = base * (0.28 + 1.15 * ndl1 + 0.42 * ndl2);
+      col += mix(vec3(1.0, 0.97, 0.92), base, metal) * (sp1 * 1.15 + sp2 * 0.45);
+      col += vec3(0.55, 0.58, 0.64) * fres * (0.25 + 0.45 * metal);
+
+      // Subtle optical macro depth-of-field edge atmospheric softness
+      float dofFade = smoothstep(1.35, 2.55, t);
+      col = mix(col, vec3(0.03, 0.032, 0.036), dofFade * 0.55);
+    }
+
+    return col;
+  }
+
+  // =========================================================================
+  // WORLD 3: LEICA Q3 43 FLOATING ASPHERICAL GLASS LENS ELEMENTS & CAUSTICS
+  // =========================================================================
+  vec2 mapLensStack(vec3 p, float stackComp) {
+    // 5 alternating optical glass elements & matte-black anodized aluminum spacer rings!
+    float gap = mix(0.32, 0.125, stackComp);
+    vec2 res = vec2(1e5, 0.0);
+    float yOffs[5] = float[5](-2.0, -1.0, 0.0, 1.0, 2.0);
+    float radii[5] = float[5](0.46, 0.43, 0.48, 0.44, 0.50);
+    // 1 = optical crystal glass lens, 2 = black anodized aluminum ring
+    float types[5] = float[5](2.0, 1.0, 2.0, 1.0, 1.0);
+
+    for (int i = 0; i < 5; i++) {
+      float yi = 0.06 + yOffs[i] * gap;
+      vec3 lp = p - vec3(0.0, yi, 0.0);
+      if (types[i] < 1.5) {
+        // Biconvex / meniscus crystal aspherical glass lens!
+        float dCyl = sdCylY(lp, radii[i], 0.042);
+        float dSphere1 = length(lp - vec3(0.0, -1.15, 0.0)) - 1.24;
+        float dSphere2 = length(lp - vec3(0.0,  1.15, 0.0)) - 1.24;
+        float dLens = max(dCyl, max(dSphere1, dSphere2)) - 0.006;
+        if (dLens < res.x) res = vec2(dLens, 1.0);
+      } else {
+        // Precision machined matte-black anodized spacer ring with hollow center bore!
+        float dOuter = sdCylY(lp, radii[i], 0.032) - 0.005;
+        float dHole = sdCylY(lp, radii[i] * 0.78, 0.08);
+        float dRing = max(dOuter, -dHole);
+        if (dRing < res.x) res = vec2(dRing, 2.0);
+      }
+    }
+    return res;
+  }
+
+  vec3 renderGlassStack(vec2 ndc, float prog) {
+    // Elements float gracefully then smoothly compress into precision optical alignment!
+    float stackComp = smoothstep(0.45, 0.92, prog);
+    float orbit = mix(-0.22, 0.26, prog);
+    vec3 ro = vec3(sin(orbit) * 3.15, mix(0.48, 0.36, prog), cos(orbit) * 3.15);
+    vec3 ta = vec3(0.0, 0.04, 0.0);
+    vec3 fwd = normalize(ta - ro);
+    vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+    vec3 up = cross(right, fwd);
+    vec3 rd = normalize(right * ndc.x + up * ndc.y + fwd * 2.15);
+
+    // Sunlit Wetzlar Warm Pale-Oak Studio Cyclorama + Dappled Window Leaf Shadows (q3_43_0.jpg homage!)
+    float dapple = fbm2(ndc * vec2(1.8, 2.2) + vec2(0.4, -0.3));
+    vec3 wallCol = vec3(0.90, 0.865, 0.815) * (0.86 + 0.16 * smoothstep(0.32, 0.68, dapple));
+    vec3 col = wallCol;
+
+    // Pale Oak Studio Table Surface at y = -0.82 with REAL GOLDEN OPTICAL CAUSTICS!
+    float floorY = -0.82;
+    float tFloor = 1e5;
+    if (rd.y < -0.001) {
+      float tf = (floorY - ro.y) / rd.y;
+      if (tf > 0.0 && tf < 18.0) {
+        tFloor = tf;
+        vec3 fp = ro + rd * tf;
+        // Subtle warm Nordic pale oak wood grain
+        float wood = fbm2(vec2(fp.x * 1.4, fp.z * 9.5));
+        vec3 oak = mix(vec3(0.84, 0.77, 0.67), vec3(0.90, 0.84, 0.75), wood);
+        float fDap = fbm2(fp.xz * 0.75 + vec2(1.2, 0.5));
+        oak *= (0.88 + 0.14 * smoothstep(0.35, 0.65, fDap));
+
+        // Soft ambient shadow + blazing focused optical glass CAUSTIC RING beneath lens stack!
+        float dCenter = length(fp.xz - vec2(0.08, 0.04));
+        float softShadow = exp(-dCenter * 1.4) * 0.24;
+        float causticCore = exp(-pow(dCenter - 0.18, 2.0) * 28.0) * (0.38 + 0.28 * stackComp);
+        float causticFlare = exp(-dCenter * 3.8) * (0.28 + 0.22 * stackComp);
+        oak *= (1.0 - softShadow);
+        oak += vec3(1.0, 0.95, 0.84) * (causticCore + causticFlare);
+        col = mix(oak, wallCol, smoothstep(4.5, 11.5, tf));
+      }
+    }
+
+    // Raymarch the 5 floating aspherical optical glass elements & anodized spacer rings
+    float t = 0.2;
+    float matId = -1.0;
+    for (int i = 0; i < 68; i++) {
+      vec3 p = ro + rd * t;
+      vec2 h = mapLensStack(p, stackComp);
+      if (h.x < 0.0012) { matId = h.y; break; }
+      t += h.x * 0.82;
+      if (t > min(tFloor, 6.5)) break;
+    }
+
+    if (matId > 0.0) {
+      vec3 p = ro + rd * t;
+      vec2 e = vec2(0.002, -0.002);
+      vec3 n = normalize(
+        e.xyy * mapLensStack(p + e.xyy, stackComp).x + e.yyx * mapLensStack(p + e.yyx, stackComp).x +
+        e.yxy * mapLensStack(p + e.yxy, stackComp).x + e.xxx * mapLensStack(p + e.xxx, stackComp).x
+      );
+      vec3 l1 = normalize(vec3(-0.55, 0.82, 0.45));
+      vec3 l2 = normalize(vec3( 0.68, 0.35, -0.50));
+      vec3 v = -rd;
+      float fres = pow(1.0 - max(dot(n, v), 0.0), 3.2);
+
+      if (matId < 1.5) {
+        // Crystal-clear Optical Crown/Flint Aspherical Glass Element with authentic dark TIR rim & bright specular!
+        vec3 refrDir = refract(rd, n, 1.0 / 1.52);
+        // Dark refracted internal ring absorption along steep lens bevels (gives true crystal glass weight!)
+        float edgeBevel = smoothstep(0.35, 0.92, 1.0 - abs(n.y));
+        vec3 bgRefr = mix(vec3(0.76, 0.72, 0.66), vec3(0.92, 0.89, 0.84), clamp(refrDir.y * 0.5 + 0.5, 0.0, 1.0));
+        vec3 tirDark = vec3(0.14, 0.17, 0.18);
+        vec3 glassBody = mix(bgRefr, tirDark, edgeBevel * 0.72 + fres * 0.45);
+        float sp1 = pow(max(dot(n, normalize(l1 + v)), 0.0), 180.0);
+        float sp2 = pow(max(dot(n, normalize(l2 + v)), 0.0), 90.0);
+        // Crisp studio softbox reflection streak on convex top face
+        vec3 reflD = reflect(rd, n);
+        float softbox = smoothstep(0.55, 0.88, dot(reflD, l1)) * 0.55;
+        col = glassBody + vec3(0.98, 0.99, 1.0) * (sp1 * 1.65 + sp2 * 0.70 + softbox * (0.35 + 0.65 * fres));
+      } else {
+        // Matte-Black Anodized Machined Aluminum Spacer Ring
+        float ndl1 = max(dot(n, l1), 0.0);
+        float ndl2 = max(dot(n, l2), 0.0);
+        float sp1 = pow(max(dot(n, normalize(l1 + v)), 0.0), 64.0);
+        col = vec3(0.06, 0.062, 0.068) * (0.35 + 1.2 * ndl1 + 0.45 * ndl2) + vec3(0.85, 0.84, 0.82) * sp1 * 0.65 + vec3(0.42) * fres;
+      }
+    }
+
+    return col;
+  }
+
+  // =========================================================================
+  // WORLD 4: FINE-ART LEICA M11 MONOCHROM SCULPTED DESERT DUNE CRESTS
+  // Razor-sharp Ansel Adams / Alan Schaller S-curve sand ridges & deep velvet shadow!
+  // =========================================================================
+  float duneHeight(vec2 xz) {
+    // Sweeping razor-crested foreground S-curve dune ridge
+    float ridge1X = 0.65 * sin(xz.y * 0.34 + 0.8) - 0.15 * xz.y - 0.85;
+    float d1 = sqrt((xz.x - ridge1X) * (xz.x - ridge1X) + 0.004);
+    float dune1 = 2.45 * exp(-d1 * 0.42) * smoothstep(-14.0, -2.5, xz.y);
+
+    // Towering background sweeping Sahara / Namibia star-dune crest
+    float ridge2X = -1.1 * sin(xz.y * 0.22 - 0.4) + 1.8;
+    float d2 = sqrt((xz.x - ridge2X) * (xz.x - ridge2X) + 0.004);
+    float dune2 = 3.85 * exp(-d2 * 0.28) * smoothstep(-18.0, -7.5, xz.y);
+
+    // Distant left low sweeping dune shoulder
+    float ridge3X = -3.8 + 0.8 * sin(xz.y * 0.28);
+    float d3 = sqrt((xz.x - ridge3X) * (xz.x - ridge3X) + 0.006);
+    float dune3 = 2.15 * exp(-d3 * 0.34) * smoothstep(-16.0, -5.0, xz.y);
+
+    float h = max(max(dune1, dune2), dune3);
+    // Crisp wind-blown desert sand micro-ripples along sunlit slopes!
+    float ripples = 0.014 * sin(xz.x * 16.0 + xz.y * 5.0 + noise2(xz * 1.5) * 2.2);
+    return h + ripples;
+  }
+
+  vec3 renderMonochromeCanyon(vec2 ndc, float prog) {
+    vec3 ro = vec3(mix(-0.24, 0.0, prog), 2.55, mix(3.2, 2.35, prog));
+    vec3 rd = normalize(vec3(ndc.x * 0.82, ndc.y * 0.82 - 0.06, -1.0));
+
+    // Dramatic Leica M11 Monochrom deep red-filter sky gradient (velvet charcoal zenith -> silver horizon)
+    float sy = clamp(rd.y + 0.04, 0.0, 1.0);
+    float skyLuma = mix(0.76, 0.045, pow(sy, 0.44));
+    float luma = skyLuma;
+
+    // High-precision raymarch so razor dune crests have zero stair-step artifacts!
+    float t = 0.8;
+    bool hit = false;
+    for (int i = 0; i < 140; i++) {
+      vec3 p = ro + rd * t;
+      float h = duneHeight(p.xz);
+      float d = p.y - h;
+      if (d < 0.005) { hit = true; break; }
+      t += max(0.012, d * 0.28);
+      if (t > 28.0) break;
+    }
+
+    if (hit) {
+      vec3 p = ro + rd * t;
+      vec2 e = vec2(0.018, 0.0);
+      vec3 n = normalize(vec3(
+        duneHeight(p.xz - e.xy) - duneHeight(p.xz + e.xy),
+        2.0 * e.x,
+        duneHeight(p.xz - e.yx) - duneHeight(p.xz + e.yx)
+      ));
+      // Low raking late-afternoon side sunlight: carves ONE side luminous silver, OTHER side pure velvet black!
+      vec3 sunDir = normalize(vec3(-0.92, 0.28, 0.26));
+      float diff = max(dot(n, sunDir), 0.0);
+
+      // Crisp shadow march so dune slip-faces drop into dramatic black velvet shadow
+      float sh = 1.0;
+      float st = 0.08;
+      for (int j = 0; j < 18; j++) {
+        vec3 sp = p + sunDir * st;
+        float dh = sp.y - duneHeight(sp.xz);
+        sh = min(sh, 9.0 * dh / st);
+        st += 0.28;
+        if (sh < 0.02) break;
+      }
+      sh = clamp(sh, 0.0, 1.0);
+
+      // Delicate sunlit quartz sand sparkle on lit faces
+      float sandGrain = 0.94 + 0.06 * noise2(p.xz * 22.0);
+      float rockLuma = (0.018 + pow(diff, 0.85) * sh * 1.02) * sandGrain;
+      float fog = 1.0 - exp(-t * 0.026);
+      luma = mix(rockLuma, skyLuma * 0.88, fog);
+    }
+
+    // Authentic Leica M11 Monochrom silver-gelatin tonal curve (Zone System I–IX!)
+    luma = smoothstep(0.012, 0.92, luma);
+    luma = pow(clamp(luma, 0.0, 1.0), 1.04);
+    // Warm selenium-toned silver-gelatin archival tint
+    return vec3(luma * 1.01, luma * 1.00, luma * 0.975);
+  }
+
+  void main() {
+    vec2 uvTop = vec2(vUv.x, 1.0 - vUv.y);
+    vec2 ndc = vUv * 2.0 - 1.0;
+    ndc.x *= (1920.0 / 1080.0);
+
+    vec3 col = vec3(0.043, 0.043, 0.047);
+
+    if (u_world == 1) {
+      col = renderIris(ndc, u_prog);
+    } else if (u_world == 2) {
+      col = renderBrassDial(ndc, u_prog);
+    } else if (u_world == 3) {
+      col = renderGlassStack(ndc, u_prog);
+    } else if (u_world == 4) {
+      // Optical Rangefinder Viewfinder: center focusing patch blends double-image ghost until focusErr -> 0!
+      col = renderMonochromeCanyon(ndc, u_prog);
+      vec2 relCenter = abs(uvTop - 0.5);
+      if (relCenter.x < (56.0 / 1920.0) && relCenter.y < (41.0 / 1080.0)) {
+        vec2 ghostNdc = ndc + vec2(u_focusErr * 0.085, 0.0);
+        vec3 ghostCol = renderMonochromeCanyon(ghostNdc, u_prog);
+        // Classic bright subtle yellow-tinted Leica optical rangefinder patch!
+        col = mix(col, ghostCol, 0.48) * vec3(1.06, 1.04, 0.96);
+      }
+      // Slight darkening outside the 50mm brightline crop frame
+      if (uvTop.x < 280.0/1920.0 || uvTop.x > 1640.0/1920.0 || uvTop.y < 128.0/1080.0 || uvTop.y > 952.0/1080.0) {
+        col *= 0.62;
+      }
+    } else if (u_world == 5) {
+      // Gallery Monograph Spread: map the exact frozen silver-gelatin canyon photo into the mat window (118..1172, 122..866)!
+      vec2 winUv = (uvTop - vec2(118.0/1920.0, 122.0/1080.0)) / vec2(1054.0/1920.0, 744.0/1080.0);
+      if (winUv.x >= 0.0 && winUv.x <= 1.0 && winUv.y >= 0.0 && winUv.y <= 1.0) {
+        vec2 pNdc = vec2(winUv.x * 2.0 - 1.0, (1.0 - winUv.y) * 2.0 - 1.0);
+        pNdc.x *= (1054.0 / 744.0);
+        col = renderMonochromeCanyon(pNdc, 1.0);
+      }
+    }
+
+    // Subtle photographic silver-halide grain (24fps organic film breathing)
+    float f24 = floor(u_time * 24.0);
+    float gAmt = (u_world == 4 || u_world == 5) ? 0.028 : 0.014;
+    float grain = (hash12(gl_FragCoord.xy + vec2(f24 * 17.1, f24 * 29.3)) - 0.5) * gAmt;
+    col = clamp(col + grain, 0.0, 1.0);
+
+    // Composite crisp Wetzlar editorial typography / rangefinder framelines / gallery mat spread
+    vec4 ov = texture(u_overlayTex, uvTop);
+    col = mix(col, ov.rgb, ov.a);
+
+    fragColor = vec4(col, 1.0);
+  }`;
+
+  function compileShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      throw new Error("Shader compile error: " + gl.getShaderInfoLog(s));
+    }
+    return s;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VERT_SRC));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FRAG_SRC));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    throw new Error("Program link error: " + gl.getProgramInfoLog(prog));
+  }
+  gl.useProgram(prog);
+
+  // Fullscreen 6-vertex VBO (ANGLE/Metal safe)
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+    -1, -1,  1, -1, -1,  1,
+    -1,  1,  1, -1,  1,  1
+  ]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, "aPos");
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  function createTex(unit, img) {
+    const tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    return tex;
+  }
+
+  const ringTex = createTex(0, ringCanvas);
+  const dialTex = createTex(1, dialCanvas);
+  const ovTex   = createTex(2, ovCanvas);
+
+  const U = {
+    ringTex: gl.getUniformLocation(prog, "u_ringTex"),
+    dialTex: gl.getUniformLocation(prog, "u_dialTex"),
+    overlayTex: gl.getUniformLocation(prog, "u_overlayTex"),
+    time: gl.getUniformLocation(prog, "u_time"),
+    world: gl.getUniformLocation(prog, "u_world"),
+    prog: gl.getUniformLocation(prog, "u_prog"),
+    dialAngle: gl.getUniformLocation(prog, "u_dialAngle"),
+    focusErr: gl.getUniformLocation(prog, "u_focusErr")
+  };
+  gl.uniform1i(U.ringTex, 0);
+  gl.uniform1i(U.dialTex, 1);
+  gl.uniform1i(U.overlayTex, 2);
+
+  // Mechanical brass shutter-dial step-clicking curve synced to foley detents!
+  const DIAL_CLICKS = [4.97, 5.62, 6.28, 6.94, 7.59];
+  function getDialStopIndex(t) {
+    let idx = 0.0;
+    for (const ct of DIAL_CLICKS) {
+      idx += easeOutCubic(clamp((t - ct) / 0.14, 0, 1));
+    }
+    return idx;
+  }
+
+  function renderFrame(frameIdx) {
+    const t = clamp(frameIdx / FPS, 0, TOTAL_FRAMES / FPS);
+    const dialStop = getDialStopIndex(t);
+
+    let world = 0;
+    let sceneP = 0.0;
+    let focusErr = 0.0;
+
+    if (t < T_ACT2) {
+      world = 1;
+      sceneP = clamp(t / T_ACT2, 0, 1);
+    } else if (t < T_ACT3) {
+      world = 2;
+      sceneP = clamp((t - T_ACT2) / (T_ACT3 - T_ACT2), 0, 1);
+    } else if (t < T_ACT4A) {
+      world = 3;
+      sceneP = clamp((t - T_ACT3) / (T_ACT4A - T_ACT3), 0, 1);
+    } else if (t < T_SHUTTER) {
+      world = 4;
+      sceneP = clamp((t - T_ACT4A) / (T_SHUTTER - T_ACT4A), 0, 1);
+      focusErr = clamp(1.0 - easeOutCubic((t - T_ACT4A) / 2.45), 0, 1);
+    } else if (t < T_ACT4B) {
+      world = 0; // 2-frame mechanical shutter blackout
+    } else if (t < T_ACT5) {
+      world = 5; // Museum Silver-Gelatin Monograph Spread
+      sceneP = clamp((t - T_ACT4B) / (T_ACT5 - T_ACT4B), 0, 1);
+    } else {
+      world = 0; // Wetzlar Red-Dot Luxury Lockup
+    }
+
+    // Dial starts at 2000 stop (index 2 of 12) and clicks through 1000 -> 500 -> 250 -> 125 -> 60!
+    const dialAngle = (2.0 + dialStop) * (Math.PI * 2 / 12.0) + Math.PI;
+
+    renderOverlay(t, dialStop);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, ovTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, ovCanvas);
+
+    gl.viewport(0, 0, W, H);
+    gl.uniform1f(U.time, t);
+    gl.uniform1i(U.world, world);
+    gl.uniform1f(U.prog, sceneP);
+    gl.uniform1f(U.dialAngle, dialAngle);
+    gl.uniform1f(U.focusErr, focusErr);
+
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  window.setFrame = function(frameIdx) {
+    renderFrame(frameIdx);
+  };
+
+  const params = new URLSearchParams(location.search);
+  if (!params.get("capture")) {
+    let f = 0;
+    function loop() {
+      renderFrame(f % TOTAL_FRAMES);
+      f++;
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  } else {
+    renderFrame(0);
+  }
+})();
+</script>
+</body>
+</html>

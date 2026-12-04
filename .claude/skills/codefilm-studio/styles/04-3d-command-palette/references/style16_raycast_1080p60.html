@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Style 16 — Raycast 3D Hyper-Kinetic Command-Bar Launch Film: KINETIC. (39.20s · 1080p60)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background: #030305;
+  }
+  canvas#gl { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  'use strict';
+
+  // Exact sync to 40s Suno V6 Track A (128.5 BPM, C minor · DUR = 39.20s = 2,352 frames @ 60fps)
+  const W = 1920, H = 1080, FPS = 60.0, TOTAL_FRAMES = 2352;
+  const BEAT = 60.0 / 128.5; // 0.4669s per beat!
+
+  // 16-Shot Hyper-Kinetic Raycast Cut Map (locked to 14.0s, 30.0s & 37.0s drops!)
+  const S2  = 3.20;  // Smoky Crimson Spotlight Card: "Speed is a feature."
+  const S3  = 4.35;  // 3D Perspective Tilted Hotkey Recording (⌘ ⇧ V physical keycaps!)
+  const S4  = 7.20;  // 3D Angled Clipboard History Drawer (#FF6363, #56C2FF, styles.css)
+  const S5  = 10.40; // Smoky Crimson Card: "Quick AI"
+  const S6  = 11.90; // Pre-Drop Tension: Macro Quick AI Prompt -> Enter at 13.85s
+  const S7  = 14.00; // FIRST DROP (-15.1 dB): Instant Multi-Model AI Answer + Copy Toast!
+  const S8  = 16.80; // Smoky Electric-Sky Card: "Window Tiling"
+  const S9  = 18.00; // 3D Spring-Physics 4-Window Desktop Snap Choreography!
+  const S10 = 20.80; // Smoky Warm-Gold Card: "1,500+ Extensions"
+  const S11 = 22.00; // Signature 5x3 Bento Grid Beat-Synced Strobe -> Single Tile Isolation!
+  const S12 = 25.60; // Raycast Focus Mode: Emerald 3D Glass Target Squircle + Floating Timer!
+  const S13 = 28.20; // Pre-Climax Breath: Smoky Crimson "Ready?"
+  const S14 = 30.00; // MASSIVE PEAK DROP (-13.7 dB): 3D Floating Command Center Multi-Card Orbit!
+  const S15 = 33.80; // Hero 3D Crimson Glass App Icon + Scramble-Mono Decode "KINETIC."
+  const S16 = 36.80; // Final 37.0s Hit: Machined ⌘ + Space Keycap Lockup & Natural Fade!
+
+  const SANS = '"SF Pro Display", -apple-system, "Helvetica Neue", sans-serif';
+  const MONO = '"SF Mono", "Menlo", monospace';
+
+  const COL_RED     = '#FF6363';
+  const COL_CRIMSON = '#FF385C';
+  const COL_SKY     = '#56C2FF';
+  const COL_MINT    = '#2EE89A';
+  const COL_AMBER   = '#FFB84D';
+  const COL_VIOLET  = '#A97BFF';
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function smoothstep(a, b, x) {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+  function easeOutCubic(x) { const t = clamp(x, 0, 1); return 1 - Math.pow(1 - t, 3); }
+  function easeOutExpo(x) { const t = clamp(x, 0, 1); return t >= 1 ? 1 : 1 - Math.pow(2, -10 * t); }
+  function easeInOutCubic(x) { const t = clamp(x, 0, 1); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+  function easeOutBack(x) { const t = clamp(x, 0, 1) - 1; const c = 1.65; return 1 + (c + 1) * t * t * t + c * t * t; }
+
+  // =========================================================================
+  // 1. 2D TRANSPARENT RAYCAST GLASS UI CANVAS (PROJECTED IN TRUE 3D BY WEBGL2!)
+  // =========================================================================
+  const uiCanvas = document.createElement('canvas');
+  uiCanvas.width = W; uiCanvas.height = H;
+  const ctx = uiCanvas.getContext('2d');
+
+  function roundRect(x, y, w, h, r) {
+    const rr = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function resetShadow() {
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+  }
+
+  // Geometric Faceted Kinetic/Raycast Diamond Prism Emblem
+  function drawKineticMark(cx, cy, r, col = '#FFFFFF', accent = COL_RED) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    // Outer diagonal diamond
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(0, -r); ctx.lineTo(r, 0); ctx.lineTo(0, r); ctx.lineTo(-r, 0);
+    ctx.closePath(); ctx.fill();
+    // Inner dark geometric speed-cuts (iconic faceted Raycast geometry!)
+    ctx.fillStyle = '#0D0D10';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.58, 0); ctx.lineTo(0, -r * 0.58); ctx.lineTo(r * 0.12, -r * 0.46); ctx.lineTo(-r * 0.46, r * 0.12);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.22, r * 0.36); ctx.lineTo(r * 0.36, -r * 0.22); ctx.lineTo(r * 0.48, -r * 0.10); ctx.lineTo(-r * 0.10, r * 0.48);
+    ctx.closePath(); ctx.fill();
+    // Crimson spark corner
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.moveTo(0, -r); ctx.lineTo(r * 0.42, -r * 0.58); ctx.lineTo(0, -r * 0.16); ctx.lineTo(-r * 0.42, -r * 0.58);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  // Machined CNC Dark-Aluminum Physical Keycap (⌘ / ⇧ / V / Space!)
+  function drawKeycap(cx, cy, w, h, label, active = false, accent = COL_RED, pressed = 0) {
+    ctx.save();
+    ctx.translate(cx, cy + pressed * 6);
+
+    // Outer recessed bevel base
+    ctx.shadowColor = active ? accent : 'rgba(0,0,0,0.65)';
+    ctx.shadowBlur = active ? 28 : 18;
+    ctx.shadowOffsetY = active ? 4 : 10;
+    roundRect(-w * 0.5, -h * 0.5, w, h, 16);
+    const kg = ctx.createLinearGradient(0, -h * 0.5, 0, h * 0.5);
+    kg.addColorStop(0.0, active ? '#2A181B' : '#26262B');
+    kg.addColorStop(1.0, active ? '#180D0F' : '#121216');
+    ctx.fillStyle = kg; ctx.fill();
+    resetShadow();
+
+    // Specular 1.5px top rim highlight
+    ctx.strokeStyle = active ? accent : 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = active ? 2.5 : 1.5;
+    roundRect(-w * 0.5, -h * 0.5, w, h, 16); ctx.stroke();
+
+    // Inner recessed dish
+    roundRect(-w * 0.5 + 8, -h * 0.5 + 6, w - 16, h - 16, 11);
+    ctx.fillStyle = active ? 'rgba(255, 99, 99, 0.12)' : 'rgba(255,255,255,0.03)';
+    ctx.fill();
+
+    // Crisp backlit legend
+    ctx.fillStyle = active ? '#FFFFFF' : 'rgba(255,255,255,0.78)';
+    ctx.font = `700 ${Math.round(h * 0.40)}px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, 0, -1);
+    ctx.restore();
+  }
+
+  // Dark Translucent Glass Command Window Shell
+  function drawGlassPanel(x, y, w, h, r = 22, rimCol = 'rgba(255,255,255,0.20)') {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.72)';
+    ctx.shadowBlur = 54; ctx.shadowOffsetY = 24;
+    roundRect(x, y, w, h, r);
+    const g = ctx.createLinearGradient(x, y, x, y + h);
+    g.addColorStop(0.0, 'rgba(28, 28, 34, 0.92)');
+    g.addColorStop(1.0, 'rgba(14, 14, 18, 0.96)');
+    ctx.fillStyle = g; ctx.fill();
+    resetShadow();
+
+    // Specular glass edge border
+    ctx.strokeStyle = rimCol; ctx.lineWidth = 1.6;
+    roundRect(x, y, w, h, r); ctx.stroke();
+    // Top white specular glint line
+    ctx.strokeStyle = 'rgba(255,255,255,0.34)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(x + r, y + 1); ctx.lineTo(x + w - r, y + 1); ctx.stroke();
+    ctx.restore();
+  }
+
+  // Crisp Raycast Spotlight Title Card (transparent over WebGL2 Smoky Orb!)
+  function renderSpotlightTitle(title, sub, lt) {
+    const p = easeOutExpo(clamp(lt / 0.45, 0, 1));
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5 + lerp(22, 0, p));
+    ctx.globalAlpha = smoothstep(0.0, 0.18, lt);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `700 108px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(title, 0, sub ? -14 : 0);
+    if (sub) {
+      ctx.fillStyle = 'rgba(255,255,255,0.62)';
+      ctx.font = `500 26px ${SANS}`;
+      ctx.fillText(sub, 0, 62);
+    }
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 1 (0.00 - 3.20s): MACRO PILL SEARCH BAR -> LIVE "clipboar|" RESULT!
+  // =========================================================================
+  function renderShot1(t) {
+    const typed = Math.floor(clamp((t - 1.55) / 0.95, 0, 1) * 8);
+    const query = 'clipboar'.slice(0, typed);
+    const showResult = t >= 2.25;
+
+    const pw = 1040, ph = showResult ? 290 : 124;
+    const px = (W - pw) * 0.5, py = showResult ? 395 : 478;
+
+    drawGlassPanel(px, py, pw, ph, showResult ? 28 : 62, 'rgba(255,255,255,0.26)');
+
+    // Diamond emblem + Search caret + live typed text
+    drawKineticMark(px + 68, py + 62, 24, '#FFFFFF', COL_RED);
+
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = `500 40px ${SANS}`;
+    if (query.length === 0) {
+      // Blinking white caret before placeholder ("|Search for apps and commands...")
+      if (Math.floor(t * 3.5) % 2 === 0 || t < 1.55) {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(px + 122, py + 34, 3.5, 56);
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.34)';
+      ctx.fillText('Search for apps and commands…', px + 134, py + 63);
+    } else {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(query, px + 126, py + 63);
+      const cw = ctx.measureText(query).width;
+      ctx.fillStyle = COL_RED;
+      ctx.fillRect(px + 130 + cw, py + 34, 3.5, 56);
+    }
+
+    // Instant Search Result Row popping open at t >= 2.25s!
+    if (showResult) {
+      const ra = smoothstep(2.25, 2.55, t);
+      ctx.save(); ctx.globalAlpha = ra;
+      ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(px + 28, py + 124); ctx.lineTo(px + pw - 28, py + 124); ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255,255,255,0.42)'; ctx.font = `600 16px ${SANS}`;
+      ctx.fillText('Results', px + 38, py + 158);
+
+      // Highlighted Result Row
+      roundRect(px + 24, py + 182, pw - 48, 82, 16);
+      ctx.fillStyle = 'rgba(255, 99, 99, 0.16)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 99, 99, 0.45)'; ctx.lineWidth = 1.5; ctx.stroke();
+
+      // Clipboard icon badge
+      roundRect(px + 44, py + 200, 46, 46, 11);
+      ctx.fillStyle = '#2B2B32'; ctx.fill();
+      ctx.fillStyle = COL_RED; ctx.fillRect(px + 58, py + 208, 18, 6);
+      ctx.fillStyle = '#FFFFFF'; ctx.fillRect(px + 54, py + 216, 26, 22);
+
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `600 28px ${SANS}`;
+      ctx.fillText('Clipboard History', px + 112, py + 224);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = `500 22px ${SANS}`;
+      ctx.fillText('Kinetic', px + 362, py + 224);
+
+      // Right hotkey pill ⌘⇧V
+      roundRect(px + pw - 160, py + 204, 110, 38, 9);
+      ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `600 18px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText('⌘ ⇧ V', px + pw - 105, py + 224);
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // SHOT 3 (4.35 - 7.20s): 3D HOTKEY RECORDING WITH PHYSICAL KEYCAPS (⌘ ⇧ V)!
+  // =========================================================================
+  function renderShot3Hotkeys(t) {
+    const lt = t - S3;
+    const pw = 1160, ph = 640;
+    const px = (W - pw) * 0.5, py = (H - ph) * 0.5;
+    drawGlassPanel(px, py, pw, ph, 24);
+
+    // Top command breadcrumb
+    ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = `600 18px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('CONFIGURE COMMAND  /  CLIPBOARD HISTORY', px + 44, py + 52);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 38px ${SANS}`;
+    ctx.fillText('Record Hotkey', px + 44, py + 104);
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(px, py + 148); ctx.lineTo(px + pw, py + 148); ctx.stroke();
+
+    // Recessed Dark Recording Stage inside panel
+    roundRect(px + 80, py + 196, pw - 160, 290, 22);
+    ctx.fillStyle = 'rgba(6, 6, 9, 0.72)'; ctx.fill();
+    ctx.strokeStyle = lt >= 1.71 ? 'rgba(255, 99, 99, 0.65)' : 'rgba(255,255,255,0.10)';
+    ctx.lineWidth = 2; ctx.stroke();
+
+    // 3 Machined CNC Aluminum Keycaps depressing sequentially (⌘ -> ⇧ -> V!)
+    const k1 = lt >= 0.75, k2 = lt >= 1.23, k3 = lt >= 1.71;
+    const dip = (t0) => (lt >= t0 && lt < t0 + 0.16) ? Math.sin(((lt - t0) / 0.16) * Math.PI) : 0;
+
+    drawKeycap(W * 0.5 - 190, py + 340, 150, 134, '⌘', k1, COL_RED, dip(0.75));
+    drawKeycap(W * 0.5,       py + 340, 150, 134, '⇧', k2, COL_RED, dip(1.23));
+    drawKeycap(W * 0.5 + 190, py + 340, 150, 134, 'V', k3, COL_RED, dip(1.71));
+
+    // Bottom status footer
+    ctx.fillStyle = k3 ? COL_MINT : 'rgba(255,255,255,0.45)';
+    ctx.font = `600 22px ${SANS}`; ctx.textAlign = 'center';
+    ctx.fillText(k3 ? '✓  Shortcut bound globally — instant access from any app' : 'Press key combination to bind…', W * 0.5, py + 558);
+  }
+
+  // =========================================================================
+  // SHOT 4 (7.20 - 10.40s): 3D ANGLED CLIPBOARD HISTORY DRAWER & COLOR SWATCHES
+  // =========================================================================
+  function renderShot4Clipboard(t) {
+    const lt = t - S4;
+    const pw = 1280, ph = 700;
+    const px = (W - pw) * 0.5, py = (H - ph) * 0.5;
+    drawGlassPanel(px, py, pw, ph, 24);
+
+    // Header
+    ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = `500 26px ${SANS}`; ctx.textAlign = 'left';
+    ctx.fillText('<   Type to filter entries…', px + 38, py + 52);
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(px, py + 94); ctx.lineTo(px + pw, py + 94); ctx.stroke();
+
+    // Vertical split: Left entries list (52%) | Right live rich preview (48%)
+    const splitX = px + 650;
+    ctx.beginPath(); ctx.moveTo(splitX, py + 94); ctx.lineTo(splitX, py + ph); ctx.stroke();
+
+    const activeIdx = Math.min(3, Math.floor(lt / 0.72));
+    const items = [
+      { type: 'color', hex: '#FF6363', title: '#FF6363', sub: 'Color · Crimson Accent' },
+      { type: 'color', hex: '#56C2FF', title: '#56C2FF', sub: 'Color · Electric Sky' },
+      { type: 'file',  hex: '#A97BFF', title: 'styles.css', sub: 'Code · 4.2 KB' },
+      { type: 'img',   hex: '#2EE89A', title: 'Cleanshot-2026-11.png', sub: 'Image · 2560 × 1440' },
+      { type: 'text',  hex: '#FFB84D', title: 'git rebase -i origin/main', sub: 'Snippet · 2m ago' }
+    ];
+
+    ctx.fillStyle = 'rgba(255,255,255,0.38)'; ctx.font = `600 15px ${MONO}`;
+    ctx.fillText('TODAY', px + 36, py + 130);
+
+    for (let i = 0; i < items.length; i++) {
+      const iy = py + 154 + i * 96;
+      const isAct = i === activeIdx;
+      if (isAct) {
+        roundRect(px + 20, iy, 610, 82, 14);
+        ctx.fillStyle = 'rgba(255,255,255,0.11)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1.2; ctx.stroke();
+      }
+      // Crisp colored swatch or file icon
+      roundRect(px + 38, iy + 18, 46, 46, 10);
+      ctx.fillStyle = items[i].hex; ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `600 24px ${SANS}`;
+      ctx.fillText(items[i].title, px + 104, iy + 34);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = `500 16px ${MONO}`;
+      ctx.fillText(items[i].sub, px + 104, iy + 62);
+    }
+
+    // Right Preview Stage reflecting active item!
+    const act = items[activeIdx];
+    const rx = splitX + 44, ry = py + 136, rw = pw - (splitX - px) - 88, rh = 390;
+    roundRect(rx, ry, rw, rh, 18);
+    ctx.fillStyle = act.type === 'color' ? act.hex : '#0E0E13';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 1.5; ctx.stroke();
+
+    if (act.type === 'color') {
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      roundRect(rx + rw * 0.5 - 110, ry + rh * 0.5 - 32, 220, 64, 14); ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 32px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText(act.hex, rx + rw * 0.5, ry + rh * 0.5 + 2);
+    } else if (act.type === 'file') {
+      ctx.fillStyle = '#56C2FF'; ctx.font = `500 20px ${MONO}`; ctx.textAlign = 'left';
+      ctx.fillText('.glass-panel {', rx + 32, ry + 72);
+      ctx.fillStyle = '#E5E7EB';
+      ctx.fillText('  backdrop-filter: blur(28px);', rx + 32, ry + 114);
+      ctx.fillText('  border: 1px solid #ffffff24;', rx + 32, ry + 156);
+      ctx.fillText('  box-shadow: 0 24px 64px #000;', rx + 32, ry + 198);
+      ctx.fillStyle = '#56C2FF';
+      ctx.fillText('}', rx + 32, ry + 240);
+    } else {
+      // Sleek screenshot mockup preview
+      const ig = ctx.createLinearGradient(rx, ry, rx + rw, ry + rh);
+      ig.addColorStop(0, '#2B1424'); ig.addColorStop(1, '#101C33');
+      ctx.fillStyle = ig; roundRect(rx + 24, ry + 24, rw - 48, rh - 48, 12); ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `600 22px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText('2560 × 1440  ·  PNG', rx + rw * 0.5, ry + rh * 0.5);
+    }
+
+    // Preview Metadata footer
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = `600 16px ${MONO}`;
+    ctx.fillText('CONTENT TYPE', rx, ry + rh + 48);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `600 20px ${SANS}`;
+    ctx.fillText(act.sub, rx, ry + rh + 80);
+  }
+
+  // =========================================================================
+  // SHOTS 6 & 7 (11.90 - 16.80s): QUICK AI PROMPT -> 14.00s DROP INSTANT ANSWER!
+  // =========================================================================
+  function renderShots6And7AI(t) {
+    const answered = t >= S7;
+    const lt = t - S6;
+    const pw = 1140;
+    const ph = answered ? lerp(150, 620, easeOutExpo(clamp((t - S7) / 0.48, 0, 1))) : 150;
+    const px = (W - pw) * 0.5;
+    const py = answered ? lerp(465, 230, easeOutExpo(clamp((t - S7) / 0.48, 0, 1))) : 465;
+
+    drawGlassPanel(px, py, pw, ph, 24, answered ? 'rgba(255, 99, 99, 0.48)' : 'rgba(255,255,255,0.24)');
+
+    // AI Spark icon + prompt text
+    ctx.fillStyle = COL_RED; ctx.font = `700 34px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('✦', px + 56, py + 74);
+
+    const prompt = 'regex for semantic version + optional build tag';
+    const typed = answered ? prompt.length : Math.floor(clamp((lt - 0.15) / 1.55, 0, 1) * prompt.length);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `500 32px ${SANS}`; ctx.textAlign = 'left';
+    ctx.fillText(prompt.slice(0, typed), px + 96, py + 75);
+
+    // Enter badge right side
+    roundRect(px + pw - 116, py + 48, 82, 52, 12);
+    ctx.fillStyle = t >= 13.85 ? COL_RED : 'rgba(255,255,255,0.10)'; ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 24px ${SANS}`; ctx.textAlign = 'center';
+    ctx.fillText('↵', px + pw - 75, py + 75);
+
+    // Instant AI Response Card bursting open on the 14.00s DROP!
+    if (answered) {
+      const a7 = t - S7;
+      ctx.save(); ctx.globalAlpha = smoothstep(0.08, 0.35, a7);
+      ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(px + 28, py + 146); ctx.lineTo(px + pw - 28, py + 146); ctx.stroke();
+
+      // Model speed pill
+      roundRect(px + 42, py + 174, 340, 36, 18);
+      ctx.fillStyle = 'rgba(255, 99, 99, 0.16)'; ctx.fill();
+      ctx.fillStyle = COL_RED; ctx.font = `600 15px ${MONO}`; ctx.textAlign = 'left';
+      ctx.fillText('✦  CLAUDE / GPT / LOCAL  ·  184 TOK/S', px + 58, py + 193);
+
+      // Syntax-highlighted Regex code card
+      roundRect(px + 42, py + 234, pw - 84, 120, 16);
+      ctx.fillStyle = '#09090D'; ctx.fill();
+      ctx.strokeStyle = 'rgba(86, 194, 255, 0.35)'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = COL_SKY; ctx.font = `600 24px ${MONO}`;
+      ctx.fillText('^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)', px + 70, py + 278);
+      ctx.fillStyle = COL_MINT;
+      ctx.fillText('(?:-([0-9A-Za-z-]+))?(?:\\+([0-9A-Za-z.-]+))?$', px + 70, py + 318);
+
+      // Crisp bullet explanation
+      ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.font = `500 22px ${SANS}`;
+      ctx.fillText('•  Matches strict SemVer 2.0.0 major.minor.patch triplets', px + 48, py + 412);
+      ctx.fillText('•  Captures optional prerelease (-rc.1) & build (+sha.2026) tags', px + 48, py + 454);
+
+      // Copied to Clipboard Emerald Toast at t >= 15.80s!
+      const copied = a7 >= 1.80;
+      roundRect(px + pw - 310, py + 526, 268, 56, 14);
+      ctx.fillStyle = copied ? COL_MINT : 'rgba(255,255,255,0.10)'; ctx.fill();
+      ctx.fillStyle = copied ? '#05150E' : '#FFFFFF';
+      ctx.font = `700 20px ${SANS}`; ctx.textAlign = 'center';
+      ctx.fillText(copied ? '✓  Copied to Clipboard' : '⌘ ↵   Copy Answer', px + pw - 176, py + 555);
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // SHOT 9 (18.00 - 20.80s): 3D SPRING-PHYSICS 4-WINDOW DESKTOP TILING!
+  // =========================================================================
+  function renderShot9Tiling(t) {
+    const lt = t - S9;
+    // Outer sleek macOS display bezel frame
+    const fx = 140, fy = 110, fw = 1640, fh = 860;
+    drawGlassPanel(fx, fy, fw, fh, 26, 'rgba(86, 194, 255, 0.28)');
+
+    // Top macOS menu bar
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillRect(fx + 2, fy + 2, fw - 4, 40);
+    ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.font = `600 15px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('◆  KINETIC  ·  WINDOW MANAGEMENT', fx + 28, fy + 23);
+
+    // 3 Smooth Tiling Phases: Messy Overlap -> 50/50 Split -> Crisp 4-Quadrant Grid!
+    const pSplit = easeOutBack(clamp((lt - 0.45) / 0.55, 0, 1));
+    const pGrid  = easeOutBack(clamp((lt - 1.45) / 0.55, 0, 1));
+
+    const pad = 22, topY = fy + 62, innerW = fw - pad * 2, innerH = fh - 84;
+    const hw = (innerW - pad) * 0.5, hh = (innerH - pad) * 0.5;
+
+    const wins = [
+      { title: 'Editor · engine.ts',  col: COL_SKY,
+        x0: fx + 210, y0: topY + 70,  w0: 760, h0: 540,
+        x1: fx + pad, y1: topY,       w1: hw,  h1: innerH,
+        x2: fx + pad, y2: topY,       w2: hw,  h2: hh },
+      { title: 'Terminal · cargo run',col: COL_RED,
+        x0: fx + 580, y0: topY + 140, w0: 780, h0: 520,
+        x1: fx + pad + hw + pad, y1: topY, w1: hw, h1: innerH,
+        x2: fx + pad + hw + pad, y2: topY, w2: hw, h2: hh },
+      { title: 'Browser · localhost', col: COL_MINT,
+        x0: fx + 340, y0: topY + 210, w0: 740, h0: 480,
+        x1: fx + pad, y1: topY + hh + pad, w1: hw, h1: hh,
+        x2: fx + pad, y2: topY + hh + pad, w2: hw, h2: hh },
+      { title: 'Figma · Design Spec', col: COL_VIOLET,
+        x0: fx + 720, y0: topY + 180, w0: 700, h0: 490,
+        x1: fx + pad + hw + pad, y1: topY + hh + pad, w1: hw, h1: hh,
+        x2: fx + pad + hw + pad, y2: topY + hh + pad, w2: hw, h2: hh }
+    ];
+
+    for (let i = 0; i < wins.length; i++) {
+      const w = wins[i];
+      const wx = lerp(lerp(w.x0, w.x1, pSplit), w.x2, pGrid);
+      const wy = lerp(lerp(w.y0, w.y1, pSplit), w.y2, pGrid);
+      const ww = lerp(lerp(w.w0, w.w1, pSplit), w.w2, pGrid);
+      const wh = lerp(lerp(w.h0, w.h1, pSplit), w.h2, pGrid);
+
+      roundRect(wx, wy, ww, wh, 16);
+      ctx.fillStyle = 'rgba(24, 25, 32, 0.94)'; ctx.fill();
+      ctx.strokeStyle = pGrid > 0.5 ? w.col : 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = pGrid > 0.5 ? 2.2 : 1.4; ctx.stroke();
+
+      // Window titlebar
+      ctx.fillStyle = w.col; ctx.beginPath(); ctx.arc(wx + 24, wy + 24, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `600 17px ${MONO}`; ctx.textAlign = 'left';
+      ctx.fillText(w.title, wx + 42, wy + 25);
+
+      // Minimal code/content bars inside each tiled window
+      ctx.fillStyle = 'rgba(255,255,255,0.10)';
+      for (let r = 0; r < 5; r++) {
+        roundRect(wx + 26, wy + 68 + r * 36, (ww - 80) * (0.45 + ((i * 3 + r * 7) % 5) * 0.11), 16, 6);
+        ctx.fill();
+      }
+    }
+
+    // Floating Hotkey HUD pill bottom-center
+    const keyTxt = lt < 1.35 ? '⌃ ⌥ ←   LEFT & RIGHT HALF' : '⌃ ⌥ G   FOUR-QUADRANT GRID';
+    roundRect(W * 0.5 - 230, H - 104, 460, 58, 29);
+    ctx.fillStyle = 'rgba(10, 10, 14, 0.92)'; ctx.fill();
+    ctx.strokeStyle = COL_SKY; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 20px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText(keyTxt, W * 0.5, H - 74);
+  }
+
+  // =========================================================================
+  // SHOT 11 (22.00 - 25.60s): 5x3 BENTO GRID BEAT-STROBE -> SINGLE TILE ISOLATION!
+  // (Calibrated 1:1 from Mi173xGb0ZA Rows 5-6!)
+  // =========================================================================
+  function renderShot11Bento(t) {
+    const lt = t - S11;
+    const cols = 5, rows = 3;
+    const tileS = 220, gap = 28;
+    const gridW = cols * tileS + (cols - 1) * gap;
+    const gridH = rows * tileS + (rows - 1) * gap;
+    const gx0 = (W - gridW) * 0.5, gy0 = (H - gridH) * 0.5;
+
+    // 6 Beat-Locked Focus Jumps (every 0.467s!) ending on center tile index 7!
+    const jumpSeq = [1, 6, 8, 12, 9, 7, 7];
+    const beatIdx = Math.min(jumpSeq.length - 1, Math.floor(lt / BEAT));
+    const focusIdx = jumpSeq[beatIdx];
+    const isolateP = smoothstep(2.55, 3.15, lt); // Fades all other tiles into pure #000!
+
+    const icons = [
+      { sym: '⌘', label: 'Commands', col: COL_RED },
+      { sym: '✦', label: 'Quick AI', col: COL_CRIMSON },
+      { sym: '{}',label: 'Snippets', col: COL_SKY },
+      { sym: '◎', label: 'Color Pick',col: COL_AMBER },
+      { sym: '>_',label: 'Terminal', col: COL_MINT },
+      { sym: '◫', label: 'Tiling',   col: COL_VIOLET },
+      { sym: '⚡',label: 'Linear',   col: '#818CF8' },
+      { sym: '◆', label: 'KINETIC',  col: '#FFFFFF' }, // Center Hero Tile (idx 7)!
+      { sym: '⌥', label: 'Hotkeys',  col: COL_AMBER },
+      { sym: '⎙', label: 'Clipboard',col: COL_RED },
+      { sym: '⟐', label: 'GitHub',   col: '#E5E7EB' },
+      { sym: '∑', label: 'Calc',     col: COL_SKY },
+      { sym: '◉', label: 'Focus',    col: COL_MINT },
+      { sym: '✎', label: 'Notes',    col: COL_AMBER },
+      { sym: '❖', label: 'Themes',   col: COL_VIOLET }
+    ];
+
+    for (let i = 0; i < 15; i++) {
+      const r = Math.floor(i / cols), c = i % cols;
+      const isFocus = i === focusIdx;
+      const alpha = isFocus ? 1.0 : (1.0 - isolateP);
+      if (alpha <= 0.01) continue;
+
+      const x = gx0 + c * (tileS + gap);
+      const y = gy0 + r * (tileS + gap);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const sc = isFocus ? lerp(1.04, 1.24, isolateP) : 1.0;
+      ctx.translate(x + tileS * 0.5, y + tileS * 0.5);
+      ctx.scale(sc, sc);
+
+      roundRect(-tileS * 0.5, -tileS * 0.5, tileS, tileS, 36);
+      const tg = ctx.createLinearGradient(0, -tileS * 0.5, 0, tileS * 0.5);
+      tg.addColorStop(0.0, isFocus ? '#262630' : '#18181E');
+      tg.addColorStop(1.0, isFocus ? '#121218' : '#0E0E12');
+      ctx.fillStyle = tg; ctx.fill();
+
+      // Glowing focus ring (Gold -> Crimson -> Pure White on final center lock!)
+      const ringCol = beatIdx >= 5 ? '#FFFFFF' : (beatIdx % 2 === 0 ? COL_AMBER : COL_RED);
+      ctx.strokeStyle = isFocus ? ringCol : 'rgba(255,255,255,0.10)';
+      ctx.lineWidth = isFocus ? 4.5 : 1.5;
+      roundRect(-tileS * 0.5, -tileS * 0.5, tileS, tileS, 36); ctx.stroke();
+
+      if (i === 7) {
+        drawKineticMark(0, -14, 42, '#FFFFFF', COL_RED);
+      } else {
+        ctx.fillStyle = isFocus ? '#FFFFFF' : icons[i].col;
+        ctx.font = `700 66px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(icons[i].sym, 0, -16);
+      }
+      ctx.fillStyle = isFocus ? '#FFFFFF' : 'rgba(255,255,255,0.48)';
+      ctx.font = `600 18px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText(icons[i].label, 0, 62);
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // SHOT 12 (25.60 - 28.20s): RAYCAST FOCUS MODE — EMERALD 3D GLASS SQUIRCLE!
+  // (Calibrated 1:1 from official thumb_raycast_focus_NZwqx_dS-k0.jpg!)
+  // =========================================================================
+  function renderShot12Focus(t) {
+    const lt = t - S12;
+    const pop = easeOutBack(clamp(lt / 0.52, 0, 1));
+
+    // Floating translucent emerald Focus status pill gliding out to the left!
+    const pillSlide = easeOutExpo(clamp((lt - 0.15) / 0.65, 0, 1));
+    const px = lerp(W * 0.5 - 120, W * 0.5 - 520, pillSlide);
+    const py = H * 0.5 - 38;
+    ctx.save(); ctx.globalAlpha = pillSlide;
+    roundRect(px, py, 460, 76, 20);
+    ctx.fillStyle = 'rgba(10, 32, 24, 0.88)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(46, 232, 154, 0.55)'; ctx.lineWidth = 2; ctx.stroke();
+
+    // Countdown ticking 24:59 -> 24:57
+    const sec = Math.max(50, 59 - Math.floor(lt * 1.2));
+    roundRect(px + 14, py + 14, 114, 48, 12);
+    ctx.fillStyle = 'rgba(46, 232, 154, 0.18)'; ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 26px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(`24:${sec}`, px + 71, py + 39);
+
+    ctx.textAlign = 'left'; ctx.fillStyle = '#FFFFFF'; ctx.font = `600 24px ${SANS}`;
+    ctx.fillText('Deep Coding', px + 148, py + 30);
+    ctx.fillStyle = COL_MINT; ctx.font = `600 15px ${MONO}`;
+    ctx.fillText('14 DISTRACTIONS BLOCKED', px + 148, py + 55);
+    ctx.restore();
+
+    // Hero 3D Beveled Dark-Glass Focus Squircle (tilted slightly like official thumb!)
+    ctx.save();
+    ctx.translate(W * 0.5 + 120, H * 0.5);
+    ctx.rotate(lerp(0.18, 0.08, pop));
+    ctx.scale(pop, pop);
+
+    const sz = 360;
+    ctx.shadowColor = 'rgba(46, 232, 154, 0.42)';
+    ctx.shadowBlur = 72; ctx.shadowOffsetY = 22;
+    roundRect(-sz * 0.5, -sz * 0.5, sz, sz, 78);
+    const fg = ctx.createLinearGradient(-sz * 0.5, -sz * 0.5, sz * 0.5, sz * 0.5);
+    fg.addColorStop(0.0, '#1B3A2D');
+    fg.addColorStop(0.5, '#091A14');
+    fg.addColorStop(1.0, '#040B08');
+    ctx.fillStyle = fg; ctx.fill();
+    resetShadow();
+
+    // Glass specular rim highlight
+    ctx.strokeStyle = 'rgba(130, 255, 200, 0.55)'; ctx.lineWidth = 4;
+    roundRect(-sz * 0.5, -sz * 0.5, sz, sz, 78); ctx.stroke();
+
+    // Glowing Mint Target Ring + White Arrow Dart (exact Raycast Focus emblem!)
+    ctx.shadowColor = COL_MINT; ctx.shadowBlur = 32;
+    ctx.strokeStyle = COL_MINT; ctx.lineWidth = 34; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(0, 0, 98, 0.35, Math.PI * 1.85); ctx.stroke();
+    resetShadow();
+
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 28; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(82, -82); ctx.lineTo(14, -14); ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(14, -14, 16, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 14 (30.00 - 33.80s): PEAK DROP (-13.7 dB) — FLOATING 3D COMMAND SUITE!
+  // =========================================================================
+  function renderShot14Suite(t) {
+    const lt = t - S14;
+    const inP = easeOutExpo(clamp(lt / 0.65, 0, 1));
+
+    // Left Floating Theme Studio Card
+    ctx.save();
+    ctx.translate(lerp(-180, 0, inP), 0);
+    drawGlassPanel(84, 178, 460, 720, 22, 'rgba(255, 99, 99, 0.30)');
+    ctx.fillStyle = COL_RED; ctx.font = `700 15px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('THEME STUDIO', 120, 224);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 32px ${SANS}`;
+    ctx.fillText('Craft your space', 120, 268);
+    const themes = [
+      { n: 'Crimson Dark', c1: '#FF385C', c2: '#1C0D12' },
+      { n: 'Obsidian Silk',c1: '#9CA3AF', c2: '#141418' },
+      { n: 'Emerald Focus',c1: '#2EE89A', c2: '#0B1E17' },
+      { n: 'Midnight Sky', c1: '#56C2FF', c2: '#0E1929' }
+    ];
+    for (let i = 0; i < 4; i++) {
+      const ty = 328 + i * 130;
+      roundRect(120, ty, 388, 106, 16);
+      const g = ctx.createLinearGradient(120, ty, 508, ty + 106);
+      g.addColorStop(0, themes[i].c2); g.addColorStop(1, '#0C0C10');
+      ctx.fillStyle = g; ctx.fill();
+      ctx.strokeStyle = i === 0 ? COL_RED : 'rgba(255,255,255,0.14)'; ctx.lineWidth = i === 0 ? 2.5 : 1.2; ctx.stroke();
+      ctx.beginPath(); ctx.arc(162, ty + 53, 20, 0, Math.PI * 2);
+      ctx.fillStyle = themes[i].c1; ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `600 22px ${SANS}`;
+      ctx.fillText(themes[i].n, 202, ty + 54);
+    }
+    ctx.restore();
+
+    // Center Hero Command Launcher Panel
+    drawGlassPanel(584, 140, 752, 796, 26, 'rgba(255,255,255,0.32)');
+    drawKineticMark(642, 202, 20, '#FFFFFF', COL_RED);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `600 30px ${SANS}`; ctx.textAlign = 'left';
+    ctx.fillText('All-in-one Command Center', 686, 204);
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(612, 254); ctx.lineTo(1308, 254); ctx.stroke();
+
+    const rows = [
+      { k: 'Quick AI',          tag: 'Claude / GPT / Local', key: 'Tab', col: COL_RED },
+      { k: 'Clipboard History', tag: 'Colors, Images, Code', key: '⌘⇧V', col: COL_SKY },
+      { k: 'Window Tiling',     tag: '4-Grid Elastic Snap',  key: '⌃⌥G', col: COL_VIOLET },
+      { k: 'Focus Sessions',    tag: 'Block Distractions',   key: '⌘⇧F', col: COL_MINT },
+      { k: 'Cloud Sync',        tag: 'End-to-End Encrypted', key: '✓',   col: COL_AMBER },
+      { k: 'Floating Notes',    tag: 'Markdown Everywhere',  key: '⌥N',  col: '#E5E7EB' }
+    ];
+    const hi = Math.floor(lt / BEAT) % rows.length;
+    for (let i = 0; i < rows.length; i++) {
+      const ry = 282 + i * 102;
+      const isHi = i === hi;
+      if (isHi) {
+        roundRect(608, ry, 704, 86, 16);
+        ctx.fillStyle = 'rgba(255, 99, 99, 0.16)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 99, 99, 0.48)'; ctx.lineWidth = 1.6; ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(648, ry + 43, 10, 0, Math.PI * 2);
+      ctx.fillStyle = rows[i].col; ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `600 25px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText(rows[i].k, 680, ry + 34);
+      ctx.fillStyle = 'rgba(255,255,255,0.48)'; ctx.font = `500 16px ${MONO}`;
+      ctx.fillText(rows[i].tag, 680, ry + 62);
+
+      roundRect(1214, ry + 24, 76, 38, 9);
+      ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `600 17px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText(rows[i].key, 1252, ry + 44);
+    }
+
+    // Right Floating Notes 2.0 Card
+    ctx.save();
+    ctx.translate(lerp(180, 0, inP), 0);
+    drawGlassPanel(1376, 178, 460, 720, 22, 'rgba(86, 194, 255, 0.28)');
+    ctx.fillStyle = COL_SKY; ctx.font = `700 15px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('FLOATING NOTES 2.0', 1412, 224);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 30px ${SANS}`;
+    ctx.fillText('v2.6 Ship Checklist', 1412, 272);
+    const notes = [
+      '✓  Zero-latency startup (<12ms)',
+      '✓  Native macOS & Windows build',
+      '✓  1,500+ Store Extensions',
+      '✓  Local LLM & MCP support',
+      '✓  Encrypted Cloud Sync'
+    ];
+    ctx.font = `500 21px ${SANS}`;
+    for (let i = 0; i < notes.length; i++) {
+      ctx.fillStyle = i < 4 ? '#E5E7EB' : COL_MINT;
+      ctx.fillText(notes[i], 1412, 344 + i * 58);
+    }
+    roundRect(1412, 690, 388, 160, 16);
+    ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fill();
+    ctx.fillStyle = COL_RED; ctx.font = `700 44px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText('0.012 s', 1606, 756);
+    ctx.fillStyle = 'rgba(255,255,255,0.52)'; ctx.font = `600 15px ${MONO}`;
+    ctx.fillText('MEDIAN COMMAND LATENCY', 1606, 808);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOTS 15 & 16 (33.80 - 39.20s): 3D GLASS APP ICON + SCRAMBLE DECODE + ⌘ SPACE!
+  // =========================================================================
+  const SCRAMBLE_POOL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789◆⌘⌥/';
+  function scrambleWord(target, progress) {
+    let out = '';
+    for (let i = 0; i < target.length; i++) {
+      const charP = progress * target.length - i;
+      if (charP >= 1.0) out += target[i];
+      else if (charP > -1.2) {
+        const idx = Math.floor(Math.abs(Math.sin(progress * 48 + i * 17.3)) * SCRAMBLE_POOL.length) % SCRAMBLE_POOL.length;
+        out += SCRAMBLE_POOL[idx];
+      } else out += ' ';
+    }
+    return out;
+  }
+
+  function renderShots15And16Finale(t) {
+    const lt = t - S15; // 0.00 -> 5.40s
+    const fadeOut = 1.0 - smoothstep(4.85, 5.40, lt);
+
+    ctx.save();
+    ctx.globalAlpha = fadeOut;
+
+    // 1. Hero 3D Glossy Crimson-Obsidian Squircle App Icon
+    const iconP = easeOutBack(clamp(lt / 0.72, 0, 1));
+    ctx.save();
+    ctx.translate(W * 0.5, 345);
+    ctx.scale(iconP, iconP);
+    const sz = 210;
+    ctx.shadowColor = 'rgba(255, 56, 92, 0.55)'; ctx.shadowBlur = 64; ctx.shadowOffsetY = 18;
+    roundRect(-sz * 0.5, -sz * 0.5, sz, sz, 48);
+    const ig = ctx.createLinearGradient(-sz * 0.5, -sz * 0.5, sz * 0.5, sz * 0.5);
+    ig.addColorStop(0.0, '#2B161B'); ig.addColorStop(0.55, '#140B0E'); ig.addColorStop(1.0, '#09090D');
+    ctx.fillStyle = ig; ctx.fill();
+    resetShadow();
+    ctx.strokeStyle = 'rgba(255, 130, 145, 0.55)'; ctx.lineWidth = 3;
+    roundRect(-sz * 0.5, -sz * 0.5, sz, sz, 48); ctx.stroke();
+    drawKineticMark(0, 0, 62, '#FFFFFF', COL_RED);
+    ctx.restore();
+
+    // 2. Authentic Raycast Scramble-Mono Decode -> "KINETIC."
+    const decP = clamp((lt - 0.50) / 1.05, 0, 1);
+    const titleStr = decP >= 1.0 ? 'KINETIC.' : scrambleWord('KINETIC.', decP);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `800 124px ${decP >= 1.0 ? SANS : MONO}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(titleStr, W * 0.5, 560);
+
+    // Subtitle
+    const subA = smoothstep(1.35, 1.95, lt);
+    ctx.save(); ctx.globalAlpha = subA * fadeOut;
+    ctx.fillStyle = 'rgba(255,255,255,0.68)';
+    ctx.font = `500 32px ${SANS}`;
+    ctx.fillText('Your shortcut to everything.', W * 0.5, 650);
+    ctx.restore();
+
+    // 3. Shot 16 (37.00s Final Musical Accent Hit!): Machined ⌘ + Space Keycap Lockup!
+    if (t >= S16) {
+      const k16 = t - S16;
+      const kp = easeOutBack(clamp(k16 / 0.42, 0, 1));
+      const hitGlow = t >= 37.00;
+      ctx.save(); ctx.globalAlpha = clamp(k16 / 0.25, 0, 1) * fadeOut;
+      ctx.translate(W * 0.5, 790);
+      ctx.scale(kp, kp);
+      drawKeycap(-120, 0, 96, 86, '⌘', hitGlow, COL_RED, (t >= 37.00 && t < 37.16) ? 1 : 0);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = `600 28px ${SANS}`;
+      ctx.fillText('+', -46, 2);
+      drawKeycap(76, 0, 200, 86, 'Space', hitGlow, COL_RED, (t >= 37.10 && t < 37.26) ? 1 : 0);
+      ctx.restore();
+
+      ctx.save(); ctx.globalAlpha = smoothstep(0.35, 0.85, k16) * fadeOut;
+      ctx.fillStyle = 'rgba(255,255,255,0.42)';
+      ctx.font = `600 17px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText('MACOS & WINDOWS  ·  FREE TO START', W * 0.5, 922);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 2. WEBGL2 TRUE 3D PERSPECTIVE PLANE + SCULPTED LIQUID-OBSIDIAN RIBBON SHADER!
+  // =========================================================================
+  const glCanvas = document.getElementById('gl');
+  const gl = glCanvas.getContext('webgl2', {
+    antialias: false, alpha: false, preserveDrawingBuffer: true
+  });
+  if (!gl) throw new Error('WebGL2 unavailable');
+
+  const VERT_SRC = `#version 300 es
+  in vec2 aPos;
+  out vec2 vUv;
+  void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+  }`;
+
+  const FRAG_SRC = `#version 300 es
+  precision highp float;
+
+  in vec2 vUv;
+  out vec4 fragColor;
+
+  uniform sampler2D u_tex;
+  uniform vec2 u_res;
+  uniform float u_time;
+  uniform float u_bgMode;    // 0: Liquid Obsidian Chrome Ribbons, 1: Smoky Spotlight Blob, 2: Pure Black Isolation
+  uniform vec3 u_accent;     // Crimson / Sky / Mint / Amber accent glow
+  uniform float u_yaw;       // 3D Y-axis perspective tilt (radians)
+  uniform float u_pitch;     // 3D X-axis perspective tilt (radians)
+  uniform float u_zoom;      // Virtual lens focal zoom (1.0 = full frame, 2.3 = macro close-up!)
+  uniform vec2 u_pan;        // Normalized focal pan offset
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  // Sculpted Dark Liquid-Obsidian Satin Chrome Ribbon Backdrop (exact Mi173xGb0ZA look!)
+  vec3 obsidianRibbons(vec2 uv, float t, vec3 accent) {
+    vec2 p = (uv - 0.5) * vec2(1.777, 1.0);
+    float w1 = sin(p.x * 2.6 - p.y * 2.1 + t * 0.55);
+    float w2 = cos(p.x * 3.8 + p.y * 2.8 - t * 0.42 + w1 * 0.9);
+    float fold = sin(p.x * 4.5 - p.y * 3.4 + w2 * 1.15);
+    // Anisotropic satin chrome specular ridges on deep obsidian black!
+    float spec = pow(clamp(0.5 + 0.5 * fold, 0.0, 1.0), 5.0);
+    float rim  = pow(1.0 - abs(fold), 6.0);
+    vec3 col = vec3(0.015, 0.015, 0.020);
+    col += vec3(0.18, 0.18, 0.21) * spec;
+    col += vec3(0.32, 0.32, 0.36) * rim * 0.55;
+    // Subtle deep crimson-rose studio ambient reflection at edges
+    float glow = exp(-length(p - vec2(0.55, -0.35)) * 1.65) + exp(-length(p + vec2(0.65, 0.30)) * 1.85);
+    col += accent * glow * 0.22;
+    return col;
+  }
+
+  // Raycast Pro / Focus Smoky Organic Metaball Spotlight (exact u6iro1jHujs look!)
+  vec3 smokySpotlight(vec2 uv, float t, vec3 accent) {
+    vec2 p = (uv - 0.5) * vec2(1.777, 1.0);
+    vec2 c1 = vec2(sin(t * 0.9) * 0.16, cos(t * 0.7) * 0.09);
+    vec2 c2 = vec2(-sin(t * 0.7 + 1.4) * 0.22, sin(t * 0.8) * 0.12);
+    float d1 = exp(-dot(p - c1, p - c1) * 5.2);
+    float d2 = exp(-dot(p - c2, p - c2) * 3.6);
+    float blob = clamp(d1 * 0.72 + d2 * 0.52, 0.0, 1.15);
+    vec3 col = vec3(0.012, 0.012, 0.016);
+    col += mix(accent * 0.34, accent * 0.68 + vec3(0.10), smoothstep(0.45, 1.15, blob)) * blob * 0.52;
+    return col;
+  }
+
+  void main() {
+    // 1. Render Background Shader
+    vec3 bg = vec3(0.012, 0.012, 0.016);
+    if (u_bgMode < 0.5) bg = obsidianRibbons(vUv, u_time, u_accent);
+    else if (u_bgMode < 1.5) bg = smokySpotlight(vUv, u_time, u_accent);
+    else bg = vec3(0.008, 0.008, 0.012) + u_accent * exp(-length((vUv - 0.5) * vec2(1.777, 1.0)) * 2.8) * 0.18;
+
+    // 2. True 3D Ray-Plane Intersection for Perspective-Tilted UI Canvas!
+    vec2 ndc = (vUv - 0.5) * 2.0;
+    float aspect = u_res.x / u_res.y;
+    vec3 ro = vec3(0.0, 0.0, 2.2 / u_zoom);
+    vec3 rd = normalize(vec3(ndc.x * aspect, ndc.y, -2.2));
+
+    // Rotate plane normal by yaw (Y) & pitch (X)
+    float cy = cos(u_yaw), sy = sin(u_yaw);
+    float cp = cos(u_pitch), sp = sin(u_pitch);
+    vec3 n = vec3(sy * cp, -sp, cy * cp);
+    vec3 rightV = vec3(cy, 0.0, -sy);
+    vec3 upV = normalize(cross(n, rightV));
+
+    float denom = dot(rd, n);
+    vec3 col = bg;
+    if (abs(denom) > 0.0001) {
+      float tHit = -dot(ro, n) / denom;
+      if (tHit > 0.0) {
+        vec3 hit = ro + rd * tHit;
+        vec2 planeUv = vec2(dot(hit, rightV) / aspect, dot(hit, upV)) * 0.5 + 0.5 + u_pan;
+        if (planeUv.x >= 0.0 && planeUv.x <= 1.0 && planeUv.y >= 0.0 && planeUv.y <= 1.0) {
+          vec2 texUv = vec2(planeUv.x, 1.0 - planeUv.y);
+          vec4 fg = texture(u_tex, texUv);
+
+          // Grazing studio glass sheen across tilted 3D plane!
+          float sheen = pow(clamp(1.0 - abs(planeUv.x + planeUv.y - 1.15), 0.0, 1.0), 4.0) * (abs(u_yaw) + abs(u_pitch)) * 0.28;
+          vec3 fgLit = fg.rgb + vec3(sheen);
+
+          // Subtle saturation-weighted neon rim bloom for glowing icons/badges
+          vec3 glowSum = vec3(0.0);
+          vec2 px = 1.0 / u_res;
+          for (int i = 0; i < 6; i++) {
+            float a = float(i) * 1.0472;
+            vec4 s = texture(u_tex, clamp(texUv + vec2(cos(a), sin(a)) * 8.0 * px, 0.001, 0.999));
+            float sat = max(max(s.r, s.g), s.b) - min(min(s.r, s.g), s.b);
+            glowSum += s.rgb * s.a * smoothstep(0.30, 0.70, sat);
+          }
+          col = mix(bg, fgLit, fg.a) + (glowSum / 6.0) * 0.24;
+        }
+      }
+    }
+
+    // 3. Subtle 12fps studio dark-film micro-grain (keeps sleek bitrate + anti-banding on dark gradients!)
+    float qTime = floor(u_time * 12.0);
+    float grain = (hash12(floor(gl_FragCoord.xy * 0.5) + vec2(qTime * 19.1, qTime * 31.7)) - 0.5) * 0.012;
+    col += grain;
+
+    // Gentle dark cinema vignette
+    vec2 vd = (vUv - 0.5) * vec2(1.08, 1.04);
+    col *= clamp(1.0 - dot(vd, vd) * 0.22, 0.78, 1.0);
+
+    fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('GLSL: ' + gl.getShaderInfoLog(s));
+    return s;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT_SRC));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG_SRC));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('Link: ' + gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, uiCanvas);
+
+  const U = {
+    tex:    gl.getUniformLocation(prog, 'u_tex'),
+    res:    gl.getUniformLocation(prog, 'u_res'),
+    time:   gl.getUniformLocation(prog, 'u_time'),
+    bgMode: gl.getUniformLocation(prog, 'u_bgMode'),
+    accent: gl.getUniformLocation(prog, 'u_accent'),
+    yaw:    gl.getUniformLocation(prog, 'u_yaw'),
+    pitch:  gl.getUniformLocation(prog, 'u_pitch'),
+    zoom:   gl.getUniformLocation(prog, 'u_zoom'),
+    pan:    gl.getUniformLocation(prog, 'u_pan')
+  };
+  gl.uniform1i(U.tex, 0);
+
+  function renderFrame(frameIdx) {
+    const t = clamp(frameIdx / FPS, 0, TOTAL_FRAMES / FPS);
+    ctx.clearRect(0, 0, W, H);
+
+    // Per-shot 3D WebGL2 camera & shader uniforms!
+    let bgMode = 0.0;
+    let accent = [1.0, 0.32, 0.38]; // Signature Raycast Crimson!
+    let yaw = 0.0, pitch = 0.0, zoom = 1.0, panX = 0.0, panY = 0.0;
+
+    if (t < S2) {
+      // Shot 1: Extreme 2.25x Macro Pill Search Bar zooming smoothly back to 1.08x!
+      const p = easeInOutCubic(clamp((t - 0.55) / 1.55, 0, 1));
+      bgMode = 0.0;
+      zoom = lerp(2.25, 1.08, p);
+      panX = lerp(-0.15, 0.0, p);
+      yaw  = lerp(-0.12, 0.03, p);
+      pitch = lerp(0.05, 0.0, p);
+      renderShot1(t);
+    } else if (t < S3) {
+      bgMode = 1.0; accent = [1.0, 0.26, 0.36];
+      renderSpotlightTitle('Speed is a feature.', 'Zero friction from thought to action.', t - S2);
+    } else if (t < S4) {
+      // Shot 3: 3D Perspective-Tilted Hotkey Recorder!
+      const p = easeOutCubic(clamp((t - S3) / 2.8, 0, 1));
+      bgMode = 0.0; accent = [1.0, 0.32, 0.38];
+      yaw = lerp(-0.24, -0.09, p);
+      pitch = lerp(0.12, 0.05, p);
+      zoom = lerp(1.06, 1.18, p);
+      renderShot3Hotkeys(t);
+    } else if (t < S5) {
+      // Shot 4: Opposite-angle 3D Clipboard History Drawer!
+      const p = easeOutCubic(clamp((t - S4) / 3.2, 0, 1));
+      bgMode = 0.0; accent = [0.34, 0.76, 1.0];
+      yaw = lerp(0.24, 0.11, p);
+      pitch = lerp(0.09, 0.03, p);
+      zoom = lerp(1.02, 1.12, p);
+      renderShot4Clipboard(t);
+    } else if (t < S6) {
+      bgMode = 1.0; accent = [1.0, 0.34, 0.40];
+      renderSpotlightTitle('Quick AI', 'Instant answers at your fingertips.', t - S5);
+    } else if (t < S8) {
+      // Shots 6 & 7: Macro Quick AI Prompt -> 14.00s Drop Zoom-Out Reveal!
+      bgMode = 0.0; accent = [1.0, 0.30, 0.38];
+      if (t < S7) {
+        const p = easeOutCubic(clamp((t - S6) / 1.8, 0, 1));
+        zoom = lerp(1.38, 1.56, p);
+        yaw = lerp(-0.08, 0.04, p);
+      } else {
+        const p = easeOutExpo(clamp((t - S7) / 0.65, 0, 1));
+        zoom = lerp(1.32, 1.04, p);
+        yaw = lerp(0.08, -0.05, easeOutCubic((t - S7) / 2.8));
+      }
+      renderShots6And7AI(t);
+    } else if (t < S9) {
+      bgMode = 1.0; accent = [0.34, 0.76, 1.0];
+      renderSpotlightTitle('Window Tiling', 'Snap your desktop into order.', t - S8);
+    } else if (t < S10) {
+      // Shot 9: 3D Tilted Desktop Window Tiling
+      const p = easeOutCubic(clamp((t - S9) / 2.8, 0, 1));
+      bgMode = 0.0; accent = [0.34, 0.76, 1.0];
+      pitch = lerp(0.16, 0.06, p);
+      yaw = lerp(-0.12, 0.06, p);
+      zoom = lerp(0.96, 1.02, p);
+      renderShot9Tiling(t);
+    } else if (t < S11) {
+      bgMode = 1.0; accent = [1.0, 0.72, 0.30];
+      renderSpotlightTitle('1,500+ Extensions', 'Every tool. One keystroke.', t - S10);
+    } else if (t < S12) {
+      // Shot 11: Bento Grid Beat-Synced Strobe -> Pure Black Isolation!
+      const lt = t - S11;
+      const iso = smoothstep(2.55, 3.15, lt);
+      bgMode = iso > 0.5 ? 2.0 : 0.0;
+      accent = [1.0, 0.58, 0.28];
+      yaw = lerp(-0.14, 0.0, easeOutCubic(clamp(lt / 2.6, 0, 1)));
+      pitch = lerp(0.10, 0.0, easeOutCubic(clamp(lt / 2.6, 0, 1)));
+      zoom = lerp(1.06, 1.18, iso);
+      renderShot11Bento(t);
+    } else if (t < S13) {
+      // Shot 12: Raycast Focus Mode (Deep Emerald Spotlight!)
+      bgMode = 1.0; accent = [0.18, 0.91, 0.60];
+      zoom = lerp(1.0, 1.08, easeOutCubic((t - S12) / 2.6));
+      renderShot12Focus(t);
+    } else if (t < S14) {
+      // Shot 13: Pre-Climax Breath "Ready?"
+      bgMode = 1.0; accent = [1.0, 0.24, 0.36];
+      zoom = lerp(0.94, 1.12, easeInOutCubic((t - S13) / 1.8));
+      renderSpotlightTitle('Ready?', '', t - S13);
+    } else if (t < S15) {
+      // Shot 14: MASSIVE 30.00s DROP — Sweeping 3D Command Center Suite!
+      const p = easeInOutCubic(clamp((t - S14) / 3.8, 0, 1));
+      bgMode = 0.0; accent = [1.0, 0.32, 0.38];
+      yaw = lerp(-0.18, 0.14, p);
+      pitch = lerp(0.08, -0.02, p);
+      zoom = lerp(1.08, 0.98, p);
+      renderShot14Suite(t);
+    } else {
+      // Shots 15 & 16: Hero 3D Crimson App Icon + Scramble Decode + ⌘ Space Finale!
+      bgMode = 2.0; accent = [1.0, 0.26, 0.36];
+      zoom = lerp(0.96, 1.02, easeOutCubic(clamp((t - S15) / 5.4, 0, 1)));
+      renderShots15And16Finale(t);
+    }
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, uiCanvas);
+
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(prog);
+    gl.uniform2f(U.res, W, H);
+    gl.uniform1f(U.time, t);
+    gl.uniform1f(U.bgMode, bgMode);
+    gl.uniform3f(U.accent, accent[0], accent[1], accent[2]);
+    gl.uniform1f(U.yaw, yaw);
+    gl.uniform1f(U.pitch, pitch);
+    gl.uniform1f(U.zoom, zoom);
+    gl.uniform2f(U.pan, panX, panY);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  window.setFrame = function(frameIdx) {
+    renderFrame(frameIdx);
+  };
+
+  const params = new URLSearchParams(location.search);
+  if (!params.get('capture')) {
+    let f = 0;
+    function loop() {
+      renderFrame(f % TOTAL_FRAMES);
+      f++;
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  } else {
+    renderFrame(0);
+  }
+})();
+</script>
+</body>
+</html>

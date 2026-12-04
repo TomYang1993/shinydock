@@ -1,0 +1,2097 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Style 27 — Playdate (Panic x Teenage Engineering) 1-Bit Crank & Sequencer Launch Film</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #F4F2EC; }
+  canvas { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; display: block; }
+</style>
+</head>
+<body>
+<canvas id="glCanvas" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  'use strict';
+  const W = 1920, H = 1080, FPS = 60;
+  const TOTAL_FRAMES = 2470; // 41.1667s — exact 22.00 bars @ 128.26 BPM
+  const BPM = 128.26;
+  const BEAT = 60.0 / BPM;   // 0.467800s
+  const BAR  = 4.0 * BEAT;   // 1.871200s
+
+  // Authentic Panic x Teenage Engineering Playdate Palette
+  const C = {
+    studioPaper: '#F4F2EC',
+    studioWarm:  '#ECE8DD',
+    yellow:      '#FFC500', // Pantone 1235 C Safety Yellow
+    yellowHi:    '#FFD53D',
+    yellowMid:   '#F0B300',
+    yellowDark:  '#C79100',
+    ink:         '#171715',
+    inkSoft:     '#3C3B37',
+    muted:       '#74726A',
+    lcdBg:       '#C4C2B7', // Reflective Sharp Memory LCD metallic warm silver
+    lcdBgHi:     '#D1CFC4',
+    lcdInk:      '#191917', // Pure 1-bit binary pixel ink
+    steelHi:     '#E5E8EC',
+    steelMid:    '#B6BCC4',
+    steelDark:   '#6E747C',
+    teOrange:    '#FF4F00', // Teenage Engineering micro accent
+    white:       '#FFFFFF',
+  };
+
+  // Offscreen 2D master stage (fed into WebGL2 optical sheen + studio micro-grain pass)
+  const stage = document.createElement('canvas');
+  stage.width = W; stage.height = H;
+  const ctx = stage.getContext('2d');
+
+  // Dedicated pixel-exact 400x240 1-Bit Sharp Memory LCD framebuffer
+  const LCD_W = 400, LCD_H = 240;
+  const lcdCanvas = document.createElement('canvas');
+  lcdCanvas.width = LCD_W; lcdCanvas.height = LCD_H;
+  const lcdCtx = lcdCanvas.getContext('2d');
+  const lcdImg = lcdCtx.createImageData(LCD_W, LCD_H);
+  const lcdBits = new Uint8Array(LCD_W * LCD_H);
+
+  // Ordered 4x4 Bayer dithering matrix (normalized 0..15)
+  const BAYER4 = [
+     0,  8,  2, 10,
+    12,  4, 14,  6,
+     3, 11,  1,  9,
+    15,  7, 13,  5
+  ];
+
+  // Crisp 5x7 1-Bit Bitmap Font for authentic Playdate LCD typography
+  const FONT5X7 = {
+    'A': [0x0E,0x11,0x11,0x1F,0x11,0x11,0x11],
+    'B': [0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E],
+    'C': [0x0E,0x11,0x10,0x10,0x10,0x11,0x0E],
+    'D': [0x1C,0x12,0x11,0x11,0x11,0x12,0x1C],
+    'E': [0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F],
+    'F': [0x1F,0x10,0x10,0x1E,0x10,0x10,0x10],
+    'G': [0x0E,0x11,0x10,0x17,0x11,0x11,0x0F],
+    'H': [0x11,0x11,0x11,0x1F,0x11,0x11,0x11],
+    'I': [0x0E,0x04,0x04,0x04,0x04,0x04,0x0E],
+    'J': [0x07,0x02,0x02,0x02,0x12,0x12,0x0C],
+    'K': [0x11,0x12,0x14,0x18,0x14,0x12,0x11],
+    'L': [0x10,0x10,0x10,0x10,0x10,0x10,0x1F],
+    'M': [0x11,0x1B,0x15,0x15,0x11,0x11,0x11],
+    'N': [0x11,0x19,0x15,0x13,0x11,0x11,0x11],
+    'O': [0x0E,0x11,0x11,0x11,0x11,0x11,0x0E],
+    'P': [0x1E,0x11,0x11,0x1E,0x10,0x10,0x10],
+    'Q': [0x0E,0x11,0x11,0x11,0x15,0x12,0x0D],
+    'R': [0x1E,0x11,0x11,0x1E,0x14,0x12,0x11],
+    'S': [0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E],
+    'T': [0x1F,0x04,0x04,0x04,0x04,0x04,0x04],
+    'U': [0x11,0x11,0x11,0x11,0x11,0x11,0x0E],
+    'V': [0x11,0x11,0x11,0x11,0x11,0x0A,0x04],
+    'W': [0x11,0x11,0x11,0x15,0x15,0x1B,0x11],
+    'X': [0x11,0x11,0x0A,0x04,0x0A,0x11,0x11],
+    'Y': [0x11,0x11,0x0A,0x04,0x04,0x04,0x04],
+    'Z': [0x1F,0x01,0x02,0x04,0x08,0x10,0x1F],
+    '0': [0x0E,0x11,0x13,0x15,0x19,0x11,0x0E],
+    '1': [0x04,0x0C,0x04,0x04,0x04,0x04,0x0E],
+    '2': [0x0E,0x11,0x01,0x02,0x04,0x08,0x1F],
+    '3': [0x1E,0x01,0x01,0x0E,0x01,0x01,0x1E],
+    '4': [0x02,0x06,0x0A,0x12,0x1F,0x02,0x02],
+    '5': [0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E],
+    '6': [0x0E,0x10,0x1E,0x11,0x11,0x11,0x0E],
+    '7': [0x1F,0x01,0x02,0x04,0x08,0x08,0x08],
+    '8': [0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E],
+    '9': [0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C],
+    '.': [0x00,0x00,0x00,0x00,0x00,0x0C,0x0C],
+    ':': [0x00,0x0C,0x0C,0x00,0x0C,0x0C,0x00],
+    '-': [0x00,0x00,0x00,0x1F,0x00,0x00,0x00],
+    '+': [0x00,0x04,0x04,0x1F,0x04,0x04,0x00],
+    '/': [0x01,0x02,0x02,0x04,0x08,0x08,0x10],
+    '!': [0x04,0x04,0x04,0x04,0x04,0x00,0x04],
+    '%': [0x18,0x19,0x02,0x04,0x08,0x13,0x03],
+    '°': [0x06,0x09,0x06,0x00,0x00,0x00,0x00],
+    ',': [0x00,0x00,0x00,0x00,0x0C,0x04,0x08],
+    '<': [0x02,0x04,0x08,0x10,0x08,0x04,0x02],
+    '>': [0x08,0x04,0x02,0x01,0x02,0x04,0x08],
+    '·': [0x00,0x00,0x00,0x0C,0x0C,0x00,0x00],
+    ' ': [0x00,0x00,0x00,0x00,0x00,0x00,0x00],
+  };
+
+  // --- 1-Bit Framebuffer Primitives ---
+  function lcdClear(val = 0) { lcdBits.fill(val ? 1 : 0); }
+
+  function lcdPx(x, y, val = 1) {
+    const ix = x | 0, iy = y | 0;
+    if (ix < 0 || ix >= LCD_W || iy < 0 || iy >= LCD_H) return;
+    lcdBits[iy * LCD_W + ix] = val ? 1 : 0;
+  }
+
+  function lcdDitherPx(x, y, density) {
+    const ix = x | 0, iy = y | 0;
+    if (ix < 0 || ix >= LCD_W || iy < 0 || iy >= LCD_H) return;
+    const thr = (BAYER4[((iy & 3) << 2) | (ix & 3)] + 0.5) / 16.0;
+    lcdBits[iy * LCD_W + ix] = density > thr ? 1 : 0;
+  }
+
+  function lcdRect(x, y, w, h, val = 1, density = 1.0) {
+    const x0 = Math.max(0, Math.floor(x)), y0 = Math.max(0, Math.floor(y));
+    const x1 = Math.min(LCD_W, Math.ceil(x + w)), y1 = Math.min(LCD_H, Math.ceil(y + h));
+    for (let yy = y0; yy < y1; yy++) {
+      for (let xx = x0; xx < x1; xx++) {
+        if (density >= 0.99) lcdBits[yy * LCD_W + xx] = val ? 1 : 0;
+        else {
+          const thr = (BAYER4[((yy & 3) << 2) | (xx & 3)] + 0.5) / 16.0;
+          if (density > thr) lcdBits[yy * LCD_W + xx] = val ? 1 : 0;
+        }
+      }
+    }
+  }
+
+  function lcdStrokeRect(x, y, w, h, t = 2, val = 1) {
+    lcdRect(x, y, w, t, val);
+    lcdRect(x, y + h - t, w, t, val);
+    lcdRect(x, y, t, h, val);
+    lcdRect(x + w - t, y, t, h, val);
+  }
+
+  function lcdCircle(cx, cy, r, val = 1, density = 1.0) {
+    const r2 = r * r;
+    const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(LCD_W - 1, Math.ceil(cx + r));
+    const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(LCD_H - 1, Math.ceil(cy + r));
+    for (let y = y0; y <= y1; y++) {
+      const dy = y - cy;
+      for (let x = x0; x <= x1; x++) {
+        const dx = x - cx;
+        if (dx * dx + dy * dy <= r2) {
+          if (density >= 0.99) lcdBits[y * LCD_W + x] = val ? 1 : 0;
+          else {
+            const thr = (BAYER4[((y & 3) << 2) | (x & 3)] + 0.5) / 16.0;
+            if (density > thr) lcdBits[y * LCD_W + x] = val ? 1 : 0;
+          }
+        }
+      }
+    }
+  }
+
+  function lcdRing(cx, cy, r, thickness = 2, val = 1) {
+    const rOut2 = r * r, rIn2 = Math.max(0, r - thickness) ** 2;
+    const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(LCD_W - 1, Math.ceil(cx + r));
+    const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(LCD_H - 1, Math.ceil(cy + r));
+    for (let y = y0; y <= y1; y++) {
+      const dy = y - cy;
+      for (let x = x0; x <= x1; x++) {
+        const dx = x - cx;
+        const d2 = dx * dx + dy * dy;
+        if (d2 <= rOut2 && d2 >= rIn2) lcdBits[y * LCD_W + x] = val ? 1 : 0;
+      }
+    }
+  }
+
+  function lcdLine(x0, y0, x1, y1, thick = 1, val = 1) {
+    let ix0 = Math.round(x0), iy0 = Math.round(y0);
+    const ix1 = Math.round(x1), iy1 = Math.round(y1);
+    const dx = Math.abs(ix1 - ix0), dy = Math.abs(iy1 - iy0);
+    const sx = ix0 < ix1 ? 1 : -1, sy = iy0 < iy1 ? 1 : -1;
+    let err = dx - dy;
+    const r = Math.floor(thick / 2);
+    for (let step = 0; step < 900; step++) {
+      if (thick <= 1) lcdPx(ix0, iy0, val);
+      else lcdRect(ix0 - r, iy0 - r, thick, thick, val);
+      if (ix0 === ix1 && iy0 === iy1) break;
+      const e2 = err * 2;
+      if (e2 > -dy) { err -= dy; ix0 += sx; }
+      if (e2 < dx)  { err += dx; iy0 += sy; }
+    }
+  }
+
+  function lcdText(str, x, y, scale = 2, val = 1, align = 'left') {
+    const s = String(str).toUpperCase();
+    const cw = 6 * scale;
+    let sx = x;
+    if (align === 'center') sx = x - (s.length * cw - scale) / 2;
+    else if (align === 'right') sx = x - (s.length * cw - scale);
+    sx = Math.round(sx);
+    const sy = Math.round(y);
+    for (let i = 0; i < s.length; i++) {
+      const glyph = FONT5X7[s[i]] || FONT5X7[' '];
+      for (let row = 0; row < 7; row++) {
+        const bits = glyph[row];
+        for (let col = 0; col < 5; col++) {
+          if ((bits >> (4 - col)) & 1) {
+            lcdRect(sx + i * cw + col * scale, sy + row * scale, scale, scale, val);
+          }
+        }
+      }
+    }
+  }
+
+  function lcdFlush() {
+    const d = lcdImg.data;
+    // Reflective Sharp Memory LCD silver (#C4C2B7) vs pure binary ink (#191917)
+    for (let i = 0; i < LCD_W * LCD_H; i++) {
+      const j = i << 2;
+      if (lcdBits[i]) {
+        d[j] = 25; d[j+1] = 25; d[j+2] = 23; d[j+3] = 255;
+      } else {
+        d[j] = 196; d[j+1] = 194; d[j+2] = 183; d[j+3] = 255;
+      }
+    }
+    lcdCtx.putImageData(lcdImg, 0, 0);
+  }
+
+  // --- Math & Safe Drawing Helpers ---
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+  const easeOutCubic = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+  const easeOutExpo = t => { const u = clamp(t, 0, 1); return u >= 1 ? 1 : 1 - Math.pow(2, -10 * u); };
+  const easeInOutCubic = t => { const u = clamp(t, 0, 1); return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; };
+  const easeOutBack = t => { const u = clamp(t, 0, 1); const c1 = 1.55, c3 = c1 + 1; return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2); };
+
+  function roundRect(c, x, y, w, h, r) {
+    w = Math.max(0, w); h = Math.max(0, h);
+    r = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  function resetShadow(c) {
+    c.shadowColor = 'transparent';
+    c.shadowBlur = 0;
+    c.shadowOffsetX = 0;
+    c.shadowOffsetY = 0;
+  }
+
+  function drawStudioBackdrop(c, variant = 'paper', t = 0) {
+    if (variant === 'yellow') {
+      const g = c.createRadialGradient(W * 0.38, H * 0.30, 80, W * 0.5, H * 0.5, W * 0.85);
+      g.addColorStop(0, '#FFD438');
+      g.addColorStop(0.55, C.yellow);
+      g.addColorStop(1, '#EAB000');
+      c.fillStyle = g;
+      c.fillRect(0, 0, W, H);
+      return;
+    }
+    if (variant === 'ink') {
+      c.fillStyle = C.ink;
+      c.fillRect(0, 0, W, H);
+      return;
+    }
+    // Warm Swedish/Portland Industrial Tabletop Studio Paper
+    const g = c.createRadialGradient(W * 0.42, H * 0.32, 120, W * 0.5, H * 0.55, W * 0.85);
+    g.addColorStop(0, '#FBF9F4');
+    g.addColorStop(0.6, C.studioPaper);
+    g.addColorStop(1, '#E6E2D6');
+    c.fillStyle = g;
+    c.fillRect(0, 0, W, H);
+
+    // Subtle Teenage Engineering drafting millimeter ticks along edges
+    if (variant === 'blueprint' || variant === 'grid') {
+      c.save();
+      c.strokeStyle = variant === 'blueprint' ? 'rgba(23,23,21,0.08)' : 'rgba(23,23,21,0.045)';
+      c.lineWidth = 1;
+      const step = 48;
+      for (let x = step; x < W; x += step) {
+        c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke();
+      }
+      for (let y = step; y < H; y += step) {
+        c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke();
+      }
+      c.restore();
+    }
+  }
+
+  // =========================================================================
+  // AUTHENTIC PLAYDATE HARDWARE RENDERER (76x74mm exact proportions)
+  // =========================================================================
+  // Reference unit coordinates: body size 600 x 584 (centered at 0,0)
+  // Screen rect inside body: x=-196, y=-242, w=424, h=254.4 (exact 400:240 aspect!)
+  function drawPlaydate(c, opts = {}) {
+    const {
+      x = W * 0.5,
+      y = H * 0.52,
+      scale = 1.0,
+      rot = 0,
+      crankDeploy = 1.0, // 0 = folded inside right dock, 1 = fully swung out 90 deg
+      crankAngle = 0.0,  // radians (rotates the brushed steel crank arm & yellow handle!)
+      dpadDir = '',      // 'L', 'R', 'U', 'D', ''
+      pressB = 0,        // 0..1
+      pressA = 0,        // 0..1
+      pressMenu = 0,
+      shadowScale = 1.0,
+      lcdGlossShift = 0,
+      exploded = 0,      // 0..1 subtle drafting layer offset for blueprint shot
+      showCalloutGlow = false
+    } = opts;
+
+    if (scale < 0.04) return;
+    const BW = 600, BH = 584, BR = 26;
+    const x0 = -BW / 2, y0 = -BH / 2;
+
+    c.save();
+    c.translate(x, y);
+    c.rotate(rot);
+    c.scale(scale, scale);
+
+    // 1. Studio tabletop contact shadow + soft directional key-light shadow
+    if (shadowScale > 0.01) {
+      c.save();
+      c.fillStyle = `rgba(23, 22, 18, ${0.14 * shadowScale})`;
+      c.filter = 'blur(26px)';
+      roundRect(c, x0 + 22, y0 + 34, BW, BH, BR);
+      c.fill();
+      c.filter = 'blur(8px)';
+      c.fillStyle = `rgba(23, 22, 18, ${0.16 * shadowScale})`;
+      roundRect(c, x0 + 6, y0 + 11, BW, BH, BR);
+      c.fill();
+      c.restore();
+    }
+
+    // 2. Iconic Fold-Out Analog Crank (drawn on right flank, behind/beside bezel)
+    // Pivot sits on right edge at (x = BW/2 - 2, y = 96)
+    const pivotX = BW / 2 - 4;
+    const pivotY = 86;
+    const dep = clamp(crankDeploy, 0, 1);
+
+    // Recessed right-side crank dock slot
+    c.save();
+    c.fillStyle = '#B88400';
+    roundRect(c, BW / 2 - 14, -18, 16, 210, 6);
+    c.fill();
+    c.restore();
+
+    if (dep > 0.02) {
+      // Cast tabletop shadow of crank arm & yellow grip
+      const armReach = 128 * dep;
+      const cosA = Math.cos(crankAngle);
+      const sinA = Math.sin(crankAngle);
+      // Crank swings outward from right side; turning rotates handle in YZ plane (foreshortened in Y + slight X depth!)
+      const hingeOutX = pivotX + 42 * dep;
+      const handleX = hingeOutX + 74 * dep + Math.abs(sinA) * 10 * dep;
+      const handleY = pivotY + sinA * 106 * dep;
+
+      if (shadowScale > 0.01) {
+        c.save();
+        c.strokeStyle = `rgba(23, 22, 18, ${0.16 * shadowScale * dep})`;
+        c.lineCap = 'round';
+        c.lineWidth = 24;
+        c.beginPath();
+        c.moveTo(pivotX + 18, pivotY + 28);
+        c.lineTo(handleX + 26, handleY + 34);
+        c.stroke();
+        c.restore();
+      }
+
+      // Stainless steel horizontal axle emerging from right flank
+      const axleGrad = c.createLinearGradient(pivotX, pivotY - 11, pivotX, pivotY + 11);
+      axleGrad.addColorStop(0, '#EEF1F4');
+      axleGrad.addColorStop(0.45, '#BDC3CB');
+      axleGrad.addColorStop(1, '#6C727A');
+      c.fillStyle = axleGrad;
+      roundRect(c, pivotX - 2, pivotY - 10, 48 * dep, 20, 4);
+      c.fill();
+
+      // Hinge knuckle
+      const knGrad = c.createRadialGradient(hingeOutX - 3, pivotY - 4, 2, hingeOutX, pivotY, 16);
+      knGrad.addColorStop(0, '#FFFFFF');
+      knGrad.addColorStop(0.6, '#BCC2CA');
+      knGrad.addColorStop(1, '#5F656D');
+      c.fillStyle = knGrad;
+      c.beginPath(); c.arc(hingeOutX, pivotY, 14, 0, Math.PI * 2); c.fill();
+
+      // Brushed CNC stainless steel crank arm (connects hingeOutX,pivotY -> hingeOutX+12, handleY)
+      const armEndX = hingeOutX + 16 * dep;
+      const armGrad = c.createLinearGradient(hingeOutX - 10, pivotY, armEndX + 12, handleY);
+      armGrad.addColorStop(0, '#E8ECF0');
+      armGrad.addColorStop(0.35, '#C4CAD2');
+      armGrad.addColorStop(0.55, '#F5F7FA');
+      armGrad.addColorStop(1, '#848A92');
+      c.save();
+      c.strokeStyle = armGrad;
+      c.lineWidth = 22;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(hingeOutX, pivotY);
+      c.lineTo(armEndX, handleY);
+      c.stroke();
+      // Subtle specular center ridge on steel arm
+      c.strokeStyle = 'rgba(255,255,255,0.55)';
+      c.lineWidth = 3;
+      c.beginPath();
+      c.moveTo(hingeOutX - 3, pivotY);
+      c.lineTo(armEndX - 3, handleY);
+      c.stroke();
+      c.restore();
+
+      // Steel elbow pin connecting arm to yellow cylindrical handle
+      c.fillStyle = '#9BA2AA';
+      c.beginPath(); c.arc(armEndX, handleY, 10, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#50565E';
+      c.beginPath(); c.arc(armEndX, handleY, 4, 0, Math.PI * 2); c.fill();
+
+      // Iconic Yellow Cylindrical Rotating Grip Knob
+      const gripW = 68 * dep;
+      const gripH = 34 + cosA * 3.5; // slight 3D perspective thickness variation
+      const gripX = armEndX + 6;
+      const gripY = handleY - gripH / 2;
+      const gripGrad = c.createLinearGradient(gripX, gripY, gripX, gripY + gripH);
+      gripGrad.addColorStop(0, '#FFE05C');
+      gripGrad.addColorStop(0.28, C.yellow);
+      gripGrad.addColorStop(0.75, '#E4A800');
+      gripGrad.addColorStop(1, '#B88200');
+      c.fillStyle = gripGrad;
+      roundRect(c, gripX, gripY, gripW, gripH, 10);
+      c.fill();
+      c.strokeStyle = 'rgba(130,90,0,0.35)';
+      c.lineWidth = 1.5;
+      c.stroke();
+
+      // Subtle grip highlight stripe & end-cap stainless screw
+      c.fillStyle = 'rgba(255,255,255,0.42)';
+      roundRect(c, gripX + 8, gripY + 4, Math.max(0, gripW - 18), 5, 2.5);
+      c.fill();
+      c.fillStyle = '#D5DAE0';
+      c.beginPath(); c.arc(gripX + gripW - 9, handleY, 5.5, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#737981';
+      c.beginPath(); c.arc(gripX + gripW - 9, handleY, 2.5, 0, Math.PI * 2); c.fill();
+    } else {
+      // Folded flush state: yellow grip nestled cleanly inside the right edge slot
+      const gripGrad = c.createLinearGradient(BW / 2 - 12, 40, BW / 2 + 12, 40);
+      gripGrad.addColorStop(0, '#E8AC00');
+      gripGrad.addColorStop(0.5, '#FFD336');
+      gripGrad.addColorStop(1, '#C48D00');
+      c.fillStyle = gripGrad;
+      roundRect(c, BW / 2 - 10, 44, 18, 92, 7);
+      c.fill();
+    }
+
+    // 3. Top Lock Button (metallic pill protruding gently from top-right edge)
+    const lockGrad = c.createLinearGradient(168, y0 - 7, 232, y0 - 7);
+    lockGrad.addColorStop(0, '#D4D9DF');
+    lockGrad.addColorStop(0.5, '#F2F4F7');
+    lockGrad.addColorStop(1, '#9BA1A9');
+    c.fillStyle = lockGrad;
+    roundRect(c, 166, y0 - 6, 66, 10, 4);
+    c.fill();
+
+    // 4. Main Precision Matte Yellow ABS Chassis (with subtle 3D milled bottom bevel)
+    c.fillStyle = '#C99300';
+    roundRect(c, x0, y0 + 7, BW, BH, BR);
+    c.fill();
+
+    const bodyGrad = c.createLinearGradient(x0, y0, x0 + BW * 0.85, y0 + BH);
+    bodyGrad.addColorStop(0, '#FFD438');
+    bodyGrad.addColorStop(0.32, C.yellow);
+    bodyGrad.addColorStop(0.82, '#F2B500');
+    bodyGrad.addColorStop(1, '#DFA400');
+    c.fillStyle = bodyGrad;
+    roundRect(c, x0, y0, BW, BH, BR);
+    c.fill();
+
+    // Crisp milled chamfer rim highlight
+    c.strokeStyle = 'rgba(255,255,255,0.45)';
+    c.lineWidth = 2.5;
+    roundRect(c, x0 + 2, y0 + 2, BW - 4, BH - 4, BR - 1.5);
+    c.stroke();
+
+    // 5. Four Corner Stainless Steel Machined Screws (Teenage Engineering Signature!)
+    const screwOffX = BW / 2 - 26, screwOffY = BH / 2 - 26;
+    const screwPts = [
+      [-screwOffX, -screwOffY], [screwOffX, -screwOffY],
+      [-screwOffX,  screwOffY], [screwOffX,  screwOffY]
+    ];
+    for (const [sx, sy] of screwPts) {
+      // Countersunk recess
+      c.fillStyle = 'rgba(130, 88, 0, 0.36)';
+      c.beginPath(); c.arc(sx, sy + 1, 10.5, 0, Math.PI * 2); c.fill();
+      // Stainless head
+      const sg = c.createLinearGradient(sx - 8, sy - 8, sx + 8, sy + 8);
+      sg.addColorStop(0, '#F6F8FA');
+      sg.addColorStop(0.5, '#C4CAD1');
+      sg.addColorStop(1, '#7D838B');
+      c.fillStyle = sg;
+      c.beginPath(); c.arc(sx, sy, 8.8, 0, Math.PI * 2); c.fill();
+      // Center hex socket
+      c.fillStyle = '#5A6068';
+      c.beginPath(); c.arc(sx, sy, 3.6, 0, Math.PI * 2); c.fill();
+    }
+
+    // 6. Upper-Left Circular 12-Hole Speaker Grille (Authentic Playdate layout!)
+    const spkX = -245, spkY = -170;
+    const spkDots = [
+      [0, -24], [-14, -14], [0, -12], [14, -14],
+      [-24, 0], [-12, 0],   [0, 0],   [12, 0], [24, 0],
+      [-14, 14], [0, 12],   [14, 14], [0, 24]
+    ];
+    for (const [dx, dy] of spkDots) {
+      c.fillStyle = 'rgba(255,255,255,0.28)';
+      c.beginPath(); c.arc(spkX + dx, spkY + dy + 1.2, 3.6, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#252118';
+      c.beginPath(); c.arc(spkX + dx, spkY + dy, 3.4, 0, Math.PI * 2); c.fill();
+    }
+
+    // 7. Recessed Sharp 1-Bit Memory LCD Bezel & Pixel-Exact Display
+    const scX = -194, scY = -244 - exploded * 24;
+    const scW = 434, scH = 264;
+    // Outer molded recess bevel
+    c.fillStyle = '#C99300';
+    roundRect(c, scX - 5, scY - 5, scW + 10, scH + 10, 14);
+    c.fill();
+    c.fillStyle = '#1E1D1B'; // Thin black inner glass bezel
+    roundRect(c, scX, scY, scW, scH, 10);
+    c.fill();
+
+    // Inner active 400x240 LCD area (1:1 aspect ratio!)
+    const pxX = scX + 17, pxY = scY + 12, pxW = 400, pxH = 240;
+    c.save();
+    roundRect(c, pxX, pxY, pxW, pxH, 3);
+    c.clip();
+    c.imageSmoothingEnabled = false;
+    c.drawImage(lcdCanvas, 0, 0, LCD_W, LCD_H, pxX, pxY, pxW, pxH);
+    c.imageSmoothingEnabled = true;
+
+    // Realistic Reflective Sharp Memory LCD Daylight Specular Sheen (non-backlit glass!)
+    const sheenX = pxX + pxW * (0.28 + 0.42 * Math.sin(lcdGlossShift));
+    const gloss = c.createLinearGradient(sheenX - 180, pxY - 40, sheenX + 180, pxY + pxH + 40);
+    gloss.addColorStop(0, 'rgba(255,255,255,0.0)');
+    gloss.addColorStop(0.45, 'rgba(255,253,245,0.08)');
+    gloss.addColorStop(0.52, 'rgba(255,255,250,0.22)');
+    gloss.addColorStop(0.60, 'rgba(255,253,245,0.05)');
+    gloss.addColorStop(1, 'rgba(255,255,255,0.0)');
+    c.fillStyle = gloss;
+    c.fillRect(pxX, pxY, pxW, pxH);
+
+    // Subtle inner top-edge glass recess shadow
+    const inSh = c.createLinearGradient(pxX, pxY, pxX, pxY + 14);
+    inSh.addColorStop(0, 'rgba(18,18,16,0.22)');
+    inSh.addColorStop(1, 'rgba(18,18,16,0.0)');
+    c.fillStyle = inSh;
+    c.fillRect(pxX, pxY, pxW, 14);
+    c.restore();
+
+    // 8. MENU Circle Button (upper-right below screen)
+    const menuX = 210, menuY = 58 + pressMenu * 2.5;
+    c.fillStyle = 'rgba(140, 96, 0, 0.45)';
+    c.beginPath(); c.arc(menuX, 58 + 3, 21, 0, Math.PI * 2); c.fill();
+    const mg = c.createLinearGradient(menuX - 18, menuY - 18, menuX + 18, menuY + 18);
+    mg.addColorStop(0, '#FFE05C');
+    mg.addColorStop(0.55, C.yellow);
+    mg.addColorStop(1, '#D99E00');
+    c.fillStyle = mg;
+    c.beginPath(); c.arc(menuX, menuY, 19, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = 'rgba(140,95,0,0.35)';
+    c.lineWidth = 1.5; c.stroke();
+    // Subtle menu dots symbol
+    c.fillStyle = 'rgba(110,74,0,0.65)';
+    for (let k = -1; k <= 1; k++) {
+      c.beginPath(); c.arc(menuX + k * 6, menuY, 1.8, 0, Math.PI * 2); c.fill();
+    }
+
+    // 9. Lower-Left Tactile `+` D-Pad (Authentic Playdate raised cross)
+    const dpX = -156, dpY = 148;
+    const armL = 136, armT = 44;
+    const tiltX = dpadDir === 'L' ? -2.5 : dpadDir === 'R' ? 2.5 : 0;
+    const tiltY = dpadDir === 'U' ? -2.5 : dpadDir === 'D' ? 2.5 : 0;
+
+    // Recess shadow well
+    c.fillStyle = 'rgba(130, 88, 0, 0.42)';
+    roundRect(c, dpX - armL / 2 - 3, dpY - armT / 2 + 4, armL + 6, armT + 6, 10); c.fill();
+    roundRect(c, dpX - armT / 2 - 3, dpY - armL / 2 + 4, armT + 6, armL + 6, 10); c.fill();
+
+    // Raised matte yellow cross
+    const dpg = c.createLinearGradient(dpX - 60, dpY - 60, dpX + 60, dpY + 60);
+    dpg.addColorStop(0, '#FFE05E');
+    dpg.addColorStop(0.5, C.yellow);
+    dpg.addColorStop(1, '#D89E00');
+    c.fillStyle = dpg;
+    roundRect(c, dpX - armL / 2 + tiltX, dpY - armT / 2 + tiltY, armL, armT, 9); c.fill();
+    roundRect(c, dpX - armT / 2 + tiltX, dpY - armL / 2 + tiltY, armT, armL, 9); c.fill();
+
+    // Subtle directional chevrons + center concave thumb dimple
+    const dimpG = c.createRadialGradient(dpX + tiltX + 3, dpY + tiltY + 3, 2, dpX + tiltX, dpY + tiltY, 18);
+    dimpG.addColorStop(0, '#E0A400');
+    dimpG.addColorStop(1, '#FFD238');
+    c.fillStyle = dimpG;
+    c.beginPath(); c.arc(dpX + tiltX, dpY + tiltY, 15, 0, Math.PI * 2); c.fill();
+
+    c.fillStyle = 'rgba(130,86,0,0.45)';
+    // Tiny directional tactile lines
+    roundRect(c, dpX - 52 + tiltX, dpY - 2 + tiltY, 12, 4, 2); c.fill();
+    roundRect(c, dpX + 40 + tiltX, dpY - 2 + tiltY, 12, 4, 2); c.fill();
+    roundRect(c, dpX - 2 + tiltX, dpY - 52 + tiltY, 4, 12, 2); c.fill();
+    roundRect(c, dpX - 2 + tiltX, dpY + 40 + tiltY, 4, 12, 2); c.fill();
+
+    // 10. Lower-Right Concave `B` & `A` Buttons (staggered authentic Playdate ergonomics)
+    const drawAB = (bx, by, label, press) => {
+      const py = by + press * 4;
+      // Well shadow
+      c.fillStyle = 'rgba(130, 88, 0, 0.48)';
+      c.beginPath(); c.arc(bx, by + 5, 39, 0, Math.PI * 2); c.fill();
+      // Outer rim
+      const bg = c.createLinearGradient(bx - 30, py - 30, bx + 30, py + 30);
+      bg.addColorStop(0, '#FFE46B');
+      bg.addColorStop(0.55, C.yellow);
+      bg.addColorStop(1, '#D39700');
+      c.fillStyle = bg;
+      c.beginPath(); c.arc(bx, py, 37, 0, Math.PI * 2); c.fill();
+      // Concave inner dish
+      const cg = c.createLinearGradient(bx - 24, py - 24, bx + 24, py + 24);
+      cg.addColorStop(0, '#DDA100');
+      cg.addColorStop(1, '#FFE05C');
+      c.fillStyle = cg;
+      c.beginPath(); c.arc(bx, py, 29, 0, Math.PI * 2); c.fill();
+      // Crisp debossed B / A lettering
+      c.fillStyle = press > 0.4 ? C.ink : 'rgba(120, 80, 0, 0.72)';
+      c.font = '700 26px "Helvetica Neue", "Inter", system-ui, sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(label, bx, py + 1);
+    };
+    drawAB(68, 174, 'B', pressB);
+    drawAB(182, 134, 'A', pressA);
+
+    // Subtle debossed Teenage Engineering serial mark along bottom edge
+    c.fillStyle = 'rgba(130, 88, 0, 0.55)';
+    c.font = '600 11px "SF Mono", Menlo, monospace';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText('PLAYDATE  ·  PANIC × TEENAGE ENGINEERING  ·  SN-027', 0, BH / 2 - 22);
+
+    if (showCalloutGlow) {
+      c.strokeStyle = C.teOrange;
+      c.lineWidth = 2.5;
+      c.setLineDash([6, 6]);
+      c.beginPath(); c.arc(BW / 2 + 54, 106, 76, 0, Math.PI * 2); c.stroke();
+      c.setLineDash([]);
+    }
+
+    c.restore();
+  }
+
+  // =========================================================================
+  // 1-BIT PIXEL CARTRIDGE RENDERERS (draw directly into 400x240 lcdBits)
+  // =========================================================================
+
+  // Cartridge A: Boot / Hello Playdate Pixel Eye Blink
+  function lcdBoot(lt) {
+    lcdClear(0);
+    lcdStrokeRect(6, 6, LCD_W - 12, LCD_H - 12, 3, 1);
+    // Cute Playdate-style smiling pixel face
+    const blink = (lt > 0.7 && lt < 0.85) ? 0.15 : 1.0;
+    const eyeH = Math.max(4, Math.round(28 * blink));
+    lcdRect(142, 74 - eyeH / 2, 16, eyeH, 1);
+    lcdRect(242, 74 - eyeH / 2, 16, eyeH, 1);
+    // Pixel smile curve
+    for (let dx = -34; dx <= 34; dx += 2) {
+      const dy = Math.round(Math.sqrt(Math.max(0, 34 * 34 - dx * dx)) * 0.42);
+      lcdRect(200 + dx, 108 + dy, 4, 4, 1);
+    }
+    lcdText('HELLO, PLAYDATE.', 200, 174, 3, 1, 'center');
+    // Subtle dithered corner accents
+    lcdRect(14, 14, 24, 12, 1, 0.5);
+    lcdRect(LCD_W - 38, 14, 24, 12, 1, 0.5);
+  }
+
+  // Cartridge B: Crank Calibrator Dial (Shot 2)
+  function lcdCrankCalib(deploy, angle) {
+    lcdClear(0);
+    lcdRect(0, 0, LCD_W, 30, 1);
+    lcdText('CRANK SENSOR : HALL-360', 14, 8, 2, 0, 'left');
+    const deg = Math.round(((angle * 180 / Math.PI) % 360 + 360) % 360);
+    lcdText(String(deg).padStart(3, '0') + '°', 386, 8, 2, 0, 'right');
+
+    // Large 1-bit precision protractor dial
+    const cx = 132, cy = 136, r = 74;
+    lcdRing(cx, cy, r, 3, 1);
+    lcdCircle(cx, cy, r - 12, 1, 0.25);
+    lcdCircle(cx, cy, r - 16, 0, 1.0);
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6;
+      lcdLine(cx + Math.cos(a) * (r - 10), cy + Math.sin(a) * (r - 10),
+              cx + Math.cos(a) * (r - 2),  cy + Math.sin(a) * (r - 2), 2, 1);
+    }
+    // Live pointer locked to physical crankAngle
+    lcdLine(cx, cy, cx + Math.cos(angle) * (r - 14), cy + Math.sin(angle) * (r - 14), 4, 1);
+    lcdCircle(cx, cy, 8, 1);
+
+    // Right status panel
+    lcdText('STATE:', 236, 56, 2, 1);
+    lcdRect(236, 76, 144, 26, deploy > 0.85 ? 1 : 0);
+    lcdStrokeRect(236, 76, 144, 26, 2, 1);
+    lcdText(deploy > 0.85 ? 'DEPLOYED' : 'DOCKED', 308, 82, 2, deploy > 0.85 ? 0 : 1, 'center');
+
+    lcdText('ANGLE:', 236, 118, 2, 1);
+    lcdText(String(deg).padStart(3, '0') + ' DEG', 236, 140, 3, 1);
+
+    // Horizontal progress bar
+    lcdStrokeRect(236, 182, 144, 22, 2, 1);
+    lcdRect(240, 186, Math.round(136 * deploy), 14, 1, 0.75);
+  }
+
+  // Cartridge C: Live 16-Step 1-Bit Pocket Synthesizer & Sequencer (Shot 3 & Trio)
+  function lcdSequencer(t, crankAngle, compact = false) {
+    lcdClear(0);
+    const step16 = Math.floor((t / (BEAT / 4))) % 16;
+    const cutoff = 0.5 + 0.45 * Math.sin(crankAngle * 0.9);
+
+    // Header bar
+    lcdRect(0, 0, LCD_W, 28, 1);
+    lcdText('SYNTH-01  128.3 BPM', 12, 7, 2, 0, 'left');
+    lcdText('C MAJ', 388, 7, 2, 0, 'right');
+
+    // 4-Track 16-Step Matrix (KICK / SNAR / HATS / ARP)
+    const patterns = [
+      [1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,1,0], // KICK
+      [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1], // SNAR
+      [1,0,1,0, 1,0,1,1, 1,0,1,0, 1,1,1,0], // HATS
+      [1,0,1,1, 0,1,0,1, 1,0,1,0, 1,1,0,1], // ARP
+    ];
+    const labels = ['KCK', 'SNR', 'HAT', 'ARP'];
+    const gx = 54, gy = 36, cellW = 21, cellH = 20;
+
+    for (let r = 0; r < 4; r++) {
+      lcdText(labels[r], 10, gy + r * (cellH + 4) + 3, 2, 1);
+      for (let cIdx = 0; cIdx < 16; cIdx++) {
+        const cx = gx + cIdx * cellW;
+        const cy = gy + r * (cellH + 4);
+        const active = patterns[r][cIdx] === 1;
+        const isPlay = (cIdx === step16);
+        if (isPlay && active) {
+          lcdRect(cx, cy, cellW - 3, cellH, 1);
+          lcdRect(cx + 4, cy + 4, cellW - 11, cellH - 8, 0);
+        } else if (active) {
+          lcdRect(cx, cy, cellW - 3, cellH, 1, isPlay ? 1.0 : 0.78);
+          lcdStrokeRect(cx, cy, cellW - 3, cellH, 1, 1);
+        } else if (isPlay) {
+          lcdStrokeRect(cx, cy, cellW - 3, cellH, 2, 1);
+        } else {
+          lcdRect(cx + 6, cy + 7, 5, 5, 1, 0.5);
+        }
+      }
+    }
+
+    // Bottom Live Crank-Controlled Filter Waveform + Rotary Knob
+    const wy = 152, wh = 76;
+    lcdStrokeRect(10, wy, 268, wh, 2, 1);
+    // Dithered filter curve fill
+    for (let x = 0; x < 260; x += 2) {
+      const u = x / 260;
+      const freq = 2.0 + cutoff * 5.0;
+      const waveY = Math.sin(u * Math.PI * 2 * freq + t * 14) * (16 + cutoff * 12)
+                  + Math.sin(u * Math.PI * 6 - t * 9) * 6;
+      const py = Math.round(wy + wh * 0.5 + waveY);
+      lcdRect(14 + x, py - 2, 3, 4, 1);
+      if (py < wy + wh - 4) {
+        lcdRect(14 + x, py + 3, 2, (wy + wh - 3) - (py + 3), 1, 0.25);
+      }
+    }
+
+    // Right rotary LPF Crank Dial
+    const kx = 338, ky = 188, kr = 28;
+    lcdRing(kx, ky, kr, 3, 1);
+    lcdLine(kx, ky, kx + Math.cos(crankAngle) * (kr - 6), ky + Math.sin(crankAngle) * (kr - 6), 3, 1);
+    lcdCircle(kx, ky, 4, 1);
+    const hz = Math.round(320 + cutoff * 4400);
+    lcdText('LPF ' + hz, 338, 224, 1, 1, 'center');
+    lcdText('LPF', 338, 146, 1, 1, 'center');
+  }
+
+  // Cartridge D: Macro 1-Bit Oscilloscope & Spectrum Bars (Shot 4)
+  function lcdOscilloscope(t, crankAngle) {
+    lcdClear(0);
+    lcdRect(0, 0, LCD_W, 24, 1);
+    lcdText('SHARP MEMORY 400X240 · 1-BIT', 10, 5, 2, 0);
+
+    // Upper high-contrast live sine+square hybrid wave
+    const midY = 84;
+    for (let x = 12; x < 388; x += 4) lcdPx(x, midY, 1);
+    let prevX = 12, prevY = midY;
+    for (let x = 12; x <= 388; x += 3) {
+      const u = (x - 12) / 376;
+      const fm = Math.sin(u * Math.PI * 10 + t * 12 + crankAngle) * 28
+               + Math.sin(u * Math.PI * 24 - t * 19) * 11;
+      const env = Math.sin(u * Math.PI);
+      const y = midY + fm * env;
+      lcdLine(prevX, prevY, x, y, 3, 1);
+      prevX = x; prevY = y;
+    }
+
+    // Lower 16-band Bayer-dithered spectrum analyzer locked to 128.3 BPM
+    const beatPulse = Math.pow(1 - ((t / BEAT) % 1), 2.2);
+    for (let b = 0; b < 16; b++) {
+      const bx = 14 + b * 23;
+      const baseH = 18 + 46 * Math.abs(Math.sin(b * 0.55 + t * 5.2)) + (b < 5 ? beatPulse * 34 : beatPulse * 14);
+      const bh = clamp(Math.round(baseH), 8, 86);
+      lcdRect(bx, 226 - bh, 17, bh, 1, b % 2 === 0 ? 0.85 : 0.5);
+      lcdRect(bx, 226 - bh, 17, 5, 1, 1.0); // crisp peak cap
+    }
+  }
+
+  // Cartridge E: Crank-Scrubbed 1-Bit Pixel Surfer Game (Shot 5)
+  function lcdCrankSurfer(scrollPos, isReversing, crankAngle) {
+    lcdClear(0);
+    // Sky dither band + pixel sun driven by crank scroll
+    lcdRect(0, 0, LCD_W, 44, 1, 0.12);
+    const sunX = 326 - (scrollPos * 14) % 90;
+    lcdCircle(sunX, 46, 20, 1);
+    lcdCircle(sunX, 46, 14, 0);
+    lcdCircle(sunX, 46, 9, 1, 0.5);
+
+    // Pixel clouds scrolling with crank
+    for (let c = 0; c < 3; c++) {
+      const cx = ((360 - scrollPos * 48 + c * 155) % 440) - 30;
+      const cy = 28 + (c % 2) * 22;
+      lcdRect(cx, cy, 42, 10, 1);
+      lcdRect(cx + 8, cy - 8, 24, 10, 1);
+      lcdRect(cx + 3, cy + 2, 36, 6, 0);
+    }
+
+    // Rolling Bayer-dithered ocean wave (causal with scrollPos!)
+    const waveYAt = (wx) => {
+      return 154 + Math.sin(wx * 0.022 + scrollPos * 3.8) * 24
+                 + Math.sin(wx * 0.052 - scrollPos * 1.9) * 9;
+    };
+    for (let x = 0; x < LCD_W; x += 2) {
+      const wy = Math.round(waveYAt(x));
+      lcdRect(x, wy, 2, 5, 1); // crisp black foam crest
+      lcdRect(x, wy + 5, 2, 14, 1, 0.5);
+      lcdRect(x, wy + 19, 2, LCD_H - (wy + 19), 1, 0.88);
+    }
+
+    // Cute 1-Bit Pixel Surfer riding the crest!
+    const sx = 166;
+    const sy = Math.round(waveYAt(sx));
+    const slope = (waveYAt(sx + 10) - waveYAt(sx - 10)) / 20;
+    // Surfboard
+    lcdLine(sx - 24, sy - 4 - slope * 20, sx + 26, sy - 4 + slope * 20, 5, 1);
+    // Surfer pixel character (head, scarf, torso, outstretched balancing arms)
+    lcdRect(sx - 6, sy - 34, 12, 14, 1); // body
+    lcdCircle(sx, sy - 44, 8, 1);        // head
+    lcdRect(sx + 2, sy - 46, 3, 3, 0);   // eye
+    lcdLine(sx - 6, sy - 28, sx - 20, sy - 34 + Math.sin(scrollPos * 8) * 5, 3, 1); // left arm
+    lcdLine(sx + 6, sy - 28, sx + 20, sy - 32 - Math.sin(scrollPos * 8) * 5, 3, 1); // right arm
+    lcdLine(sx - 4, sy - 20, sx - 10, sy - 6, 4, 1); // left leg
+    lcdLine(sx + 4, sy - 20, sx + 10, sy - 6, 4, 1); // right leg
+    // Spray droplets behind board
+    for (let d = 0; d < 4; d++) {
+      const dx = sx - 32 - d * 9;
+      const dy = sy - 8 - ((d * 7 + Math.floor(Math.abs(scrollPos) * 18)) % 18);
+      lcdRect(dx, dy, 4, 4, 1);
+    }
+
+    // Jumping pixel dolphin ahead of surfer
+    const dPhase = ((scrollPos * 1.4) % 2.4 + 2.4) % 2.4;
+    if (dPhase < 1.3) {
+      const dx = 310 - dPhase * 42;
+      const dy = 148 - Math.sin((dPhase / 1.3) * Math.PI) * 58;
+      lcdCircle(dx, dy, 9, 1);
+      lcdCircle(dx + 9, dy + 4, 6, 1);
+      lcdRect(dx - 11, dy + 4, 7, 4, 1);
+    }
+
+    // HUD top-left box
+    lcdRect(10, 10, 162, 26, 1);
+    lcdText(isReversing ? '<< REWIND' : 'CRANK SURF >>', 18, 16, 2, 0);
+  }
+
+  // Cartridge F: Tactile Rhythm Jumper Game (Shot 6 & Trio)
+  function lcdRhythmBot(t, beatFrac, dpadDir, pressA) {
+    lcdClear(0);
+    lcdRect(0, 0, LCD_W, 24, 1);
+    const score = String(1240 + Math.floor(t * 95)).padStart(5, '0');
+    lcdText('PIXEL-RUN', 10, 5, 2, 0);
+    lcdText('PTS ' + score, 390, 5, 2, 0, 'right');
+
+    // Ground checkered conveyor belt
+    const groundY = 192;
+    lcdRect(0, groundY, LCD_W, 4, 1);
+    const shift = Math.floor((t * 160) % 24);
+    for (let x = -24; x < LCD_W + 24; x += 24) {
+      lcdRect(x - shift, groundY + 4, 12, 44, 1, 0.5);
+    }
+
+    // Cute 1-Bit Synth-Bot character jumping on beat!
+    const jumpH = Math.sin(clamp(beatFrac, 0, 1) * Math.PI) * 56;
+    const bx = 116 + (dpadDir === 'R' ? 14 : dpadDir === 'L' ? -14 : 0);
+    const by = Math.round(groundY - 40 - jumpH);
+    // Robot body
+    lcdRect(bx - 18, by, 36, 34, 1);
+    lcdRect(bx - 12, by + 6, 24, 14, 0); // face screen
+    lcdRect(bx - 7, by + 10, 4, 6, 1);   // eyes
+    lcdRect(bx + 3, by + 10, 4, 6, 1);
+    lcdRect(bx - 2, by - 10, 4, 10, 1);  // antenna
+    lcdCircle(bx, by - 12, 4, 1);
+    // Legs
+    const legSwing = Math.round(Math.sin(t * 20) * 5);
+    lcdRect(bx - 12, by + 34, 8, 6 + (jumpH < 4 ? legSwing : 0), 1);
+    lcdRect(bx + 4,  by + 34, 8, 6 - (jumpH < 4 ? legSwing : 0), 1);
+
+    // Incoming rhythmic bass blocks
+    for (let k = 0; k < 3; k++) {
+      const ox = ((420 - ((t * 160 + k * 150) % 460)));
+      lcdRect(ox, groundY - 26, 22, 26, 1, 0.85);
+      lcdStrokeRect(ox, groundY - 26, 22, 26, 2, 1);
+    }
+
+    // Burst stars when A is pressed
+    if (pressA > 0.25) {
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4;
+        lcdLine(bx + Math.cos(a) * 26, by + 12 + Math.sin(a) * 26,
+                bx + Math.cos(a) * 42, by + 12 + Math.sin(a) * 42, 2, 1);
+      }
+    }
+  }
+
+  // Cartridge G: Real-Time 1-Bit 3D Bayer-Dithered Torus driven by Crank (Shot 7)
+  function lcd3DTorus(crankAngle, t) {
+    lcdClear(0);
+    lcdRect(0, 0, LCD_W, 24, 1);
+    lcdText('3D RASTER · 168MHZ M7', 10, 5, 2, 0);
+    lcdText('50 FPS', 390, 5, 2, 0, 'right');
+
+    // Light subtle background dither dots
+    for (let y = 36; y < 224; y += 16) {
+      for (let x = 20; x < 380; x += 16) lcdPx(x, y, 1);
+    }
+
+    const cx = 200, cy = 132;
+    const R = 58, r = 24;
+    const rotY = crankAngle * 1.15;
+    const rotX = 0.55 + Math.sin(t * 1.6) * 0.35;
+    const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+    const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+
+    // Collect quads & painter-sort back to front with Bayer dithered shading!
+    const faces = [];
+    const nu = 22, nv = 12;
+    const pt = (u, v) => {
+      const cu = Math.cos(u), su = Math.sin(u);
+      const cv = Math.cos(v), sv = Math.sin(v);
+      const x0 = (R + r * cv) * cu;
+      const y0 = (R + r * cv) * su;
+      const z0 = r * sv;
+      // Rotate X then Y
+      const y1 = y0 * cosX - z0 * sinX;
+      const z1 = y0 * sinX + z0 * cosX;
+      const x2 = x0 * cosY + z1 * sinY;
+      const z2 = -x0 * sinY + z1 * cosY;
+      const persp = 260 / (260 - z2);
+      return { x: cx + x2 * persp, y: cy + y1 * persp, z: z2 };
+    };
+
+    for (let iu = 0; iu < nu; iu++) {
+      const u0 = (iu / nu) * Math.PI * 2;
+      const u1 = ((iu + 1) / nu) * Math.PI * 2;
+      for (let iv = 0; iv < nv; iv++) {
+        const v0 = (iv / nv) * Math.PI * 2;
+        const v1 = ((iv + 1) / nv) * Math.PI * 2;
+        const p00 = pt(u0, v0), p10 = pt(u1, v0), p11 = pt(u1, v1), p01 = pt(u0, v1);
+        const zAvg = (p00.z + p10.z + p11.z + p01.z) * 0.25;
+        // Screen-space normal (backface cull)
+        const cross = (p10.x - p00.x) * (p01.y - p00.y) - (p10.y - p00.y) * (p01.x - p00.x);
+        if (cross < 0) continue;
+        // Directional lighting for Bayer dither
+        const light = clamp(0.15 + (zAvg + 80) / 150, 0.08, 0.95);
+        faces.push({ p00, p10, p11, p01, zAvg, shade: 1.0 - light });
+      }
+    }
+    faces.sort((a, b) => a.zAvg - b.zAvg);
+
+    for (const f of faces) {
+      const minX = Math.max(0, Math.floor(Math.min(f.p00.x, f.p10.x, f.p11.x, f.p01.x)));
+      const maxX = Math.min(LCD_W - 1, Math.ceil(Math.max(f.p00.x, f.p10.x, f.p11.x, f.p01.x)));
+      const minY = Math.max(26, Math.floor(Math.min(f.p00.y, f.p10.y, f.p11.y, f.p01.y)));
+      const maxY = Math.min(LCD_H - 1, Math.ceil(Math.max(f.p00.y, f.p10.y, f.p11.y, f.p01.y)));
+      // Fast bbox fill for small micro-quads using Bayer dither
+      for (let y = minY; y <= maxY; y++) {
+        for (let x = minX; x <= maxX; x++) {
+          lcdDitherPx(x, y, f.shade);
+        }
+      }
+      lcdLine(f.p00.x, f.p00.y, f.p10.x, f.p10.y, 1, 1);
+      lcdLine(f.p00.x, f.p00.y, f.p01.x, f.p01.y, 1, 1);
+    }
+  }
+
+  // Cartridge H: Celebratory Equalizer + Twin FM Operator (Shot 12 & 13)
+  function lcdFMSynth(t, crankAngle) {
+    lcdClear(0);
+    lcdRect(0, 0, LCD_W, 26, 1);
+    lcdText('CRANK-FM  DUAL OP', 12, 6, 2, 0);
+    lcdText('SYNC', 388, 6, 2, 0, 'right');
+
+    // Two rotating 1-bit dials on left + big Lissajous FM scope on right
+    const d1x = 76, d1y = 90, d2x = 76, d2y = 182;
+    for (const [dx, dy, ang, lbl] of [[d1x, d1y, crankAngle, 'MOD'], [d2x, d2y, -crankAngle * 0.6 + 1.1, 'IDX']]) {
+      lcdRing(dx, dy, 34, 3, 1);
+      lcdLine(dx, dy, dx + Math.cos(ang) * 26, dy + Math.sin(ang) * 26, 3, 1);
+      lcdCircle(dx, dy, 5, 1);
+      lcdText(lbl, dx, dy + 38, 1, 1, 'center');
+    }
+
+    // Lissajous scope box
+    lcdStrokeRect(142, 40, 244, 184, 3, 1);
+    const sx = 264, sy = 132;
+    let px = sx, py = sy;
+    for (let i = 0; i <= 96; i++) {
+      const u = (i / 96) * Math.PI * 2;
+      const x = sx + Math.sin(u * 3 + crankAngle) * 96;
+      const y = sy + Math.sin(u * 2 + t * 4.5) * 68;
+      if (i > 0) lcdLine(px, py, x, y, 3, 1);
+      px = x; py = y;
+    }
+  }
+
+  // =========================================================================
+  // TYPOGRAPHY & STUDIO CALLOUT HELPERS
+  // =========================================================================
+  function drawCornerHeader(c, leftTag, rightTag, dark = false) {
+    c.save();
+    c.fillStyle = dark ? 'rgba(244,242,236,0.72)' : 'rgba(23,23,21,0.58)';
+    c.font = '600 16px "SF Mono", Menlo, monospace';
+    c.textAlign = 'left';
+    c.textBaseline = 'top';
+    c.fillText(leftTag, 64, 44);
+    c.textAlign = 'right';
+    c.fillText(rightTag, W - 64, 44);
+    // Tiny Teenage Engineering orange live dot
+    c.fillStyle = C.teOrange;
+    c.beginPath(); c.arc(46, 52, 5, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
+
+  function drawCallout(c, ax, ay, tx, ty, title, sub, align = 'left', p = 1) {
+    if (p <= 0.01) return;
+    const ep = easeOutCubic(p);
+    c.save();
+    c.globalAlpha = ep;
+    const mx = lerp(ax, tx, ep);
+    const my = lerp(ay, ty, ep);
+    // Leader line
+    c.strokeStyle = C.ink;
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(ax, ay);
+    c.lineTo(mx, my);
+    c.stroke();
+    // Anchor orange dot
+    c.fillStyle = C.teOrange;
+    c.beginPath(); c.arc(ax, ay, 5.5, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = C.studioPaper;
+    c.lineWidth = 2;
+    c.stroke();
+
+    // Text block
+    const textX = align === 'left' ? tx + 16 : tx - 16;
+    c.textAlign = align;
+    c.textBaseline = 'middle';
+    c.fillStyle = C.ink;
+    c.font = '800 22px "Helvetica Neue", "Inter", system-ui, sans-serif';
+    c.fillText(title, textX, ty - 11);
+    c.fillStyle = C.muted;
+    c.font = '600 15px "SF Mono", Menlo, monospace';
+    c.fillText(sub, textX, ty + 14);
+    c.restore();
+  }
+
+  // =========================================================================
+  // 14 BEAT-LOCKED SHOTS (41.17s · 22.00 BARS @ 128.26 BPM)
+  // =========================================================================
+  const SHOTS = [
+    { id: 1,  t0: 0.0,       t1: BAR * 1.5  }, // 0.00 - 2.81s  Studio Yellow Boot & Drop
+    { id: 2,  t0: BAR * 1.5, t1: BAR * 3.0  }, // 2.81 - 5.61s  Macro Hardware & Crank Unfold
+    { id: 3,  t0: BAR * 3.0, t1: BAR * 5.0  }, // 5.61 - 9.36s  Live 16-Step 1-Bit Sequencer
+    { id: 4,  t0: BAR * 5.0, t1: BAR * 6.5  }, // 9.36 - 12.16s Extreme Macro Sharp 1-Bit LCD
+    { id: 5,  t0: BAR * 6.5, t1: BAR * 8.5  }, // 12.16 - 15.91s Crank-Scrubbed Pixel Surfer Game
+    { id: 6,  t0: BAR * 8.5, t1: BAR * 10.0 }, // 15.91 - 18.71s Tactile D-Pad + A/B Rhythm Combo
+    { id: 7,  t0: BAR * 10.0,t1: BAR * 12.0 }, // 18.71 - 22.45s Real-Time 1-Bit 3D Bayer Torus
+    { id: 8,  t0: BAR * 12.0,t1: BAR * 13.5 }, // 22.45 - 25.26s TE Industrial Blueprint Specs
+    { id: 9,  t0: BAR * 13.5,t1: BAR * 15.0 }, // 25.26 - 28.07s Pocket Drum Pad + 3.5mm Patch Cable
+    { id: 10, t0: BAR * 15.0,t1: BAR * 16.0 }, // 28.07 - 29.94s 1-Bit Ink Breath Reset (Wind It Up)
+    { id: 11, t0: BAR * 16.0,t1: BAR * 17.0 }, // 29.94 - 31.81s 4-Beat Hardware Verb Strobe
+    { id: 12, t0: BAR * 17.0,t1: BAR * 19.0 }, // 31.81 - 35.55s Trio Multi-Cartridge Showcase Fan
+    { id: 13, t0: BAR * 19.0,t1: BAR * 20.5 }, // 35.55 - 38.36s Hero Tabletop + Crank Fold-In
+    { id: 14, t0: BAR * 20.5,t1: BAR * 22.0 }, // 38.36 - 41.17s Playdate Safety Yellow Finale
+  ];
+
+  function render2D(frameIdx) {
+    const f = clamp(frameIdx, 0, TOTAL_FRAMES - 1);
+    const t = f / FPS;
+    const beatPos = t / BEAT;
+    const beatFrac = beatPos % 1;
+    const beatIdx = Math.floor(beatPos);
+    const beatKick = Math.pow(1 - beatFrac, 3.0);
+
+    // Mandatory context state reset (prevents any transform or shadow leak!)
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1.0;
+    resetShadow(ctx);
+
+    let shot = SHOTS[SHOTS.length - 1];
+    for (const s of SHOTS) {
+      if (t >= s.t0 && t < s.t1) { shot = s; break; }
+    }
+    const lt = t - shot.t0;
+    const sd = shot.t1 - shot.t0;
+    const u = clamp(lt / sd, 0, 1);
+
+    // -----------------------------------------------------------------------
+    // SHOT 1: Studio Yellow Shutter & Playdate Physical Drop (0.00 - 2.81s)
+    // -----------------------------------------------------------------------
+    if (shot.id === 1) {
+      drawStudioBackdrop(ctx, 'paper', t);
+      // Left safety yellow Swiss panel slides in cleanly
+      const pSlide = easeOutExpo(clamp(lt / 0.55, 0, 1));
+      ctx.fillStyle = C.yellow;
+      ctx.fillRect(0, 0, Math.round(W * 0.44 * pSlide), H);
+
+      drawCornerHeader(ctx, 'PANIC × TEENAGE ENGINEERING', 'MODEL PD-01 · 128.3 BPM');
+
+      // Left bold Swiss kinetic typography
+      const tIn = easeOutCubic(clamp((lt - 0.14) / 0.50, 0, 1));
+      ctx.save();
+      ctx.globalAlpha = tIn;
+      ctx.fillStyle = C.ink;
+      ctx.font = '900 108px "Helvetica Neue", "Inter", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      const dy = (1 - tIn) * 44;
+      ctx.fillText('A TINY', 84, 240 + dy);
+      ctx.fillText('YELLOW', 84, 354 + dy);
+      ctx.fillText('SYNTH.', 84, 468 + dy);
+
+      ctx.font = '600 22px "SF Mono", Menlo, monospace';
+      ctx.fillStyle = 'rgba(23,23,21,0.78)';
+      ctx.fillText('400×240 1-BIT SHARP LCD  ·  ANALOG CRANK', 88, 616 + dy * 0.5);
+      ctx.restore();
+
+      // Right side: Playdate drops cleanly onto studio tabletop on Bar 1 (1.87s) — or eases in cleanly from 0.45s with bounce settle at 1.87s!
+      const dropP = easeOutBack(clamp((lt - 0.35) / 0.65, 0, 1));
+      const settleKick = lt >= BAR ? Math.exp(-(lt - BAR) * 10) * 18 : 0;
+      lcdBoot(Math.max(0, lt - 0.6));
+      lcdFlush();
+      drawPlaydate(ctx, {
+        x: W * 0.72,
+        y: lerp(-340, H * 0.52, dropP) + settleKick,
+        scale: 1.04 + (1 - dropP) * 0.08,
+        rot: lerp(-0.12, -0.025, dropP),
+        crankDeploy: 0.0,
+        lcdGlossShift: t * 0.7,
+        shadowScale: clamp(dropP, 0, 1)
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 2: Macro Hardware Anatomy & Physical Crank Unfold (2.81 - 5.61s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 2) {
+      drawStudioBackdrop(ctx, 'grid', t);
+      drawCornerHeader(ctx, '01 / MECHANICAL CRANK', 'HALL-EFFECT · 360° CONTINUOUS');
+
+      // Crank deploys cleanly right on Bar 2 (lt = 0.935s -> 1.35s) then does a tactile test turn!
+      const dep = easeOutBack(clamp((lt - 0.85) / 0.42, 0, 1));
+      const ang = lt > 1.30 ? (lt - 1.30) * 4.2 : 0;
+      lcdCrankCalib(clamp(dep, 0, 1), ang);
+      lcdFlush();
+
+      const camP = easeInOutCubic(u);
+      drawPlaydate(ctx, {
+        x: lerp(W * 0.43, W * 0.38, camP),
+        y: H * 0.53,
+        scale: lerp(1.22, 1.36, camP),
+        rot: lerp(-0.02, 0.0, camP),
+        crankDeploy: clamp(dep, 0, 1),
+        crankAngle: ang,
+        lcdGlossShift: t * 0.8,
+        showCalloutGlow: lt > 0.85 && lt < 1.65
+      });
+
+      // Right-hand industrial typography & live angle readout
+      const rx = 1288;
+      ctx.fillStyle = C.ink;
+      ctx.font = '900 72px "Helvetica Neue", "Inter", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText('FOLD OUT.', rx, 260);
+      ctx.fillText('TURN TIME.', rx, 344);
+
+      ctx.fillStyle = C.muted;
+      ctx.font = '500 24px "Helvetica Neue", "Inter", system-ui, sans-serif';
+      ctx.fillText('Brushed stainless steel arm.', rx, 456);
+      ctx.fillText('Zero-play hall-effect rotation.', rx, 492);
+
+      // Live crisp spec pill
+      const deg = Math.round(((ang * 180 / Math.PI) % 360 + 360) % 360);
+      ctx.fillStyle = C.ink;
+      roundRect(ctx, rx, 566, 360, 74, 12);
+      ctx.fill();
+      ctx.fillStyle = C.yellow;
+      ctx.font = '700 30px "SF Mono", Menlo, monospace';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`CRANK  ${String(deg).padStart(3, '0')}°  ↻`, rx + 28, 604);
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 3: Live 16-Step 1-Bit Pocket Sequencer (5.61 - 9.36s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 3) {
+      drawStudioBackdrop(ctx, 'paper', t);
+      // Warm yellow drafting mat band centered behind Playdate
+      ctx.fillStyle = 'rgba(255, 197, 0, 0.20)';
+      roundRect(ctx, 180, 118, W - 360, H - 236, 28);
+      ctx.fill();
+
+      drawCornerHeader(ctx, '02 / 1-BIT POCKET SEQUENCER', '16-STEP · LOCKED 128.3 BPM');
+
+      const crankAng = lt * 3.8;
+      const step16 = Math.floor((t / (BEAT / 4))) % 16;
+      const pA = (step16 % 4 === 0) ? Math.pow(1 - ((t / BEAT) % 1), 3) : 0;
+      const pB = (step16 % 8 === 4) ? Math.pow(1 - ((t / BEAT) % 1), 3) : 0;
+
+      lcdSequencer(t, crankAng);
+      lcdFlush();
+
+      drawPlaydate(ctx, {
+        x: W * 0.46,
+        y: H * 0.53,
+        scale: 1.24 + beatKick * 0.012,
+        rot: Math.sin(t * 0.8) * 0.012,
+        crankDeploy: 1.0,
+        crankAngle: crankAng,
+        pressA: pA,
+        pressB: pB,
+        lcdGlossShift: t * 0.55
+      });
+
+      // Left & right crisp side telemetry (zero overlap with Playdate!)
+      ctx.save();
+      ctx.fillStyle = C.ink;
+      ctx.font = '800 20px "SF Mono", Menlo, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('TRACKS', 228, 280);
+      const trks = ['01 KICK', '02 SNARE', '03 HI-HAT', '04 FM ARP'];
+      trks.forEach((tr, idx) => {
+        const active = (step16 % 4 === idx) || (idx === 0 && step16 % 4 === 0);
+        ctx.fillStyle = active ? C.teOrange : C.ink;
+        ctx.fillRect(228, 326 + idx * 44, 12, 12);
+        ctx.fillStyle = C.ink;
+        ctx.font = active ? '700 18px "SF Mono", Menlo, monospace' : '500 18px "SF Mono", Menlo, monospace';
+        ctx.fillText(tr, 252, 338 + idx * 44);
+      });
+
+      // Right side crank-to-LPF gauge
+      const gx = 1435;
+      ctx.fillStyle = C.ink;
+      ctx.font = '800 20px "SF Mono", Menlo, monospace';
+      ctx.fillText('CRANK → LPF', gx, 280);
+      const cut = 0.5 + 0.45 * Math.sin(crankAng * 0.9);
+      const hz = Math.round(320 + cut * 4400);
+      ctx.font = '900 44px "SF Mono", Menlo, monospace';
+      ctx.fillText(hz + ' Hz', gx, 344);
+      // Vertical 1-bit style bar gauge
+      ctx.strokeStyle = C.ink;
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(gx, 386, 210, 22);
+      ctx.fillStyle = C.ink;
+      ctx.fillRect(gx + 4, 390, Math.round(202 * cut), 14);
+      ctx.fillStyle = C.muted;
+      ctx.font = '600 15px "SF Mono", Menlo, monospace';
+      ctx.fillText('CRANK SWEEPS FILTER', gx, 434);
+      ctx.fillText('IN REAL TIME', gx, 456);
+      ctx.restore();
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 4: Extreme Macro 1-Bit Sharp Reflective LCD (9.36 - 12.16s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 4) {
+      drawStudioBackdrop(ctx, 'yellow', t);
+      drawCornerHeader(ctx, '03 / SHARP MEMORY LCD', '400×240 · ZERO BACKLIGHT · PURE 1-BIT');
+
+      lcdOscilloscope(t, lt * 3.0);
+      lcdFlush();
+
+      // Ultra-macro zoom onto the recessed black glass bezel & razor-sharp 1-bit pixels!
+      const z = lerp(2.85, 3.10, easeOutCubic(u));
+      const bw = 434 * z, bh = 264 * z;
+      const bx = (W - bw) / 2, by = (H - bh) / 2 + 12;
+
+      // Yellow molded chassis bevel surrounding the macro LCD
+      ctx.save();
+      ctx.fillStyle = 'rgba(130, 88, 0, 0.32)';
+      roundRect(ctx, bx - 18, by - 18, bw + 36, bh + 36, 36);
+      ctx.fill();
+      ctx.fillStyle = '#1B1A18';
+      roundRect(ctx, bx, by, bw, bh, 28);
+      ctx.fill();
+
+      // Blit 400x240 pixel-exact with ZERO smoothing so crisp 1-bit pixel grid shines!
+      const pxW = 400 * z, pxH = 240 * z;
+      const pxX = (W - pxW) / 2, pxY = (H - pxH) / 2 + 12;
+      ctx.save();
+      roundRect(ctx, pxX, pxY, pxW, pxH, 8);
+      ctx.clip();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(lcdCanvas, 0, 0, LCD_W, LCD_H, pxX, pxY, pxW, pxH);
+      ctx.imageSmoothingEnabled = true;
+
+      // Subtle authentic Sharp Memory LCD pixel micro-matrix lines at macro zoom
+      ctx.strokeStyle = 'rgba(25,25,23,0.065)';
+      ctx.lineWidth = 1;
+      for (let gx = pxX; gx < pxX + pxW; gx += z * 4) {
+        ctx.beginPath(); ctx.moveTo(gx, pxY); ctx.lineTo(gx, pxY + pxH); ctx.stroke();
+      }
+      for (let gy = pxY; gy < pxY + pxH; gy += z * 4) {
+        ctx.beginPath(); ctx.moveTo(pxX, gy); ctx.lineTo(pxX + pxW, gy); ctx.stroke();
+      }
+
+      // Sweeping daylight reflection across glass
+      const sx = pxX + pxW * lerp(-0.15, 1.15, u);
+      const gl = ctx.createLinearGradient(sx - 280, pxY, sx + 280, pxY + pxH);
+      gl.addColorStop(0, 'rgba(255,255,255,0)');
+      gl.addColorStop(0.5, 'rgba(255,254,246,0.28)');
+      gl.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gl;
+      ctx.fillRect(pxX, pxY, pxW, pxH);
+      ctx.restore();
+
+      // Bottom studio spec strip
+      ctx.fillStyle = C.ink;
+      ctx.font = '800 20px "SF Mono", Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('173 PPI REFLECTIVE SHARP LCD  ·  NO BLUR  ·  PURE BINARY INK', W / 2, H - 56);
+      ctx.restore();
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 5: Crank-Driven Time-Scrub Pixel Surfer Game (12.16 - 15.91s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 5) {
+      drawStudioBackdrop(ctx, 'paper', t);
+      drawCornerHeader(ctx, '04 / CAUSAL CRANK GAMEPLAY', 'FORWARD → REWIND → FORWARD');
+
+      // Causal Crank trajectory: smooth wind forward (0..2.1s), snap REWIND (2.1..3.0s), forward boost (3.0..3.75s)!
+      let crankAngle = 0;
+      let isRev = false;
+      if (lt < 2.05) {
+        crankAngle = lt * 4.4;
+      } else if (lt < 2.95) {
+        isRev = true;
+        crankAngle = 2.05 * 4.4 - (lt - 2.05) * 6.2;
+      } else {
+        crankAngle = 2.05 * 4.4 - 0.90 * 6.2 + (lt - 2.95) * 5.8;
+      }
+      const scrollPos = crankAngle * 0.48;
+
+      lcdCrankSurfer(scrollPos, isRev, crankAngle);
+      lcdFlush();
+
+      drawPlaydate(ctx, {
+        x: W * 0.34,
+        y: H * 0.53,
+        scale: 1.15,
+        rot: -0.022,
+        crankDeploy: 1.0,
+        crankAngle,
+        lcdGlossShift: t * 0.6
+      });
+
+      // Right kinetic editorial caption + live Crank Direction Telemetry Ring
+      const rx = 1280;
+      ctx.fillStyle = C.ink;
+      ctx.font = '900 68px "Helvetica Neue", "Inter", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText('WIND IT', rx, 224);
+      ctx.fillText('FORWARD.', rx, 302);
+      ctx.fillStyle = isRev ? C.teOrange : C.muted;
+      ctx.fillText(isRev ? 'REWIND!' : 'OR BACK.', rx, 380);
+
+      // Large crisp studio crank dial indicator (generous clearance from spinning crank!)
+      const dx = rx + 114, dy = 648, dr = 92;
+      ctx.save();
+      ctx.strokeStyle = isRev ? C.teOrange : C.ink;
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(dx, dy, dr, 0, Math.PI * 2); ctx.stroke();
+      for (let i = 0; i < 24; i++) {
+        const a = i * Math.PI / 12;
+        ctx.strokeStyle = i % 6 === 0 ? C.ink : 'rgba(23,23,21,0.28)';
+        ctx.lineWidth = i % 6 === 0 ? 3 : 1.5;
+        ctx.beginPath();
+        ctx.moveTo(dx + Math.cos(a) * (dr - 12), dy + Math.sin(a) * (dr - 12));
+        ctx.lineTo(dx + Math.cos(a) * dr, dy + Math.sin(a) * dr);
+        ctx.stroke();
+      }
+      // Pointer
+      ctx.strokeStyle = isRev ? C.teOrange : C.yellowDark;
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(dx, dy);
+      ctx.lineTo(dx + Math.cos(crankAngle) * (dr - 22), dy + Math.sin(crankAngle) * (dr - 22));
+      ctx.stroke();
+      ctx.fillStyle = C.ink;
+      ctx.beginPath(); ctx.arc(dx, dy, 10, 0, Math.PI * 2); ctx.fill();
+
+      // Label beside dial
+      const deg = Math.round(((crankAngle * 180 / Math.PI) % 360 + 360) % 360);
+      ctx.fillStyle = isRev ? C.teOrange : C.ink;
+      ctx.font = '800 32px "SF Mono", Menlo, monospace';
+      ctx.fillText(isRev ? '↺ REV' : '↻ FWD', dx + 138, dy - 28);
+      ctx.fillStyle = C.ink;
+      ctx.font = '700 26px "SF Mono", Menlo, monospace';
+      ctx.fillText(`${String(deg).padStart(3, '0')}°`, dx + 138, dy + 16);
+      ctx.restore();
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 6: Tactile D-Pad & Concave A/B Rhythm Combo (15.91 - 18.71s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 6) {
+      drawStudioBackdrop(ctx, 'paper', t);
+      drawCornerHeader(ctx, '05 / TACTILE CONTROLS', 'DOME SWITCHES · CRISP D-PAD + B/A');
+
+      const step8 = Math.floor(t / (BEAT * 0.5));
+      const dirs = ['R', 'U', 'L', 'D'];
+      const dDir = dirs[step8 % 4];
+      const pA = (step8 % 2 === 1) ? Math.pow(1 - ((t / (BEAT * 0.5)) % 1), 2.5) : 0;
+      const pB = (step8 % 4 === 2) ? Math.pow(1 - ((t / (BEAT * 0.5)) % 1), 2.5) : 0;
+
+      lcdRhythmBot(t, beatFrac, dDir, pA);
+      lcdFlush();
+
+      // Asymmetric close-up framing showcasing crisp controls + active rhythm LCD
+      const zoomP = easeInOutCubic(u);
+      drawPlaydate(ctx, {
+        x: lerp(W * 0.54, W * 0.57, zoomP),
+        y: lerp(H * 0.44, H * 0.41, zoomP),
+        scale: lerp(1.48, 1.62, zoomP),
+        rot: 0.02,
+        crankDeploy: 1.0,
+        crankAngle: lt * 2.4,
+        dpadDir: dDir,
+        pressA: pA,
+        pressB: pB,
+        lcdGlossShift: t * 0.7
+      });
+
+      // Left minimalist click-event monitor
+      ctx.save();
+      ctx.fillStyle = C.ink;
+      ctx.font = '900 58px "Helvetica Neue", "Inter", system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('CLICKY.', 76, 300);
+      ctx.fillText('TACTILE.', 76, 370);
+
+      // Live button indicator pills
+      const btns = [
+        { k: 'D-PAD', active: true, val: dDir },
+        { k: 'BTN B', active: pB > 0.25, val: pB > 0.25 ? 'DOWN' : 'IDLE' },
+        { k: 'BTN A', active: pA > 0.25, val: pA > 0.25 ? 'JUMP' : 'IDLE' },
+      ];
+      btns.forEach((b, i) => {
+        const py = 468 + i * 68;
+        ctx.fillStyle = b.active ? C.yellow : '#E5E1D6';
+        roundRect(ctx, 76, py, 320, 52, 10);
+        ctx.fill();
+        ctx.strokeStyle = C.ink;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = C.ink;
+        ctx.font = '800 20px "SF Mono", Menlo, monospace';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(b.k, 98, py + 26);
+        ctx.textAlign = 'right';
+        ctx.fillText(b.val, 374, py + 26);
+        ctx.textAlign = 'left';
+      });
+      ctx.restore();
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 7: Real-Time 1-Bit 3D Bayer-Dithered Torus (18.71 - 22.45s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 7) {
+      drawStudioBackdrop(ctx, 'ink', t);
+      drawCornerHeader(ctx, '06 / 1-BIT 3D RASTER ENGINE', 'ORDERED BAYER 4×4 · 168MHZ CORTEX-M7', true);
+
+      const crankAng = lt * 2.9;
+      lcd3DTorus(crankAng, t);
+      lcdFlush();
+
+      // Subtle golden rim backdrop glow on dark slate
+      const rg = ctx.createRadialGradient(W * 0.5, H * 0.52, 80, W * 0.5, H * 0.52, 620);
+      rg.addColorStop(0, 'rgba(255, 197, 0, 0.14)');
+      rg.addColorStop(1, 'rgba(255, 197, 0, 0.0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(0, 0, W, H);
+
+      drawPlaydate(ctx, {
+        x: W * 0.48,
+        y: H * 0.53,
+        scale: 1.28,
+        rot: Math.sin(t * 0.7) * 0.015,
+        crankDeploy: 1.0,
+        crankAngle: crankAng,
+        lcdGlossShift: t * 0.5,
+        shadowScale: 1.35
+      });
+
+      // Clean white/yellow flanking specs
+      ctx.save();
+      ctx.fillStyle = C.yellow;
+      ctx.font = '800 22px "SF Mono", Menlo, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('ZERO GRAYSCALE.', 106, 460);
+      ctx.fillStyle = 'rgba(244,242,236,0.75)';
+      ctx.font = '500 19px "SF Mono", Menlo, monospace';
+      ctx.fillText('PURE 1-BIT PIXELS', 106, 496);
+      ctx.fillText('BAYER 4×4 DITHER', 106, 526);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = C.yellow;
+      ctx.font = '800 22px "SF Mono", Menlo, monospace';
+      ctx.fillText('CRANK = YAW AXIS', W - 106, 460);
+      ctx.fillStyle = 'rgba(244,242,236,0.75)';
+      ctx.font = '500 19px "SF Mono", Menlo, monospace';
+      ctx.fillText('LUA + C SDK OPEN', W - 106, 496);
+      ctx.fillText('50 FPS LOCKED', W - 106, 526);
+      ctx.restore();
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 8: Teenage Engineering Industrial Blueprint Specs (22.45 - 25.26s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 8) {
+      drawStudioBackdrop(ctx, 'blueprint', t);
+      drawCornerHeader(ctx, '07 / INDUSTRIAL SPECIFICATION', 'SHEET 01 OF 01 · SCALE 2:1');
+
+      lcdBoot(1.5);
+      lcdFlush();
+
+      const bpCrankAng = 0.35 + lt * 1.2;
+      const exp = easeOutCubic(clamp(lt / 0.55, 0, 1)) * 0.45;
+      drawPlaydate(ctx, {
+        x: W * 0.5,
+        y: H * 0.53,
+        scale: 1.12,
+        rot: 0,
+        crankDeploy: 1.0,
+        crankAngle: bpCrankAng,
+        exploded: exp,
+        lcdGlossShift: 0.4
+      });
+
+      // Crisp dimension brackets (76mm top, 74mm bottom)
+      const bp = easeOutCubic(clamp(lt / 0.5, 0, 1));
+      ctx.save();
+      ctx.globalAlpha = bp;
+      ctx.strokeStyle = C.ink;
+      ctx.lineWidth = 1.8;
+      // Top width ruler
+      const yR = 166;
+      ctx.beginPath();
+      ctx.moveTo(624, yR - 10); ctx.lineTo(624, yR + 10);
+      ctx.moveTo(624, yR);      ctx.lineTo(1296, yR);
+      ctx.moveTo(1296, yR - 10);ctx.lineTo(1296, yR + 10);
+      ctx.stroke();
+      ctx.fillStyle = C.studioPaper;
+      ctx.fillRect(906, yR - 14, 108, 28);
+      ctx.fillStyle = C.ink;
+      ctx.font = '800 18px "SF Mono", Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('76.0 MM', 960, yR);
+      ctx.restore();
+
+      // 4 ultra-clean non-overlapping Teenage Engineering callouts (4th pinned dynamically to moving crank!)
+      const crankPinX = W * 0.5 + (300 - 4 + 42 + 16 + 38) * 1.12;
+      const crankPinY = H * 0.53 + (86 + Math.sin(bpCrankAng) * 106) * 1.12;
+      drawCallout(ctx, 686, 382, 430, 320, '12-HOLE SPEAKER', 'BUILT-IN MONO DRIVER', 'right', clamp((lt - 0.15) / 0.35, 0, 1));
+      drawCallout(ctx, 784, 738, 430, 740, 'MATTE ABS + D-PAD', 'PANTONE 1235 C YELLOW', 'right', clamp((lt - 0.35) / 0.35, 0, 1));
+      drawCallout(ctx, 1188, 374, 1460, 310, '2.7" SHARP LCD', '400×240 1-BIT REFLECTIVE', 'left', clamp((lt - 0.25) / 0.35, 0, 1));
+      drawCallout(ctx, crankPinX, crankPinY, 1510, 700, 'HALL-EFFECT CRANK', 'STAINLESS ARM + GRIP', 'left', clamp((lt - 0.48) / 0.35, 0, 1));
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 9: Pocket Drum Pad + 3.5mm Braided Audio Patch Cable (25.26 - 28.07s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 9) {
+      drawStudioBackdrop(ctx, 'paper', t);
+      drawCornerHeader(ctx, '08 / STUDIO DESK SYNC', '3.5MM TRS AUDIO + MIDI CLOCK');
+
+      const step16 = Math.floor(t / (BEAT / 4)) % 16;
+      const crankAng = lt * 3.4;
+      lcdOscilloscope(t, crankAng);
+      lcdFlush();
+
+      // Left companion Teenage Engineering–inspired mini 8-pad Pocket Controller
+      const px = 148, py = 266, pw = 510, ph = 548;
+      ctx.save();
+      ctx.fillStyle = 'rgba(23,22,18,0.14)';
+      ctx.filter = 'blur(20px)';
+      roundRect(ctx, px + 14, py + 24, pw, ph, 22);
+      ctx.fill();
+      ctx.filter = 'none';
+
+      // Anodized silver aluminum body
+      const ag = ctx.createLinearGradient(px, py, px + pw, py + ph);
+      ag.addColorStop(0, '#E9ECEF');
+      ag.addColorStop(0.5, '#D7DCE2');
+      ag.addColorStop(1, '#BCC3CC');
+      ctx.fillStyle = ag;
+      roundRect(ctx, px, py, pw, ph, 22);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Header & 4 rotary encoder knobs
+      ctx.fillStyle = C.ink;
+      ctx.font = '800 18px "SF Mono", Menlo, monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('FIELD-CLK  128.3', px + 34, py + 44);
+      const knobColors = ['#3C8CE7', '#8A9199', '#F2F4F7', C.teOrange];
+      knobColors.forEach((col, i) => {
+        const kx = px + 76 + i * 116, ky = py + 126;
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        ctx.beginPath(); ctx.arc(kx, ky + 4, 34, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.arc(kx, ky, 33, 0, Math.PI * 2); ctx.fill();
+        const a = t * (1.5 + i * 0.4) + i;
+        ctx.strokeStyle = i === 2 ? C.ink : '#FFFFFF';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(kx, ky);
+        ctx.lineTo(kx + Math.cos(a) * 24, ky + Math.sin(a) * 24);
+        ctx.stroke();
+      });
+
+      // 16 tactile step keys (4x4 grid) lighting up on exact 16th-note beat!
+      for (let i = 0; i < 16; i++) {
+        const r = Math.floor(i / 4), cIdx = i % 4;
+        const bx = px + 36 + cIdx * 112;
+        const by = py + 204 + r * 80;
+        const isOn = (i === step16);
+        ctx.fillStyle = isOn ? C.ink : '#F4F5F7';
+        roundRect(ctx, bx, by, 96, 64, 10);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(23,23,21,0.18)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        // Tiny orange LED dot
+        ctx.fillStyle = isOn ? C.teOrange : 'rgba(23,23,21,0.18)';
+        ctx.beginPath(); ctx.arc(bx + 18, by + 18, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = isOn ? C.yellow : C.muted;
+        ctx.font = '700 15px "SF Mono", Menlo, monospace';
+        ctx.fillText(String(i + 1).padStart(2, '0'), bx + 62, by + 48);
+      }
+      ctx.restore();
+
+      // Curved black braided 3.5mm TRS audio patch cable physically plugged into BOTH devices!
+      const cx0 = px + pw + 24, cy0 = py + 310;
+      const cx3 = 1002 - 22,    cy3 = H * 0.52 + 32;
+      const cx1 = cx0 + 95,     cy1 = cy0 + 8;
+      const cx2 = cx3 - 105,    cy2 = cy3 + 96;
+      ctx.save();
+      // Left metallic 3.5mm TRS plug emerging from Field-CLK right jack
+      ctx.fillStyle = '#9EA5AE';
+      roundRect(ctx, px + pw - 2, cy0 - 11, 28, 22, 4); ctx.fill();
+      ctx.fillStyle = C.ink;
+      roundRect(ctx, px + pw + 18, cy0 - 8, 12, 16, 3); ctx.fill();
+      // Right metallic 3.5mm TRS plug entering Playdate left jack
+      ctx.fillStyle = '#9EA5AE';
+      roundRect(ctx, 1002 - 26, cy3 - 11, 30, 22, 4); ctx.fill();
+      ctx.fillStyle = C.ink;
+      roundRect(ctx, 1002 - 34, cy3 - 8, 12, 16, 3); ctx.fill();
+
+      // Braided cable shadow + cable body
+      ctx.strokeStyle = 'rgba(23,22,18,0.12)';
+      ctx.lineWidth = 10; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx0, cy0 + 16);
+      ctx.bezierCurveTo(cx1, cy1 + 16, cx2, cy2 + 16, cx3, cy3 + 16);
+      ctx.stroke();
+
+      ctx.strokeStyle = C.ink;
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(cx0, cy0);
+      ctx.bezierCurveTo(cx1, cy1, cx2, cy2, cx3, cy3);
+      ctx.stroke();
+      // Traveling orange audio clock pulse packet along cable!
+      const pU = (t * 2.2) % 1;
+      const omt = 1 - pU;
+      const qx = omt*omt*omt*cx0 + 3*omt*omt*pU*cx1 + 3*omt*pU*pU*cx2 + pU*pU*pU*cx3;
+      const qy = omt*omt*omt*cy0 + 3*omt*omt*pU*cy1 + 3*omt*pU*pU*cy2 + pU*pU*pU*cy3;
+      ctx.fillStyle = C.teOrange;
+      ctx.beginPath(); ctx.arc(qx, qy, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+
+      // Right Playdate synced to cable clock
+      drawPlaydate(ctx, {
+        x: 1320,
+        y: H * 0.52,
+        scale: 1.06,
+        rot: 0.02,
+        crankDeploy: 1.0,
+        crankAngle: crankAng,
+        pressA: (step16 % 4 === 0) ? 0.8 : 0,
+        lcdGlossShift: t * 0.65
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 10: High-Contrast 1-Bit Reflective Paper Breath Reset (28.07 - 29.94s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 10) {
+      // Entire 1920x1080 becomes giant crisp 1-bit Sharp Memory LCD paper!
+      ctx.fillStyle = '#C9C7BC';
+      ctx.fillRect(0, 0, W, H);
+
+      // Subtle 1-bit checkerboard frame border
+      ctx.fillStyle = C.lcdInk;
+      for (let x = 0; x < W; x += 24) {
+        ctx.fillRect(x, 0, 12, 12);
+        ctx.fillRect(x + 12, H - 12, 12, 12);
+      }
+
+      // Giant center winding dial (0 -> 360 deg building climax tension!)
+      const ang = easeInOutCubic(u) * Math.PI * 2 - Math.PI / 2;
+      const cx = W / 2, cy = H / 2 - 20, r = 210;
+      ctx.save();
+      ctx.strokeStyle = C.lcdInk;
+      ctx.lineWidth = 10;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+
+      // Crisp filled progress arc
+      ctx.strokeStyle = C.lcdInk;
+      ctx.lineWidth = 28;
+      ctx.beginPath(); ctx.arc(cx, cy, r - 32, -Math.PI / 2, ang); ctx.stroke();
+
+      // Radial crank pointer
+      ctx.lineWidth = 12;
+      ctx.lineCap = 'square';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(ang) * (r - 58), cy + Math.sin(ang) * (r - 58));
+      ctx.stroke();
+      ctx.fillStyle = C.lcdInk;
+      ctx.fillRect(cx - 18, cy - 18, 36, 36);
+
+      ctx.fillStyle = C.lcdInk;
+      ctx.font = '900 72px "SF Mono", Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('WIND IT UP.', cx, cy + r + 96);
+      ctx.restore();
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 11: 4-Beat Hardware Verb Strobe (29.94 - 31.81s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 11) {
+      const idx = clamp(Math.floor(lt / BEAT), 0, 3);
+      const localBeatU = (lt % BEAT) / BEAT;
+      const pop = 1.0 + Math.pow(1 - localBeatU, 4) * 0.08;
+      const cards = [
+        { bg: C.yellow,      fg: C.ink,    word: 'PRESS.',  tag: '01 / TACTILE D-PAD',   sym: 'dpad'  },
+        { bg: C.ink,         fg: C.yellow, word: 'CRANK.',  tag: '02 / 360° HALL ARM',   sym: 'crank' },
+        { bg: C.lcdBg,       fg: C.lcdInk, word: 'PLAY.',   tag: '03 / 1-BIT SHARP LCD', sym: 'play'  },
+        { bg: C.studioPaper, fg: C.ink,    word: 'CREATE.', tag: '04 / OPEN LUA + C SDK',sym: 'note'  },
+      ];
+      const card = cards[idx];
+      ctx.fillStyle = card.bg;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.save();
+      ctx.translate(W / 2, H / 2);
+      ctx.scale(pop, pop);
+
+      // Bold geometric hardware icon above word
+      ctx.fillStyle = card.fg;
+      if (card.sym === 'dpad') {
+        roundRect(ctx, -64, -220, 128, 44, 8); ctx.fill();
+        roundRect(ctx, -22, -262, 44, 128, 8); ctx.fill();
+      } else if (card.sym === 'crank') {
+        ctx.strokeStyle = card.fg; ctx.lineWidth = 14;
+        ctx.beginPath(); ctx.arc(0, -198, 56, 0, Math.PI * 1.55); ctx.stroke();
+        ctx.fillRect(28, -222, 48, 22);
+      } else if (card.sym === 'play') {
+        ctx.beginPath();
+        ctx.moveTo(-44, -252); ctx.lineTo(58, -198); ctx.lineTo(-44, -144);
+        ctx.closePath(); ctx.fill();
+      } else {
+        ctx.fillRect(-38, -252, 84, 18);
+        ctx.fillRect(-38, -252, 16, 92);
+        ctx.fillRect(30, -252, 16, 84);
+        ctx.beginPath(); ctx.arc(-44, -158, 22, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(24, -166, 22, 0, Math.PI * 2); ctx.fill();
+      }
+
+      ctx.font = '900 212px "Helvetica Neue", "Inter", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(card.word, 0, 36);
+
+      ctx.font = '700 22px "SF Mono", Menlo, monospace';
+      ctx.globalAlpha = 0.72;
+      ctx.fillText(card.tag, 0, 198);
+      ctx.restore();
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 12: Multi-Cartridge Playdate Trio Showcase Fan (31.81 - 35.55s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 12) {
+      drawStudioBackdrop(ctx, 'paper', t);
+      drawCornerHeader(ctx, '09 / 24-GAME SEASON + SYNTHS', 'INFINITE 1-BIT CARTRIDGES');
+
+      const fan = easeOutBack(clamp(lt / 0.65, 0, 1));
+      const crankAng = lt * 3.6;
+
+      // Left unit: BEAT-8 Sequencer
+      lcdSequencer(t, crankAng * 0.7);
+      lcdFlush();
+      drawPlaydate(ctx, {
+        x: lerp(W * 0.5, 345, fan),
+        y: H * 0.56,
+        scale: 0.74,
+        rot: lerp(0, -0.075, fan),
+        crankDeploy: 0.0,
+        pressB: beatKick * 0.7,
+        lcdGlossShift: t * 0.5
+      });
+
+      // Right unit: PIXEL-RUN Arcade (generous clearance from Center's spinning crank!)
+      lcdRhythmBot(t, beatFrac, beatIdx % 2 === 0 ? 'R' : 'L', beatKick);
+      lcdFlush();
+      drawPlaydate(ctx, {
+        x: lerp(W * 0.5, 1575, fan),
+        y: H * 0.56,
+        scale: 0.74,
+        rot: lerp(0, 0.075, fan),
+        crankDeploy: 0.0,
+        pressA: beatKick * 0.8,
+        lcdGlossShift: t * 0.5 + 1.2
+      });
+
+      // Center Hero unit: CRANK-FM Dual Operator Synth with active spinning Crank!
+      lcdFMSynth(t, crankAng);
+      lcdFlush();
+      drawPlaydate(ctx, {
+        x: 920,
+        y: H * 0.50,
+        scale: 0.88 + beatKick * 0.014,
+        rot: 0,
+        crankDeploy: 1.0,
+        crankAngle: crankAng,
+        lcdGlossShift: t * 0.7
+      });
+
+      // Clean bottom cartridge labels
+      ctx.save();
+      ctx.globalAlpha = clamp(fan, 0, 1);
+      ctx.fillStyle = C.ink;
+      ctx.font = '800 18px "SF Mono", Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('BEAT-8 SEQUENCER', 345, 932);
+      ctx.fillText('CRANK-FM SYNTHESIZER', 920, 932);
+      ctx.fillText('PIXEL-RUN ARCADE', 1575, 932);
+      ctx.restore();
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 13: Hero Tabletop Studio Lockup + Crank Fold-Back-In (35.55 - 38.36s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 13) {
+      drawStudioBackdrop(ctx, 'paper', t);
+      // Warm yellow accent arch mat
+      ctx.fillStyle = C.yellow;
+      roundRect(ctx, W * 0.5 - 480, 134, 960, 812, 42);
+      ctx.fill();
+
+      drawCornerHeader(ctx, '10 / POCKET READY', '76 × 74 × 9 MM · 86 GRAMS');
+
+      // Crank winds down smoothly then folds flush back into dock between lt=1.45s..1.95s!
+      const foldP = 1.0 - easeInOutCubic(clamp((lt - 1.45) / 0.48, 0, 1));
+      const crankAng = lt < 1.45 ? lt * 3.0 : lerp(1.45 * 3.0, 0, 1 - foldP);
+      lcdFMSynth(t, crankAng);
+      lcdFlush();
+
+      drawPlaydate(ctx, {
+        x: W * 0.5,
+        y: H * 0.52,
+        scale: lerp(1.16, 1.08, easeOutCubic(u)),
+        rot: 0,
+        crankDeploy: foldP,
+        crankAngle: crankAng,
+        lcdGlossShift: t * 0.55
+      });
+
+      ctx.fillStyle = C.ink;
+      ctx.font = '800 20px "SF Mono", Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(foldP < 0.15 ? 'CRANK DOCKED · READY FOR YOUR POCKET' : 'BUILT FOR PURE JOY', W * 0.5, 996);
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 14: Signature Playdate Safety Yellow Finale Lockup (38.36 - 41.17s)
+    // -----------------------------------------------------------------------
+    else {
+      drawStudioBackdrop(ctx, 'yellow', t);
+
+      const pIn = easeOutExpo(clamp(lt / 0.55, 0, 1));
+      const wink = (lt > 1.35 && lt < 1.58);
+
+      // Minimal iconic miniature Playdate badge centered above wordmark
+      const mx = W * 0.5, my = 326 + (1 - pIn) * 32;
+      ctx.save();
+      ctx.globalAlpha = pIn;
+      // Crisp carbon silhouette of Playdate with reflective silver LCD & winking eyes!
+      ctx.fillStyle = C.ink;
+      roundRect(ctx, mx - 76, my - 74, 152, 148, 16);
+      ctx.fill();
+      // Little folded crank silhouette on right
+      roundRect(ctx, mx + 76, my - 2, 16, 48, 5);
+      ctx.fill();
+      // 1-bit LCD cutout
+      ctx.fillStyle = C.yellow;
+      roundRect(ctx, mx - 54, my - 56, 108, 66, 6);
+      ctx.fill();
+      // Iconic Playdate pixel smiley inside miniature LCD!
+      ctx.fillStyle = C.ink;
+      ctx.fillRect(mx - 26, my - 36, 10, 14);
+      ctx.fillRect(mx + 16, wink ? my - 30 : my - 36, 10, wink ? 4 : 14);
+      ctx.fillRect(mx - 18, my - 12, 36, 6);
+      // Mini D-pad & A/B cutouts
+      ctx.fillStyle = C.yellow;
+      ctx.fillRect(mx - 48, my + 32, 34, 10);
+      ctx.fillRect(mx - 36, my + 20, 10, 34);
+      ctx.beginPath(); ctx.arc(mx + 16, my + 44, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(mx + 42, my + 32, 10, 0, Math.PI * 2); ctx.fill();
+
+      // Giant bold Playdate wordmark
+      ctx.fillStyle = C.ink;
+      ctx.font = '900 162px "Helvetica Neue", "Inter", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Playdate', W * 0.5, 558 + (1 - pIn) * 26);
+
+      // Subtitle
+      ctx.font = '700 26px "SF Mono", Menlo, monospace';
+      ctx.fillStyle = 'rgba(23,23,21,0.82)';
+      ctx.fillText('PANIC × TEENAGE ENGINEERING  ·  TURN THE CRANK', W * 0.5, 678 + (1 - pIn) * 18);
+
+      // URL / CTA pill
+      const pillP = easeOutCubic(clamp((lt - 0.35) / 0.45, 0, 1));
+      ctx.globalAlpha = pillP;
+      ctx.fillStyle = C.ink;
+      roundRect(ctx, W * 0.5 - 156, 742, 312, 56, 28);
+      ctx.fill();
+      ctx.fillStyle = C.yellow;
+      ctx.font = '800 22px "SF Mono", Menlo, monospace';
+      ctx.fillText('PLAY.DATE', W * 0.5, 771);
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // WEBGL2 OPTICAL STUDIO POST-PASS (Subtle 35mm Micro-Grain & Warm Vignette)
+  // =========================================================================
+  const glCanvas = document.getElementById('glCanvas');
+  const gl = glCanvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
+  const vsSrc = `#version 300 es
+    in vec2 a_pos;
+    out vec2 v_uv;
+    void main() {
+      v_uv = a_pos * 0.5 + 0.5;
+      v_uv.y = 1.0 - v_uv.y;
+      gl_Position = vec4(a_pos, 0.0, 1.0);
+    }`;
+  const fsSrc = `#version 300 es
+    precision highp float;
+    uniform sampler2D u_tex;
+    uniform float u_time;
+    in vec2 v_uv;
+    out vec4 outColor;
+    float hash(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+    void main() {
+      vec3 col = texture(u_tex, v_uv).rgb;
+      // Ultra-subtle optical studio vignette (keeps edges crisp & focused)
+      vec2 d = (v_uv - 0.5) * vec2(1.12, 1.0);
+      float vig = 1.0 - smoothstep(0.42, 0.96, dot(d, d)) * 0.09;
+      col *= vig;
+      // Crisp 12fps studio matte paper micro-grain (zero muddy noise!)
+      float tStep = floor(u_time * 12.0);
+      float g = (hash(gl_FragCoord.xy + tStep * 17.3) - 0.5) * 0.020;
+      col += g;
+      outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a_pos');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const uTimeLoc = gl.getUniformLocation(prog, 'u_time');
+
+  function renderFrame(frameIdx) {
+    render2D(frameIdx);
+    gl.viewport(0, 0, W, H);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, stage);
+    gl.uniform1f(uTimeLoc, frameIdx / FPS);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  // Deterministic CDP render hook contract
+  window.__RENDER_FRAME = renderFrame;
+  window.renderFrame = renderFrame;
+  window.setFrame = renderFrame;
+  window.__TOTAL_FRAMES = TOTAL_FRAMES;
+
+  renderFrame(0);
+
+  if (!new URLSearchParams(location.search).get('capture')) {
+    let f = 0;
+    const tick = () => {
+      renderFrame(f);
+      f = (f + 1) % TOTAL_FRAMES;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+})();
+</script>
+</body>
+</html>

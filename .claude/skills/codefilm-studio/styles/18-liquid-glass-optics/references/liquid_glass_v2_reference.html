@@ -1,0 +1,1429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WWDC Liquid Glass v2 — Optical Material Architecture (1080p60)</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; background: #000; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  #stage-root {
+    position: relative; width: 1920px; height: 1080px;
+    background: #000; overflow: hidden; transform-origin: center center; flex-shrink: 0;
+  }
+  body.capture-mode { display: block; }
+  body.capture-mode #stage-root { position: fixed; top: 0; left: 0; transform: scale(1) !important; }
+  body.capture-mode #hud { display: none !important; }
+  #gl-canvas { display: block; width: 1920px; height: 1080px; }
+  #hud {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    z-index: 100; display: flex; align-items: center; gap: 12px;
+    padding: 8px 16px; border-radius: 999px;
+    background: rgba(16, 20, 28, 0.78); backdrop-filter: blur(14px);
+    border: 1px solid rgba(255,255,255,0.18); color: #F5F7FA; font-size: 12px;
+  }
+  #hud button {
+    background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.22);
+    color: #fff; border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: 11px;
+  }
+  #hud input[type="range"] { width: 260px; accent-color: #46B8FF; }
+  #hud-readout { font-variant-numeric: tabular-nums; min-width: 112px; text-align: right; }
+</style>
+</head>
+<body>
+<div id="stage-root">
+  <canvas id="gl-canvas" width="1920" height="1080"></canvas>
+</div>
+<div id="hud">
+  <button id="btn-play">Pause</button>
+  <input id="scrubber" type="range" min="0" max="1439" value="0" step="1">
+  <span id="hud-readout">f0000 / 00.00s</span>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const W = 1920, H = 1080;
+  const FPS = 60.0;
+  const TOTAL_FRAMES = 1440; // 24.00s @ 60fps
+  window.TOTAL_FRAMES = TOTAL_FRAMES;
+
+  const params = new URLSearchParams(window.location.search);
+  const IS_CAPTURE = params.get('capture') === '1';
+  if (IS_CAPTURE) document.body.classList.add('capture-mode');
+
+  const stageRoot = document.getElementById('stage-root');
+  function fitStage() {
+    if (IS_CAPTURE) { stageRoot.style.transform = 'scale(1)'; return; }
+    const s = Math.min(window.innerWidth / W, window.innerHeight / H);
+    stageRoot.style.transform = 'scale(' + s.toFixed(6) + ')';
+  }
+  window.addEventListener('resize', fitStage);
+  fitStage();
+
+  // =========================================================================
+  // Deterministic Math & Apple Spring-Physics Easing
+  // =========================================================================
+  function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function smoothstep(e0, e1, x) {
+    const t = clamp01((x - e0) / (e1 - e0));
+    return t * t * (3 - 2 * t);
+  }
+  function smootherstep(e0, e1, x) {
+    const t = clamp01((x - e0) / (e1 - e0));
+    return t * t * t * (t * (t * 6 - 15) + 10);
+  }
+  function easeOutQuint(x) { const t = clamp01(x); return 1 - Math.pow(1 - t, 5); }
+  function easeOutBack(x, s) {
+    const c1 = s === undefined ? 1.45 : s;
+    const c3 = c1 + 1;
+    const t = clamp01(x) - 1;
+    return 1 + c3 * t * t * t + c1 * t * t;
+  }
+  // Viscous underdamped spring (0 -> 1)
+  function spring(x, omega, zeta) {
+    const t = clamp01(x);
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    const w = omega || 9.5;
+    const z = zeta || 0.72;
+    const wd = w * Math.sqrt(Math.max(1 - z * z, 0.001));
+    const val = 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + (z * w / wd) * Math.sin(wd * t));
+    // Smoothly pin exact 1.0 near t=1
+    return lerp(val, 1.0, smoothstep(0.88, 1.0, t));
+  }
+
+  // =========================================================================
+  // Offscreen 1920x1080 2D Canvases:
+  //   bgCanvas -> Rich World Behind the Glass (refracted, frosted, lensed)
+  //   fgCanvas -> Crisp UI Glyphs / Labels floating inside/on top of Glass
+  // =========================================================================
+  const bgCanvas = document.createElement('canvas');
+  bgCanvas.width = W; bgCanvas.height = H;
+  const bg = bgCanvas.getContext('2d');
+
+  const fgCanvas = document.createElement('canvas');
+  fgCanvas.width = W; fgCanvas.height = H;
+  const fg = fgCanvas.getContext('2d');
+
+  // Helper: rounded rect path
+  function rrPath(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  // =========================================================================
+  // Scene Backdrops & Crisp Foreground UI per Act (Calibrated to WWDC25 219 & jGztGfRujSE)
+  // =========================================================================
+
+  // --- ACT 1 (0.0 - 4.5s): Golden Sunlit Sculptural Sand Dunes + Lens Play -> Capsule < + O ---
+  function drawAct1Background(t) {
+    // Rich warm golden sunlit sand dune gradient (inspired by WWDC25 219 Row 4 Col 4 & Play Lens)
+    const g = bg.createLinearGradient(0, 0, W * 0.45, H);
+    g.addColorStop(0.0, '#1D1814');
+    g.addColorStop(0.22, '#4A3A2C');
+    g.addColorStop(0.48, '#A98A65');
+    g.addColorStop(0.72, '#D7BE98');
+    g.addColorStop(1.0, '#2E2319');
+    bg.fillStyle = g;
+    bg.fillRect(0, 0, W, H);
+
+    // Sculptural sweeping S-curve sand dune ridges with razor-crisp sunlit crests & velvety shadows
+    const drift = t * 18.0;
+    const ridges = [
+      { y0: 210, amp: 82, freq: 0.0021, phase: 0.2, top: '#E8D5B7', mid: '#8F7151', bot: '#281F17', h: 360 },
+      { y0: 410, amp: 112, freq: 0.00175, phase: 1.55, top: '#F5E7CE', mid: '#B6956C', bot: '#261D15', h: 420 },
+      { y0: 635, amp: 95, freq: 0.0022, phase: 2.95, top: '#EFE0C4', mid: '#9B7A54', bot: '#1E1610', h: 440 },
+      { y0: 845, amp: 70, freq: 0.0026, phase: 4.1, top: '#DFC7A2', mid: '#785B3C', bot: '#140F0B', h: 320 }
+    ];
+
+    for (let k = 0; k < ridges.length; k++) {
+      const r = ridges[k];
+      bg.save();
+      bg.beginPath();
+      bg.moveTo(-20, H + 40);
+      for (let x = -20; x <= W + 20; x += 24) {
+        const y = r.y0
+          + Math.sin((x + drift * (0.7 + k * 0.25)) * r.freq + r.phase) * r.amp
+          + Math.cos((x - drift * 0.4) * r.freq * 0.55 + k) * (r.amp * 0.34);
+        bg.lineTo(x, y);
+      }
+      bg.lineTo(W + 20, H + 40);
+      bg.closePath();
+
+      const dg = bg.createLinearGradient(0, r.y0 - r.amp, 0, r.y0 + r.h);
+      dg.addColorStop(0.0, r.top);
+      dg.addColorStop(0.16, r.mid);
+      dg.addColorStop(0.62, r.bot);
+      dg.addColorStop(1.0, '#120D09');
+      bg.fillStyle = dg;
+      bg.fill();
+
+      // Sunlit specular ridge crest rim (creates gorgeous curved refractions inside the glass bevel!)
+      bg.beginPath();
+      for (let x = -20; x <= W + 20; x += 24) {
+        const y = r.y0
+          + Math.sin((x + drift * (0.7 + k * 0.25)) * r.freq + r.phase) * r.amp
+          + Math.cos((x - drift * 0.4) * r.freq * 0.55 + k) * (r.amp * 0.34);
+        if (x === -20) bg.moveTo(x, y); else bg.lineTo(x, y);
+      }
+      bg.strokeStyle = 'rgba(255, 248, 232, ' + (0.48 - k * 0.07).toFixed(2) + ')';
+      bg.lineWidth = 3.2;
+      bg.stroke();
+      bg.restore();
+    }
+
+    // Fine directional sunlit micro-ripples on dunes for authentic tactile sand texture
+    bg.save();
+    bg.strokeStyle = 'rgba(255, 242, 218, 0.055)';
+    bg.lineWidth = 1.5;
+    for (let i = 0; i < 34; i++) {
+      const yBase = 160 + i * 28;
+      bg.beginPath();
+      for (let x = 0; x <= W; x += 60) {
+        const y = yBase + Math.sin(x * 0.004 + i * 0.6 + t * 0.35) * 14;
+        if (x === 0) bg.moveTo(x, y); else bg.lineTo(x, y);
+      }
+      bg.stroke();
+    }
+    bg.restore();
+
+    // Subtle warm sunlight beam from top-left
+    const sun = bg.createRadialGradient(W * 0.24, H * 0.16, 40, W * 0.38, H * 0.35, 1100);
+    sun.addColorStop(0.0, 'rgba(255, 240, 208, 0.34)');
+    sun.addColorStop(0.45, 'rgba(235, 195, 138, 0.12)');
+    sun.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+    bg.fillStyle = sun;
+    bg.fillRect(0, 0, W, H);
+
+    // Subtle editorial caption in upper negative space
+    const capOp = smoothstep(0.35, 1.0, t) * (1 - smoothstep(3.85, 4.35, t));
+    if (capOp > 0.01) {
+      bg.save();
+      bg.globalAlpha = capOp * 0.72;
+      bg.fillStyle = '#F7EFE2';
+      bg.font = '500 18px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      bg.textAlign = 'center';
+      bg.fillText('OPTICAL LENSING  ·  REAL-TIME REFRACTION', W * 0.5, 118);
+      bg.restore();
+    }
+  }
+
+  function drawAct1Foreground(t, morphT, pillX, pillY) {
+    // 0.0 - 2.1s: luminous Play triangle inside circular glass lens
+    // 2.1 - 4.5s: crisp Apple <  +  O symbols inside stretched Liquid Glass capsule (WWDC25 219)
+    const playOp = smoothstep(0.25, 0.85, t) * (1 - smoothstep(1.85, 2.30, t));
+    const ctrlOp = smoothstep(2.20, 2.75, t) * (1 - smoothstep(4.10, 4.48, t));
+
+    if (playOp > 0.005) {
+      fg.save();
+      fg.translate(pillX, pillY);
+      fg.globalAlpha = playOp;
+      const sc = lerp(0.84, 1.0, spring((t - 0.25) / 0.9, 10, 0.72));
+      fg.scale(sc, sc);
+      fg.shadowColor = 'rgba(255, 248, 232, 0.85)';
+      fg.shadowBlur = 24;
+      fg.fillStyle = 'rgba(255, 253, 248, 0.96)';
+      fg.beginPath();
+      const s = 44;
+      fg.moveTo(-s * 0.42, -s * 0.68);
+      fg.lineTo(s * 0.76, 0);
+      fg.lineTo(-s * 0.42, s * 0.68);
+      fg.closePath();
+      fg.lineJoin = 'round';
+      fg.lineWidth = 10;
+      fg.strokeStyle = 'rgba(255, 253, 248, 0.96)';
+      fg.stroke();
+      fg.fill();
+      fg.restore();
+    }
+
+    if (ctrlOp > 0.005) {
+      fg.save();
+      fg.translate(pillX, pillY);
+      fg.globalAlpha = ctrlOp;
+      // Crisp dark-ink Apple icons over sunlit glass (exact match to WWDC25 219 Row 4 Col 4!)
+      fg.strokeStyle = 'rgba(18, 16, 14, 0.88)';
+      fg.lineWidth = 6.2;
+      fg.lineCap = 'round';
+      fg.lineJoin = 'round';
+
+      const spread = lerp(95, 162, morphT);
+
+      // Left chevron '<'
+      fg.beginPath();
+      fg.moveTo(-spread + 16, -24);
+      fg.lineTo(-spread - 10, 0);
+      fg.lineTo(-spread + 16, 24);
+      fg.stroke();
+
+      // Center plus '+'
+      fg.beginPath();
+      fg.moveTo(-24, 0); fg.lineTo(24, 0);
+      fg.moveTo(0, -24); fg.lineTo(0, 24);
+      fg.stroke();
+
+      // Right circle 'O'
+      fg.beginPath();
+      fg.arc(spread, 0, 23, 0, Math.PI * 2);
+      fg.stroke();
+      fg.restore();
+    }
+  }
+
+  // --- ACT 2 (4.5 - 9.5s): Apple Tahoe Cobalt/Turquoise Aurora + Giant Type + Fluid Tab Bar ---
+  function drawAct2Background(t) {
+    const lt = t - 4.5;
+    // Deep Apple macOS Tahoe / iOS 26 luminous cobalt-turquoise-pearl silk wallpaper
+    const base = bg.createLinearGradient(0, 0, W, H);
+    base.addColorStop(0.0, '#D7F1F6');
+    base.addColorStop(0.28, '#4CC9D6');
+    base.addColorStop(0.62, '#1462E0');
+    base.addColorStop(1.0, '#071F6E');
+    bg.fillStyle = base;
+    bg.fillRect(0, 0, W, H);
+
+    // Sweeping organic diagonal silk ribbons (exact color signature of jGztGfRujSE_sb0_3 & sb0_15)
+    const ribbons = [
+      { y: 240, amp: 140, c0: 'rgba(244,251,255,0.92)', c1: 'rgba(104,225,222,0.72)', c2: 'rgba(28,116,238,0.0)', ph: 0.4 },
+      { y: 470, amp: 165, c0: 'rgba(130,235,228,0.85)', c1: 'rgba(26,112,240,0.78)', c2: 'rgba(10,36,128,0.0)', ph: 1.9 },
+      { y: 740, amp: 150, c0: 'rgba(72,148,255,0.75)', c1: 'rgba(15,62,190,0.88)', c2: 'rgba(5,16,62,0.95)', ph: 3.1 }
+    ];
+    for (let i = 0; i < ribbons.length; i++) {
+      const rb = ribbons[i];
+      bg.save();
+      bg.beginPath();
+      bg.moveTo(-40, H + 40);
+      for (let x = -40; x <= W + 40; x += 28) {
+        const y = rb.y - (x / W) * 180 + Math.sin(x * 0.0022 + lt * 0.55 + rb.ph) * rb.amp;
+        bg.lineTo(x, y);
+      }
+      bg.lineTo(W + 40, H + 40);
+      bg.closePath();
+      const rg = bg.createLinearGradient(0, rb.y - 260, W * 0.5, rb.y + 420);
+      rg.addColorStop(0.0, rb.c0);
+      rg.addColorStop(0.45, rb.c1);
+      rg.addColorStop(1.0, rb.c2);
+      bg.fillStyle = rg;
+      bg.fill();
+      bg.restore();
+    }
+
+    // Subtle warm sunlit coral-peach accent orb drifting top-right (gives rich prismatic refraction!)
+    const warmX = W * 0.78 - lt * 34;
+    const warmY = H * 0.24 + Math.sin(lt * 0.8) * 28;
+    const orb = bg.createRadialGradient(warmX, warmY, 20, warmX, warmY, 460);
+    orb.addColorStop(0.0, 'rgba(255, 168, 118, 0.72)');
+    orb.addColorStop(0.45, 'rgba(255, 118, 162, 0.30)');
+    orb.addColorStop(1.0, 'rgba(255, 118, 162, 0.0)');
+    bg.fillStyle = orb;
+    bg.fillRect(0, 0, W, H);
+
+    // Giant editorial Apple Keynote headline BEHIND the glass (so the moving droplet & tab bar visibly bend it!)
+    const txtIn = smoothstep(4.65, 5.25, t) * (1 - smoothstep(9.05, 9.48, t));
+    if (txtIn > 0.01) {
+      bg.save();
+      bg.globalAlpha = txtIn;
+      bg.textAlign = 'center';
+      bg.textBaseline = 'middle';
+
+      // Crisp gigantic headline
+      bg.fillStyle = 'rgba(255, 255, 255, 0.94)';
+      bg.shadowColor = 'rgba(6, 28, 92, 0.26)';
+      bg.shadowBlur = 42;
+      bg.font = '700 184px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif';
+      const yShift = (1 - easeOutQuint(clamp01((t - 4.65) / 0.8))) * 26;
+      bg.fillText('Liquid Glass', W * 0.5, 365 + yShift);
+
+      // Editorial subtitle
+      bg.shadowBlur = 18;
+      bg.fillStyle = 'rgba(232, 245, 255, 0.86)';
+      bg.font = '500 32px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      bg.fillText('A translucent material that reflects, refracts, and dynamically transforms.', W * 0.5, 495 + yShift * 0.6);
+
+      // Crisp horizontal rule & spec metrics below headline (awesome high-contrast targets for refraction!)
+      bg.shadowBlur = 0;
+      bg.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+      bg.lineWidth = 1.5;
+      bg.beginPath();
+      bg.moveTo(420, 560); bg.lineTo(1500, 560);
+      bg.stroke();
+
+      bg.font = '600 17px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      bg.fillStyle = 'rgba(255, 255, 255, 0.65)';
+      bg.fillText('CONCENTRIC GEOMETRY   ·   DYNAMIC LENSING   ·   ADAPTIVE SPECULAR RIM', W * 0.5, 594);
+      bg.restore();
+    }
+  }
+
+  function drawAct2Foreground(t, barCX, barCY, activeIdxFloat, searchX, searchY) {
+    const op = smoothstep(4.70, 5.20, t) * (1 - smoothstep(9.08, 9.48, t));
+    if (op <= 0.005) return;
+
+    const tabs = ['Overview', 'Optics', 'Motion', 'Spatial'];
+    const tabW = 196;
+    const startX = barCX - (tabs.length - 1) * 0.5 * tabW;
+
+    fg.save();
+    fg.globalAlpha = op;
+    fg.textAlign = 'center';
+    fg.textBaseline = 'middle';
+
+    // Draw subtle active liquid highlight pill inside the Tab Bar
+    const selX = startX + activeIdxFloat * tabW;
+    rrPath(fg, selX - 84, barCY - 34, 168, 68, 34);
+    const sg = fg.createLinearGradient(selX - 84, barCY - 34, selX + 84, barCY + 34);
+    sg.addColorStop(0.0, 'rgba(255, 255, 255, 0.38)');
+    sg.addColorStop(1.0, 'rgba(255, 255, 255, 0.16)');
+    fg.fillStyle = sg;
+    fg.fill();
+    fg.strokeStyle = 'rgba(255, 255, 255, 0.58)';
+    fg.lineWidth = 1.6;
+    fg.stroke();
+
+    // Tab labels
+    for (let i = 0; i < tabs.length; i++) {
+      const tx = startX + i * tabW;
+      const dist = Math.abs(i - activeIdxFloat);
+      const isAct = clamp01(1.0 - dist * 1.4);
+      fg.font = (isAct > 0.5 ? '600 ' : '500 ') + '25px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillStyle = isAct > 0.5 ? 'rgba(255, 255, 255, 0.98)' : 'rgba(235, 245, 255, 0.72)';
+      fg.shadowColor = 'rgba(0, 20, 60, 0.25)';
+      fg.shadowBlur = 8;
+      fg.fillText(tabs[i], tx, barCY + 1);
+    }
+
+    // Separate circular Search button icon
+    fg.shadowBlur = 6;
+    fg.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+    fg.lineWidth = 3.8;
+    fg.lineCap = 'round';
+    fg.beginPath();
+    fg.arc(searchX - 4, searchY - 4, 15, 0, Math.PI * 2);
+    fg.stroke();
+    fg.beginPath();
+    fg.moveTo(searchX + 7, searchY + 7);
+    fg.lineTo(searchX + 18, searchY + 18);
+    fg.stroke();
+    fg.restore();
+  }
+
+  // --- ACT 3 (9.5 - 14.5s): Layered Glass Widgets (Calendar + SF 53°) + Floating Glass Dock ---
+  function drawAct3Background(t) {
+    const lt = t - 9.5;
+    // Richer Mediterranean Apple sky-to-cobalt gradient so white glass widget typography pops crisply (jGztGfRujSE_sb0_13)
+    const g = bg.createLinearGradient(0, 0, W * 0.85, H);
+    g.addColorStop(0.0, '#2B7CD6');
+    g.addColorStop(0.38, '#4E9FE8');
+    g.addColorStop(0.72, '#6ABCE2');
+    g.addColorStop(1.0, '#4CA8B8');
+    bg.fillStyle = g;
+    bg.fillRect(0, 0, W, H);
+
+    // Sculptural colorful drifting translucent botanical/prismatic orbs behind widgets
+    const blooms = [
+      { x: 480 + Math.sin(lt * 0.55) * 65, y: 310 + Math.cos(lt * 0.45) * 35, r: 340, c: 'rgba(255, 104, 78, 0.52)' },
+      { x: 1460 - Math.sin(lt * 0.48) * 75, y: 290 + Math.sin(lt * 0.52) * 40, r: 390, c: 'rgba(255, 184, 52, 0.50)' },
+      { x: 960 + Math.cos(lt * 0.40) * 90, y: 770 + Math.sin(lt * 0.62) * 35, r: 460, c: 'rgba(24, 86, 224, 0.56)' },
+      { x: 340 + lt * 22, y: 810, r: 310, c: 'rgba(42, 198, 146, 0.48)' },
+      { x: 1620 - lt * 18, y: 780, r: 330, c: 'rgba(156, 78, 245, 0.48)' }
+    ];
+    for (let i = 0; i < blooms.length; i++) {
+      const b = blooms[i];
+      const bgOrb = bg.createRadialGradient(b.x, b.y, 15, b.x, b.y, b.r);
+      bgOrb.addColorStop(0.0, b.c);
+      bgOrb.addColorStop(0.65, b.c.replace(/0\.\d+\)/, '0.16)'));
+      bgOrb.addColorStop(1.0, 'rgba(255,255,255,0)');
+      bg.fillStyle = bgOrb;
+      bg.fillRect(0, 0, W, H);
+    }
+
+    // Diagonal sunlit architectural glass shadow bands (adds crisp contrast lines to bend inside widget edges!)
+    bg.save();
+    bg.translate(W * 0.5, H * 0.5);
+    bg.rotate(-0.28);
+    const bandShift = lt * 48;
+    for (let i = -4; i <= 4; i++) {
+      bg.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(10, 42, 98, 0.11)';
+      bg.fillRect(-1400, i * 210 + (bandShift % 420) - 210, 2800, 88);
+    }
+    bg.restore();
+
+    // Subtle top header bar
+    const hdrOp = smoothstep(9.65, 10.15, t) * (1 - smoothstep(14.05, 14.48, t));
+    if (hdrOp > 0.01) {
+      bg.save();
+      bg.globalAlpha = hdrOp;
+      bg.fillStyle = 'rgba(255, 255, 255, 0.86)';
+      bg.font = '600 18px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      bg.textAlign = 'center';
+      bg.fillText('UNIFIED ACROSS WIDGETS, ICONS & CONTROLS', W * 0.5, 96);
+      bg.restore();
+    }
+  }
+
+  function drawAct3Foreground(t, calX, calY, weaX, weaY, dockY) {
+    const op = smoothstep(9.70, 10.25, t) * (1 - smoothstep(14.05, 14.45, t));
+    if (op <= 0.005) return;
+
+    fg.save();
+    fg.globalAlpha = op;
+
+    // 1. Left Glass Widget: Minimalist Apple Calendar (exact homage to jGztGfRujSE_sb0_13)
+    {
+      fg.save();
+      fg.translate(calX, calY);
+      fg.textAlign = 'left';
+      fg.fillStyle = 'rgba(255, 255, 255, 0.96)';
+      fg.shadowColor = 'rgba(10, 34, 70, 0.22)';
+      fg.shadowBlur = 10;
+      fg.font = '700 22px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillText('JUNE', -154, -124);
+
+      fg.font = '600 15px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillStyle = 'rgba(255, 255, 255, 0.70)';
+      const days = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+      for (let c = 0; c < 7; c++) {
+        fg.textAlign = 'center';
+        fg.fillText(days[c], -138 + c * 46, -84);
+      }
+
+      fg.font = '600 20px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      let dayNum = 1;
+      for (let r = 0; r < 5; r++) {
+        for (let c = 0; c < 7; c++) {
+          if (dayNum > 30) break;
+          const dx = -138 + c * 46;
+          const dy = -42 + r * 43;
+          if (dayNum === 9) {
+            // WWDC Keynote highlight circle
+            fg.fillStyle = 'rgba(255, 255, 255, 0.95)';
+            fg.beginPath();
+            fg.arc(dx, dy - 6, 17, 0, Math.PI * 2);
+            fg.fill();
+            fg.fillStyle = '#0D4DD6';
+            fg.fillText(String(dayNum), dx, dy);
+          } else {
+            fg.fillStyle = 'rgba(255, 255, 255, 0.92)';
+            fg.fillText(String(dayNum), dx, dy);
+          }
+          dayNum++;
+        }
+      }
+      fg.restore();
+    }
+
+    // 2. Right Glass Widget: San Francisco 53° Weather (exact homage to jGztGfRujSE_sb0_13)
+    {
+      fg.save();
+      fg.translate(weaX, weaY);
+      fg.textAlign = 'left';
+      fg.shadowColor = 'rgba(10, 34, 70, 0.22)';
+      fg.shadowBlur = 12;
+
+      fg.fillStyle = 'rgba(255, 255, 255, 0.96)';
+      fg.font = '600 25px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillText('San Francisco', -150, -112);
+
+      // Large crisp temperature numeral
+      fg.font = '300 108px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillText('53°', -154, 4);
+
+      // Sun & cloud translucent glyph
+      fg.fillStyle = 'rgba(255, 224, 92, 0.96)';
+      fg.beginPath();
+      fg.arc(106, -42, 24, 0, Math.PI * 2);
+      fg.fill();
+      fg.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      fg.beginPath();
+      fg.arc(92, -26, 20, 0, Math.PI * 2);
+      fg.arc(114, -22, 22, 0, Math.PI * 2);
+      fg.arc(134, -24, 16, 0, Math.PI * 2);
+      fg.fill();
+
+      fg.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      fg.font = '500 22px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillText('Partly Cloudy', -150, 96);
+      fg.fillStyle = 'rgba(255, 255, 255, 0.78)';
+      fg.font = '500 20px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      fg.fillText('H:56°  L:50°', -150, 128);
+      fg.restore();
+    }
+
+    // 3. Bottom Liquid Glass Dock: 5 Sculpted Translucent Apple App Icon Glyphs
+    {
+      const iconCount = 5;
+      const spacing = 148;
+      const startX = W * 0.5 - (iconCount - 1) * 0.5 * spacing;
+
+      for (let i = 0; i < iconCount; i++) {
+        const ix = startX + i * spacing;
+        const iy = dockY;
+        const pop = spring((t - (10.1 + i * 0.14)) / 0.65, 11, 0.68);
+        fg.save();
+        fg.translate(ix, iy);
+        fg.scale(pop, pop);
+
+        // Glass squircle tile base inside dock
+        rrPath(fg, -48, -48, 96, 96, 24);
+        const tg = fg.createLinearGradient(-48, -48, 48, 48);
+        tg.addColorStop(0.0, 'rgba(255, 255, 255, 0.52)');
+        tg.addColorStop(1.0, 'rgba(255, 255, 255, 0.18)');
+        fg.fillStyle = tg;
+        fg.fill();
+        fg.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+        fg.lineWidth = 1.8;
+        fg.stroke();
+
+        if (i === 0) {
+          // Photos 8-petal translucent chromatic flower (exact homage to jGztGfRujSE_sb0_13!)
+          const colors = ['#FF4D4F', '#FF9500', '#FFD60A', '#34C759', '#00C7BE', '#007AFF', '#5856D6', '#FF2D55'];
+          for (let p = 0; p < 8; p++) {
+            fg.save();
+            fg.rotate((p * Math.PI) / 4);
+            fg.fillStyle = colors[p];
+            fg.globalAlpha = op * 0.86;
+            rrPath(fg, -9, -34, 18, 28, 9);
+            fg.fill();
+            fg.restore();
+          }
+        } else if (i === 1) {
+          // Safari Optical Compass
+          fg.fillStyle = '#0A84FF';
+          fg.beginPath(); fg.arc(0, 0, 32, 0, Math.PI * 2); fg.fill();
+          fg.strokeStyle = 'rgba(255,255,255,0.85)'; fg.lineWidth = 2;
+          fg.beginPath(); fg.arc(0, 0, 27, 0, Math.PI * 2); fg.stroke();
+          fg.fillStyle = '#FF3B30';
+          fg.beginPath(); fg.moveTo(16, -16); fg.lineTo(-4, -4); fg.lineTo(4, 4); fg.closePath(); fg.fill();
+          fg.fillStyle = '#FFFFFF';
+          fg.beginPath(); fg.moveTo(-16, 16); fg.lineTo(-4, -4); fg.lineTo(4, 4); fg.closePath(); fg.fill();
+        } else if (i === 2) {
+          // Music Prism Note
+          const mg = fg.createLinearGradient(-32, -32, 32, 32);
+          mg.addColorStop(0, '#FF375F'); mg.addColorStop(1, '#FF6482');
+          rrPath(fg, -32, -32, 64, 64, 16); fg.fillStyle = mg; fg.fill();
+          fg.fillStyle = '#FFFFFF';
+          fg.beginPath(); fg.arc(-10, 14, 7.5, 0, Math.PI * 2); fg.arc(13, 10, 7.5, 0, Math.PI * 2); fg.fill();
+          fg.strokeStyle = '#FFFFFF'; fg.lineWidth = 5;
+          fg.beginPath();
+          fg.moveTo(-4, 14); fg.lineTo(-4, -14); fg.lineTo(19, -19); fg.lineTo(19, 10);
+          fg.stroke();
+        } else if (i === 3) {
+          // Messages Speech Glass Bubble
+          const msgG = fg.createLinearGradient(0, -32, 0, 32);
+          msgG.addColorStop(0, '#5BF07E'); msgG.addColorStop(1, '#24B84A');
+          rrPath(fg, -32, -32, 64, 64, 16); fg.fillStyle = msgG; fg.fill();
+          fg.fillStyle = '#FFFFFF';
+          fg.beginPath(); fg.ellipse(0, -2, 20, 16, 0, 0, Math.PI * 2); fg.fill();
+          fg.beginPath(); fg.moveTo(-12, 10); fg.lineTo(-20, 19); fg.lineTo(-2, 13); fg.closePath(); fg.fill();
+        } else {
+          // Camera Optical Aperture
+          const cg = fg.createLinearGradient(0, -32, 0, 32);
+          cg.addColorStop(0, '#3A4252'); cg.addColorStop(1, '#1A1F28');
+          rrPath(fg, -32, -32, 64, 64, 16); fg.fillStyle = cg; fg.fill();
+          fg.strokeStyle = '#8BC8FF'; fg.lineWidth = 3.5;
+          fg.beginPath(); fg.arc(0, 0, 18, 0, Math.PI * 2); fg.stroke();
+          fg.fillStyle = '#4CA6FF';
+          fg.beginPath(); fg.arc(0, 0, 8, 0, Math.PI * 2); fg.fill();
+          fg.fillStyle = '#FFFFFF';
+          fg.beginPath(); fg.arc(-5, -5, 3, 0, Math.PI * 2); fg.fill();
+        }
+        fg.restore();
+      }
+    }
+
+    fg.restore();
+  }
+
+  // --- ACT 4 (14.5 - 19.2s): Dark Anodized Studio Caustic Touch-Press & Luminous Slider ---
+  function drawAct4Background(t, pressPulse, sliderVal) {
+    // Deep Apple optical lab matte slate studio (homage to WWDC25 219 Row 2 Col 3 & Row 4 Col 3)
+    const g = bg.createRadialGradient(W * 0.5, H * 0.44, 60, W * 0.5, H * 0.52, 1280);
+    g.addColorStop(0.0, '#272E3B');
+    g.addColorStop(0.42, '#161A22');
+    g.addColorStop(1.0, '#090B10');
+    bg.fillStyle = g;
+    bg.fillRect(0, 0, W, H);
+
+    // Subtle soft studio rim-light arc across the matte desk surface
+    const desk = bg.createRadialGradient(W * 0.5, H * 0.44, 10, W * 0.5, H * 0.44, 620);
+    const glowAmt = 0.16 + 0.42 * pressPulse;
+    desk.addColorStop(0.0, 'rgba(180, 224, 255, ' + glowAmt.toFixed(3) + ')');
+    desk.addColorStop(0.38, 'rgba(72, 142, 240, ' + (glowAmt * 0.42).toFixed(3) + ')');
+    desk.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+    bg.fillStyle = desk;
+    bg.fillRect(0, 0, W, H);
+
+    // Crisp architectural concentric rings on dark matte surface (refract beautifully under the dark-mode glass!)
+    bg.save();
+    bg.translate(W * 0.5, H * 0.44);
+    for (let i = 1; i <= 5; i++) {
+      bg.strokeStyle = 'rgba(205, 225, 255, ' + (0.045 + 0.05 * pressPulse * (1 - i * 0.14)).toFixed(3) + ')';
+      bg.lineWidth = 1.4;
+      bg.beginPath();
+      bg.arc(0, 0, 90 + i * 86 + pressPulse * 14, 0, Math.PI * 2);
+      bg.stroke();
+    }
+    // Fine horizontal optical horizon line
+    bg.strokeStyle = 'rgba(185, 212, 255, 0.11)';
+    bg.beginPath();
+    bg.moveTo(-760, 0); bg.lineTo(760, 0);
+    bg.stroke();
+    bg.restore();
+
+    // Header text in dark mode
+    const op = smoothstep(14.75, 15.25, t) * (1 - smoothstep(18.85, 19.20, t));
+    if (op > 0.01) {
+      bg.save();
+      bg.globalAlpha = op;
+      bg.textAlign = 'center';
+      bg.fillStyle = 'rgba(225, 236, 255, 0.72)';
+      bg.font = '500 18px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      bg.fillText('TACTILE LUMINANCE  ·  ADAPTIVE DARK MODE', W * 0.5, 118);
+
+      // Luminous meter behind slider
+      bg.fillStyle = 'rgba(255, 255, 255, 0.56)';
+      bg.font = '600 16px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      bg.fillText('LUMINANCE  ' + Math.round(sliderVal * 100) + '%', W * 0.5, 868);
+      bg.restore();
+    }
+  }
+
+  function drawAct4Foreground(t, pressPulse, sliderX0, sliderX1, sliderY, sliderVal) {
+    const op = smoothstep(14.70, 15.20, t) * (1 - smoothstep(18.85, 19.20, t));
+    if (op <= 0.005) return;
+
+    fg.save();
+    fg.globalAlpha = op;
+
+    // Center dark-mode Liquid Glass button icon (radiant aperture / touch spark)
+    fg.save();
+    fg.translate(W * 0.5, H * 0.44);
+    // Internal luminous touch bloom (exact homage to WWDC25 219 Row 2 Col 3)
+    const bloom = fg.createRadialGradient(0, 0, 4, 0, 0, 118 + pressPulse * 35);
+    bloom.addColorStop(0.0, 'rgba(255, 255, 255, ' + (0.45 + 0.55 * pressPulse).toFixed(3) + ')');
+    bloom.addColorStop(0.45, 'rgba(130, 205, 255, ' + (0.14 + 0.34 * pressPulse).toFixed(3) + ')');
+    bloom.addColorStop(1.0, 'rgba(130, 205, 255, 0.0)');
+    fg.fillStyle = bloom;
+    fg.beginPath();
+    fg.arc(0, 0, 130, 0, Math.PI * 2);
+    fg.fill();
+
+    // Crisp minimalist aperture/control glyph
+    fg.strokeStyle = 'rgba(255, 255, 255, ' + (0.88 + 0.12 * pressPulse).toFixed(3) + ')';
+    fg.lineWidth = 4.2;
+    fg.lineCap = 'round';
+    const r = 34 + pressPulse * 4;
+    fg.beginPath();
+    fg.arc(0, 0, r, 0, Math.PI * 2);
+    fg.stroke();
+    fg.fillStyle = '#FFFFFF';
+    fg.beginPath();
+    fg.arc(0, 0, 8 + pressPulse * 3, 0, Math.PI * 2);
+    fg.fill();
+    fg.restore();
+
+    // Luminous Liquid Glass Slider Track + Active Fill
+    const trackW = sliderX1 - sliderX0;
+    const knobX = lerp(sliderX0 + 46, sliderX1 - 46, sliderVal);
+
+    // Subtle track background
+    rrPath(fg, sliderX0, sliderY - 12, trackW, 24, 12);
+    fg.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    fg.fill();
+
+    // Glowing active progress fill
+    const fillW = Math.max(24, knobX - sliderX0);
+    rrPath(fg, sliderX0, sliderY - 12, fillW, 24, 12);
+    const flg = fg.createLinearGradient(sliderX0, sliderY, knobX, sliderY);
+    flg.addColorStop(0.0, '#2B8CFF');
+    flg.addColorStop(0.7, '#7AD4FF');
+    flg.addColorStop(1.0, '#FFFFFF');
+    fg.fillStyle = flg;
+    fg.shadowColor = 'rgba(110, 200, 255, 0.65)';
+    fg.shadowBlur = 18;
+    fg.fill();
+    fg.shadowBlur = 0;
+
+    // Sun icons at left & right of slider
+    fg.fillStyle = 'rgba(255,255,255,0.55)';
+    fg.beginPath(); fg.arc(sliderX0 - 38, sliderY, 7, 0, Math.PI * 2); fg.fill();
+    fg.fillStyle = 'rgba(255,255,255,0.92)';
+    fg.beginPath(); fg.arc(sliderX1 + 38, sliderY, 10, 0, Math.PI * 2); fg.fill();
+    fg.restore();
+  }
+
+  // --- ACT 5 (19.2 - 24.0s): Serene Studio Alabaster + Iridescent Crystal Glass Finale ---
+  function drawAct5Background(t) {
+    const lt = t - 19.2;
+    // Pure Apple Keynote studio alabaster white with whisper-soft pearlescent vignette (exact homage to jGztGfRujSE_sb0_15)
+    const g = bg.createRadialGradient(W * 0.5, H * 0.44, 60, W * 0.5, H * 0.5, 1180);
+    g.addColorStop(0.0, '#FFFFFF');
+    g.addColorStop(0.55, '#F5F7FA');
+    g.addColorStop(1.0, '#E4E9F1');
+    bg.fillStyle = g;
+    bg.fillRect(0, 0, W, H);
+
+    // Delicate pastel prismatic caustic aura right behind the crystal emblem (creates authentic rainbow glass internal tint!)
+    const aura = smoothstep(19.35, 20.4, t);
+    const rot = lt * 0.45;
+    const spots = [
+      { ang: rot + 0.0, col: 'rgba(118, 212, 255, 0.42)' },
+      { ang: rot + 2.1, col: 'rgba(255, 152, 186, 0.36)' },
+      { ang: rot + 4.2, col: 'rgba(182, 156, 255, 0.38)' }
+    ];
+    for (let i = 0; i < spots.length; i++) {
+      const sx = W * 0.5 + Math.cos(spots[i].ang) * 78;
+      const sy = H * 0.41 + Math.sin(spots[i].ang) * 52;
+      const sg = bg.createRadialGradient(sx, sy, 10, sx, sy, 230);
+      sg.addColorStop(0.0, spots[i].col);
+      sg.addColorStop(1.0, 'rgba(255,255,255,0)');
+      bg.save();
+      bg.globalAlpha = aura;
+      bg.fillStyle = sg;
+      bg.fillRect(W * 0.5 - 360, H * 0.41 - 360, 720, 720);
+      bg.restore();
+    }
+  }
+
+  function drawAct5Foreground(t) {
+    const titleOp = smoothstep(20.05, 20.85, t) * (1 - smoothstep(23.55, 23.98, t));
+    if (titleOp <= 0.005) return;
+
+    fg.save();
+    fg.globalAlpha = titleOp;
+    fg.textAlign = 'center';
+    fg.textBaseline = 'middle';
+
+    // Inner crystal ring highlight inside emblem
+    const embOp = smoothstep(19.65, 20.35, t) * (1 - smoothstep(23.55, 23.98, t));
+    if (embOp > 0.01) {
+      fg.save();
+      fg.globalAlpha = embOp;
+      fg.translate(W * 0.5, H * 0.41);
+      // Delicate concentric geometric prism mark inside the crystal orb
+      fg.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+      fg.lineWidth = 2.6;
+      fg.beginPath();
+      fg.arc(0, 0, 56, 0, Math.PI * 2);
+      fg.stroke();
+      fg.restore();
+    }
+
+    const yLift = (1 - easeOutQuint(clamp01((t - 20.05) / 0.95))) * 18;
+    fg.fillStyle = '#12151C';
+    fg.font = '600 76px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif';
+    fg.fillText('Liquid Glass', W * 0.5, 706 + yLift);
+
+    const subOp = smoothstep(20.45, 21.20, t) * (1 - smoothstep(23.55, 23.98, t));
+    fg.globalAlpha = subOp;
+    fg.fillStyle = 'rgba(24, 32, 48, 0.52)';
+    fg.font = '500 20px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+    fg.fillText('OPTICAL MATERIAL ARCHITECTURE  ·  WWDC EDITION  ·  60 FPS', W * 0.5, 774 + yLift * 0.5);
+    fg.restore();
+  }
+
+  // =========================================================================
+  // WebGL2 Real-Time Apple Liquid Glass Optical Shader (GLSL ES 3.00)
+  // =========================================================================
+  const canvas = document.getElementById('gl-canvas');
+  const gl = canvas.getContext('webgl2', {
+    alpha: false, antialias: false, depth: false, stencil: false,
+    powerPreference: 'high-performance', preserveDrawingBuffer: true
+  });
+
+  const VERT_SRC = `#version 300 es
+precision highp float;
+in vec2 aPos;
+out vec2 vUv;
+void main() {
+  vUv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5);
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`;
+
+  const FRAG_SRC = `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform sampler2D u_bgTex;
+uniform sampler2D u_fgTex;
+uniform vec2 u_res;
+uniform float u_time;
+uniform int u_act;
+uniform vec4 u_p0; // primary shape params (cx, cy, hx, hy) in aspect-corrected centered coords
+uniform vec4 u_p1; // secondary shape params (cx, cy, r_or_hx, hy)
+uniform vec4 u_p2; // tertiary shape / droplet / dock
+uniform vec4 u_p3; // extra (pressPulse, lightSweepX, flutedSweep, darkMode)
+uniform vec4 u_p4; // extra (bevelRadius, frostAmount, fadeBlack, extra)
+
+// --- Strict top-down SDF primitives ---
+float sdRoundedBox(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + vec2(r);
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+float sdCircle(vec2 p, float r) {
+  return length(p) - r;
+}
+
+float smin(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / max(k, 1e-4), 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
+
+// Compute combined Liquid Glass SDF for the current Act
+// Returns vec2(signedDistance, glassStyleId)
+// glassStyleId: 0 = crystal clear lensing pill/orb, 1 = frosted Apple widget/dock, 2 = iridescent crystal emblem
+vec2 sceneGlassSDF(vec2 p) {
+  float d = 10.0;
+  float styleId = 0.0;
+
+  if (u_act == 1) {
+    // Act 1: Circular Play Lens morphing seamlessly into Horizontal < + O Capsule
+    float r = u_p0.w; // corner radius = half-height for perfect pill
+    d = sdRoundedBox(p - u_p0.xy, u_p0.zw, r);
+    styleId = 0.0;
+  } else if (u_act == 2) {
+    // Act 2: Floating Apple Tab Bar + Viscoelastic Orbiting Droplet + Detached Circular Search Pill
+    float dBar = sdRoundedBox(p - u_p0.xy, u_p0.zw, u_p0.w);
+    float dSearch = sdCircle(p - u_p1.xy, u_p1.z);
+    float dDrop = sdCircle(p - u_p2.xy, u_p2.z);
+    // Viscoelastic liquid merging between bar, search circle, and roaming droplet!
+    float dBarSearch = smin(dBar, dSearch, 0.032);
+    d = smin(dBarSearch, dDrop, 0.048);
+    styleId = 0.0;
+  } else if (u_act == 3) {
+    // Act 3: Calendar Squircle Widget + Weather Squircle Widget + Bottom Floating Dock Pill
+    float dCal = sdRoundedBox(p - u_p0.xy, u_p0.zw, 0.068);
+    float dWea = sdRoundedBox(p - u_p1.xy, u_p1.zw, 0.068);
+    float dDock = sdRoundedBox(p - u_p2.xy, u_p2.zw, u_p2.w);
+    d = min(min(dCal, dWea), dDock);
+    styleId = 1.0;
+  } else if (u_act == 4) {
+    // Act 4: Dark Studio Macro Touch-Press Lens + Floating Luminous Slider Knob Capsule
+    float dLens = sdCircle(p - u_p0.xy, u_p0.z);
+    float dKnob = sdRoundedBox(p - u_p1.xy, u_p1.zw, u_p1.w);
+    d = min(dLens, dKnob);
+    styleId = 0.0;
+  } else {
+    // Act 5: Swirling droplets coalescing into Iridescent Sculptural Crystal Glass Emblem
+    float dCore = sdCircle(p - u_p0.xy, u_p0.z);
+    float dSat1 = sdCircle(p - u_p1.xy, u_p1.z);
+    float dSat2 = sdCircle(p - u_p2.xy, u_p2.z);
+    d = smin(smin(dCore, dSat1, 0.065), dSat2, 0.065);
+    styleId = 2.0;
+  }
+  return vec2(d, styleId);
+}
+
+// Smooth 13-tap Gaussian/Kawase disk blur for authentic Apple frosted glass translucency
+vec3 sampleFrosted(vec2 uv, float radiusPx) {
+  if (radiusPx <= 0.25) {
+    return texture(u_bgTex, clamp(uv, 0.001, 0.999)).rgb;
+  }
+  vec2 px = radiusPx / u_res;
+  vec3 sum = texture(u_bgTex, clamp(uv, 0.001, 0.999)).rgb * 0.20;
+  // Inner ring (6 taps)
+  for (int i = 0; i < 6; i++) {
+    float a = float(i) * 1.04719755;
+    vec2 o = vec2(cos(a), sin(a)) * px * 0.55;
+    sum += texture(u_bgTex, clamp(uv + o, 0.001, 0.999)).rgb * 0.08;
+  }
+  // Outer ring (6 taps, rotated 30 deg)
+  for (int i = 0; i < 6; i++) {
+    float a = float(i) * 1.04719755 + 0.52359877;
+    vec2 o = vec2(cos(a), sin(a)) * px * 1.15;
+    sum += texture(u_bgTex, clamp(uv + o, 0.001, 0.999)).rgb * 0.053333;
+  }
+  return sum;
+}
+
+void main() {
+  float aspect = u_res.x / u_res.y;
+  vec2 uv = vUv;
+  vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
+
+  // =========================================================================
+  // Optional Act 3 -> Act 4 Fluted / Ribbed Prism Glass Curtain Sweep
+  // =========================================================================
+  float flutePos = u_p3.z; // -1.5 = inactive, sweeps -1.1 -> +1.1 across frame
+  vec2 bgUv = uv;
+  float fluteHighlight = 0.0;
+  if (flutePos > -1.25 && flutePos < 1.25) {
+    float distCurtain = abs(p.x - flutePos);
+    float curtainMask = smoothstep(0.36, 0.02, distCurtain);
+    if (curtainMask > 0.001) {
+      float ribFreq = 46.0;
+      float ribPhase = fract(p.x * ribFreq) - 0.5;
+      // Cylindrical vertical glass lens refraction per rib
+      float ribRefract = ribPhase * 0.026 * curtainMask;
+      bgUv.x += ribRefract;
+      fluteHighlight = pow(max(1.0 - abs(ribPhase * 2.0), 0.0), 4.0) * curtainMask * 0.28;
+    }
+  }
+
+  vec3 bgCol = texture(u_bgTex, clamp(bgUv, 0.001, 0.999)).rgb;
+  bgCol += vec3(0.88, 0.94, 1.0) * fluteHighlight;
+
+  // Evaluate Liquid Glass SDF & analytic gradient
+  vec2 sdInfo = sceneGlassSDF(p);
+  float d = sdInfo.x;
+  float styleId = sdInfo.y;
+
+  float eps = 0.0018;
+  float dx = sceneGlassSDF(p + vec2(eps, 0.0)).x - sceneGlassSDF(p - vec2(eps, 0.0)).x;
+  float dy = sceneGlassSDF(p + vec2(0.0, eps)).x - sceneGlassSDF(p - vec2(0.0, eps)).x;
+  vec2 grad = normalize(vec2(dx, dy) + vec2(1e-6));
+
+  float darkMode = u_p3.w;
+  float pressPulse = u_p3.x;
+  float sweepX = u_p3.y;
+  float bevelW = u_p4.x;     // curved optical meniscus rim thickness (e.g. 0.042)
+  float frostAmt = u_p4.y;   // blur radius in px (e.g. 3.0 for clear, 16.0 for widget)
+
+  // =========================================================================
+  // 1. Floating Ambient Drop Shadow + Focused Caustic Pool OUTSIDE Glass
+  // =========================================================================
+  // Offset shadow slightly down-right (light from top-left)
+  vec2 pShadow = p - vec2(0.014, 0.024);
+  float dShad = sceneGlassSDF(pShadow).x;
+  float outerShadow = exp(-max(dShad, 0.0) * 18.0) * smoothstep(-0.004, 0.012, d);
+  float shadowStrength = (styleId > 1.5) ? 0.14 : mix(0.26, 0.52, darkMode);
+  bgCol *= (1.0 - outerShadow * shadowStrength);
+
+  // Subtle focused caustic light rim spilled just below-right of the glass (WWDC25 219!)
+  vec2 pCaustic = p - vec2(0.010, 0.020);
+  float dCaus = sceneGlassSDF(pCaustic).x;
+  float causticBand = exp(-abs(dCaus - 0.014) * 58.0) * smoothstep(0.0, 0.018, d);
+  vec3 causticColor = mix(vec3(1.0, 0.97, 0.90), vec3(0.65, 0.86, 1.0), darkMode);
+  bgCol += causticColor * causticBand * (0.14 + 0.24 * pressPulse);
+
+  // =========================================================================
+  // 2. Inside Apple Liquid Glass: Convex Edge Lensing + Chromatic Dispersion + Specular Rim
+  // =========================================================================
+  float aa = 0.0022;
+  float insideMask = 1.0 - smoothstep(-aa, aa, d);
+
+  vec3 col = bgCol;
+  if (insideMask > 0.001) {
+    float depth = max(-d, 0.0);
+
+    // Apple Liquid Glass signature height profile:
+    // Steep convex dome curvature near outer bevel (0..bevelW), gently flattened optically clean interior!
+    float u = clamp(depth / max(bevelW, 1e-4), 0.0, 1.0);
+    // Smooth convex lens slope: 1.0 at very rim -> 0.0 smoothly into flat center
+    float rimCurve = pow(max(1.0 - u, 0.0), 1.75);
+    // Gentle interior magnification curvature so even center subtly feels like real thick optical glass
+    float centerDome = (1.0 - u) * 0.14;
+
+    // Physical refraction displacement (pushes UV along inward normal -> realistic magnifying lens bend!)
+    float lensStrength = (styleId > 0.5 && styleId < 1.5) ? 0.036 : 0.058;
+    vec2 refractDir = -grad * (rimCurve * lensStrength + centerDome * 0.012);
+
+    // Subtle physical chromatic dispersion concentrated on the curved bevel rim (never cartoonish!)
+    float dispAmt = (styleId > 1.5 ? 0.0095 : 0.0042) * rimCurve;
+    vec2 uvR = bgUv + refractDir * (1.0 + dispAmt * 12.0) + vec2(dispAmt * 0.35, 0.0);
+    vec2 uvG = bgUv + refractDir;
+    vec2 uvB = bgUv + refractDir * (1.0 - dispAmt * 12.0) - vec2(dispAmt * 0.35, 0.0);
+
+    // Adaptive frosted blur: crisp near rim lensing, silky frosted in widget interior
+    float localBlur = frostAmt * mix(0.45, 1.0, smoothstep(0.0, 0.55, u));
+    float rCh = sampleFrosted(uvR, localBlur).r;
+    float gCh = sampleFrosted(uvG, localBlur).g;
+    float bCh = sampleFrosted(uvB, localBlur).b;
+    vec3 refracted = vec3(rCh, gCh, bCh);
+
+    // Slight optical luminance boost & clarity inside glass (Apple Liquid Glass elevates perceived vibrance!)
+    float luma = dot(refracted, vec3(0.299, 0.587, 0.114));
+    refracted = mix(vec3(luma), refracted, 1.14);
+
+    // Adaptive glass body tint (cool smoked frosted contrast on widgets so white UI pops; airy crystal on pills)
+    vec3 tintCol = (styleId > 0.5 && styleId < 1.5)
+      ? vec3(0.46, 0.58, 0.72)
+      : mix(vec3(0.98, 0.99, 1.0), vec3(0.70, 0.84, 1.0), darkMode);
+    float bodyTint = (styleId > 0.5 && styleId < 1.5)
+      ? 0.24
+      : mix(0.09, 0.07, darkMode);
+    vec3 glassCol = mix(refracted, tintCol, bodyTint);
+
+    // 3D Surface Normal from bevel slope for true Fresnel & Softbox specular lighting
+    float slope = clamp(rimCurve * 0.86, 0.0, 0.94);
+    vec3 N = normalize(vec3(grad.x * slope, grad.y * slope, sqrt(max(1.0 - slope * slope, 0.02))));
+
+    // Key Softbox Light (top-left, dynamically sweeps horizontally with sweepX)
+    vec3 L1 = normalize(vec3(-0.55 + sweepX * 0.55, -0.72, 0.42));
+    // Secondary Bounce Light (bottom-right rim)
+    vec3 L2 = normalize(vec3(0.62 - sweepX * 0.35, 0.68, 0.36));
+    vec3 V = vec3(0.0, 0.0, 1.0);
+
+    vec3 H1 = normalize(L1 + V);
+    vec3 H2 = normalize(L2 + V);
+
+    float spec1 = pow(max(dot(N, H1), 0.0), 42.0);
+    float spec2 = pow(max(dot(N, H2), 0.0), 28.0);
+    float broadSheen = pow(max(dot(N, H1), 0.0), 6.0) * 0.14;
+
+    // Grazing Fresnel factor (strong bright white crystal rim right at the edge!)
+    float fresnel = pow(clamp(1.0 - N.z, 0.0, 1.0), 2.3);
+    float razorRim = exp(-depth * 340.0);
+    float directionalRim1 = max(dot(grad, normalize(vec2(-0.65 + sweepX * 0.4, -0.76))), 0.0);
+    float directionalRim2 = max(dot(grad, normalize(vec2(0.65, 0.76))), 0.0);
+
+    // Subtle internal dark refraction edge right inside the white rim (gives authentic 3D thickness!)
+    float innerEdgeShadow = exp(-pow((depth - 0.0055) * 210.0, 2.0)) * 0.16;
+    glassCol *= (1.0 - innerEdgeShadow);
+
+    // Combine specular highlights
+    vec3 rimGlow = vec3(1.0) * (razorRim * (0.34 + 0.62 * directionalRim1 + 0.32 * directionalRim2));
+    rimGlow += vec3(0.95, 0.98, 1.0) * (spec1 * 0.72 + spec2 * 0.36 + broadSheen);
+    rimGlow += mix(vec3(0.94, 0.97, 1.0), vec3(0.62, 0.84, 1.0), darkMode) * fresnel * (0.28 + 0.25 * pressPulse);
+
+    // Iridescent pastel pearl sheen specifically for Act 5 Crystal Emblem (homage to jGztGfRujSE_sb0_15!)
+    if (styleId > 1.5) {
+      float ang = atan(grad.y, grad.x) + u_time * 0.55;
+      vec3 irid = 0.55 + 0.45 * cos(ang * 2.0 + vec3(0.0, 2.1, 4.2));
+      glassCol = mix(glassCol, mix(vec3(0.96), irid, 0.42), fresnel * 0.58);
+      rimGlow += irid * fresnel * 0.28;
+    }
+
+    // Diagonal studio softbox reflection band sweeping cleanly across glass face (Act 3 & Act 5)
+    float sweepBand = exp(-pow((p.x + p.y * 0.45 - sweepX * 1.15) * 5.2, 2.0));
+    glassCol += vec3(1.0) * sweepBand * (styleId > 0.5 ? 0.16 : 0.10);
+
+    // Touch-press internal radial illumination (Act 4)
+    if (pressPulse > 0.001) {
+      glassCol += vec3(0.75, 0.90, 1.0) * pressPulse * (0.22 + 0.38 * fresnel);
+    }
+
+    glassCol += rimGlow;
+    col = mix(bgCol, glassCol, insideMask);
+  }
+
+  // =========================================================================
+  // 3. Composite Crisp Foreground UI Glyphs & Titles (u_fgTex)
+  // =========================================================================
+  vec4 fgSample = texture(u_fgTex, uv);
+  col = mix(col, fgSample.rgb, fgSample.a);
+
+  // Subtle global cinematic vignette & clean 0.0s / 24.0s fade
+  vec2 vigUv = (uv - 0.5) * vec2(1.05, 1.12);
+  float vig = 1.0 - dot(vigUv, vigUv) * mix(0.10, 0.22, darkMode);
+  col *= clamp(vig, 0.72, 1.0);
+  col *= (1.0 - u_p4.z);
+
+  fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`;
+
+  function compile(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      console.error('GLSL error:', gl.getShaderInfoLog(sh));
+      throw new Error(gl.getShaderInfoLog(sh));
+    }
+    return sh;
+  }
+
+  let prog = null;
+  let bgTex = null, fgTex = null;
+  const U = {};
+
+  if (gl) {
+    try {
+      const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
+      const fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+      prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(prog));
+      }
+      gl.useProgram(prog);
+
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(prog, 'aPos');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+      function makeTex(unit) {
+        const tex = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        return tex;
+      }
+      bgTex = makeTex(0);
+      fgTex = makeTex(1);
+
+      ['u_bgTex','u_fgTex','u_res','u_time','u_act','u_p0','u_p1','u_p2','u_p3','u_p4'].forEach(k => {
+        U[k] = gl.getUniformLocation(prog, k);
+      });
+      gl.uniform1i(U.u_bgTex, 0);
+      gl.uniform1i(U.u_fgTex, 1);
+      gl.viewport(0, 0, W, H);
+    } catch (e) {
+      console.error('WebGL2 init failed:', e);
+      prog = null;
+    }
+  }
+
+  // Convert pixel (px, py) to aspect-corrected centered shader coords
+  const ASPECT = W / H;
+  function pxToX(px) { return ((px / W) - 0.5) * ASPECT; }
+  function pxToY(py) { return (py / H) - 0.5; }
+  function pxToS(ps) { return ps / H; }
+
+  // =========================================================================
+  // Master Frame Renderer: window.setFrame(f)
+  // =========================================================================
+  const scrubber = document.getElementById('scrubber');
+  const hudReadout = document.getElementById('hud-readout');
+  let curFrame = 0;
+
+  window.setFrame = function setFrame(f) {
+    const frame = Math.max(0, Math.min(TOTAL_FRAMES - 1, Math.round(Number(f) || 0)));
+    curFrame = frame;
+    const t = frame / FPS;
+
+    bg.clearRect(0, 0, W, H);
+    fg.clearRect(0, 0, W, H);
+
+    let act = 1;
+    let p0 = [0, 0, 0.1, 0.1];
+    let p1 = [10, 10, 0.05, 0.05];
+    let p2 = [10, 10, 0.05, 0.05];
+    let p3 = [0, 0, -2.0, 0]; // pressPulse, sweepX, flutedPos, darkMode
+    let p4 = [0.044, 3.5, 0, 0]; // bevelW, frostPx, fadeBlack, extra
+
+    // Smooth open & close fades
+    const openBlack = 1.0 - smootherstep(0.0, 0.42, t);
+    const closeBlack = smootherstep(23.58, 23.98, t);
+    let fadeBlack = Math.max(openBlack, closeBlack);
+
+    if (t < 4.5) {
+      // --- ACT 1: Sunlit Golden Sand Dunes + Play Lens -> Capsule < + O ---
+      act = 1;
+      drawAct1Background(t);
+
+      const enter = spring(t / 0.95, 9.0, 0.72);
+      const morphT = spring((t - 1.95) / 1.15, 8.8, 0.68);
+      const glideX = W * 0.5 + Math.sin(clamp01((t - 2.3) / 2.2) * Math.PI) * 170;
+      const glideY = H * 0.52 + (1 - enter) * 140 + Math.sin(t * 1.4) * 16;
+
+      // Radius 130px circle -> 520px x 170px capsule
+      const hx = lerp(132, 266, morphT) * clamp01(enter * 1.12);
+      const hy = lerp(132, 92, morphT) * clamp01(enter * 1.12);
+
+      drawAct1Foreground(t, morphT, glideX, glideY);
+
+      p0 = [pxToX(glideX), pxToY(glideY), pxToS(hx), pxToS(hy)];
+      p3 = [0, Math.sin(t * 0.85) * 0.7, -2.0, 0.0];
+      p4 = [0.050, 2.2, fadeBlack, 0];
+
+      // Subtle dip into Act 2
+      if (t > 4.25) fadeBlack = Math.max(fadeBlack, smootherstep(4.25, 4.50, t) * 0.25);
+      p4[2] = fadeBlack;
+
+    } else if (t < 9.5) {
+      // --- ACT 2: Tahoe Aurora + Giant Type + Viscoelastic Tab Bar & Roaming Lens ---
+      act = 2;
+      drawAct2Background(t);
+
+      const lt = t - 4.5;
+      const barEnter = spring(lt / 0.85, 10.0, 0.72);
+      const barCX = W * 0.5 - 58;
+      const barCY = lerp(H + 140, 768, barEnter);
+
+      // Active tab indicator slides Overview (0) -> Optics (1) -> Motion (2) -> Spatial (3)
+      const s1 = spring((t - 5.35) / 0.72, 11.0, 0.70);
+      const s2 = spring((t - 6.65) / 0.72, 11.0, 0.70);
+      const s3 = spring((t - 7.95) / 0.72, 11.0, 0.70);
+      const activeIdx = s1 + s2 + s3;
+
+      // Detached Search button pops out cleanly to the right of the Tab Bar with zero text collision!
+      const detach = spring((t - 4.78) / 0.85, 9.5, 0.68);
+      const searchX = barCX + lerp(432, 488, detach);
+      const searchY = barCY;
+
+      // Roaming optical magnification droplet: buds from Tab Bar -> arcs across "Liquid Glass" letters -> merges back!
+      const arcP = smootherstep(5.45, 8.95, t);
+      const dropVis = smoothstep(5.35, 5.75, t) * (1 - smoothstep(8.75, 9.15, t));
+      const dropX = lerp(420, 1520, arcP);
+      const dropY = 385 + Math.sin(arcP * Math.PI * 2.0) * 62;
+      const dropR = 112 * dropVis;
+
+      drawAct2Foreground(t, barCX, barCY, activeIdx, searchX, searchY);
+
+      p0 = [pxToX(barCX), pxToY(barCY), pxToS(410), pxToS(49)];
+      p1 = [pxToX(searchX), pxToY(searchY), pxToS(49 * clamp01(barEnter)), 0];
+      p2 = [pxToX(dropX), pxToY(dropY), pxToS(dropR), 0];
+      p3 = [0, -0.6 + (lt / 5.0) * 1.4, -2.0, 0.0];
+      p4 = [0.044, 5.2, fadeBlack, 0];
+
+    } else if (t < 14.5) {
+      // --- ACT 3: Sunlit Layered Glass Widgets (Calendar + SF 53°) + Floating Dock ---
+      act = 3;
+      drawAct3Background(t);
+
+      const lt = t - 9.5;
+      const wInL = spring((lt - 0.10) / 0.90, 9.5, 0.74);
+      const wInR = spring((lt - 0.28) / 0.90, 9.5, 0.74);
+      const dIn  = spring((lt - 0.48) / 0.95, 9.5, 0.72);
+
+      // Gentle floating parallax drift
+      const driftX = Math.sin(lt * 0.75) * 18;
+      const calX = W * 0.5 - 224 + driftX * 0.7;
+      const calY = lerp(H * 0.5 + 180, 412, wInL) + Math.sin(lt * 1.1) * 8;
+      const weaX = W * 0.5 + 224 + driftX * 1.0;
+      const weaY = lerp(H * 0.5 + 180, 412, wInR) + Math.cos(lt * 1.1) * 8;
+      const dockY = lerp(H + 140, 822, dIn);
+
+      drawAct3Foreground(t, calX, calY, weaX, weaY, dockY);
+
+      // Fluted prism glass curtain sweeps in across 13.85 -> 14.50s to usher in Darkroom Act 4!
+      const fluteSweep = t > 13.80 ? lerp(-1.15, 0.05, smootherstep(13.80, 14.50, t)) : -2.0;
+
+      p0 = [pxToX(calX), pxToY(calY), pxToS(198), pxToS(198)];
+      p1 = [pxToX(weaX), pxToY(weaY), pxToS(198), pxToS(198)];
+      p2 = [pxToX(W * 0.5), pxToY(dockY), pxToS(426), pxToS(74)];
+      p3 = [0, lerp(-1.1, 1.15, smootherstep(10.0, 13.6, t)), fluteSweep, 0.0];
+      p4 = [0.040, 13.5, fadeBlack, 0];
+
+    } else if (t < 19.2) {
+      // --- ACT 4: Dark Anodized Studio Caustic Touch-Press + Luminous Glass Slider ---
+      act = 4;
+      const lt = t - 14.5;
+
+      // Two tactile touch-press luminance pulses (15.8s and 17.3s)
+      const pulse1 = Math.exp(-Math.pow((t - 15.95) / 0.42, 2.0));
+      const pulse2 = Math.exp(-Math.pow((t - 17.55) / 0.48, 2.0));
+      const pressPulse = clamp01(pulse1 * 0.92 + pulse2 * 1.0);
+
+      // Slider glides smoothly 0.22 -> 0.88
+      const sliderVal = lerp(0.22, 0.92, smootherstep(15.10, 18.40, t));
+      const sliderX0 = W * 0.5 - 290;
+      const sliderX1 = W * 0.5 + 290;
+      const sliderY = 776;
+      const knobX = lerp(sliderX0 + 46, sliderX1 - 46, sliderVal);
+
+      drawAct4Background(t, pressPulse, sliderVal);
+      drawAct4Foreground(t, pressPulse, sliderX0, sliderX1, sliderY, sliderVal);
+
+      // Fluted prism glass curtain finishes exiting right across 14.50 -> 15.15s
+      const fluteSweep = t < 15.20 ? lerp(0.05, 1.25, smootherstep(14.50, 15.15, t)) : -2.0;
+
+      const lensR = 136 * spring(lt / 0.75, 10.0, 0.72) * (1.0 + 0.055 * pressPulse);
+      p0 = [pxToX(W * 0.5), pxToY(H * 0.44), pxToS(lensR), 0];
+      p1 = [pxToX(knobX), pxToY(sliderY), pxToS(54), pxToS(32)];
+      p3 = [pressPulse, lerp(-0.8, 0.85, smootherstep(15.0, 18.6, t)), fluteSweep, 1.0];
+      p4 = [0.048, 3.8, fadeBlack, 0];
+
+    } else {
+      // --- ACT 5: Pure Studio Alabaster + Swirling Droplets Coalescing into Iridescent Crystal Emblem ---
+      act = 5;
+      const lt = t - 19.2;
+      drawAct5Background(t);
+      drawAct5Foreground(t);
+
+      // Two orbital crystal droplets spiral inward and fuse smoothly into the central emblem
+      const mergeP = smootherstep(19.22, 20.45, t);
+      const orbitR = lerp(240, 0, mergeP);
+      const ang = lt * 3.1;
+      const cx = W * 0.5;
+      const cy = H * 0.41;
+
+      const coreR = lerp(86, 128, spring((t - 19.35) / 1.15, 9.2, 0.70));
+      const satR = lerp(64, 18, mergeP) * (1.0 - smoothstep(20.30, 20.65, t));
+
+      p0 = [pxToX(cx), pxToY(cy), pxToS(coreR), 0];
+      p1 = [pxToX(cx + Math.cos(ang) * orbitR), pxToY(cy + Math.sin(ang) * orbitR * 0.65), pxToS(satR), 0];
+      p2 = [pxToX(cx - Math.cos(ang) * orbitR), pxToY(cy - Math.sin(ang) * orbitR * 0.65), pxToS(satR), 0];
+      p3 = [0, lerp(-1.0, 1.1, smootherstep(19.6, 23.2, t)), -2.0, 0.0];
+      p4 = [0.054, 4.5, fadeBlack, 0];
+    }
+
+    if (gl && prog) {
+      gl.useProgram(prog);
+
+      // Upload live 2D canvases to GPU textures
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, bgTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bgCanvas);
+
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, fgTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, fgCanvas);
+
+      gl.uniform2f(U.u_res, W, H);
+      gl.uniform1f(U.u_time, t);
+      gl.uniform1i(U.u_act, act);
+      gl.uniform4f(U.u_p0, p0[0], p0[1], p0[2], p0[3]);
+      gl.uniform4f(U.u_p1, p1[0], p1[1], p1[2], p1[3]);
+      gl.uniform4f(U.u_p2, p2[0], p2[1], p2[2], p2[3]);
+      gl.uniform4f(U.u_p3, p3[0], p3[1], p3[2], p3[3]);
+      gl.uniform4f(U.u_p4, p4[0], p4[1], p4[2], p4[3]);
+
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.flush();
+    }
+
+    if (!IS_CAPTURE) {
+      scrubber.value = String(frame);
+      hudReadout.textContent = 'f' + String(frame).padStart(4, '0') + ' / ' + t.toFixed(2).padStart(5, '0') + 's';
+    }
+  };
+
+  window.setFrame(0);
+
+  if (!IS_CAPTURE) {
+    let playing = true, lastTs = performance.now(), acc = 0;
+    const btn = document.getElementById('btn-play');
+    btn.addEventListener('click', () => {
+      playing = !playing; btn.textContent = playing ? 'Pause' : 'Play'; lastTs = performance.now();
+    });
+    scrubber.addEventListener('input', () => {
+      playing = false; btn.textContent = 'Play'; window.setFrame(parseInt(scrubber.value, 10));
+    });
+    function loop(now) {
+      if (playing) {
+        acc += (now - lastTs) / 1000; lastTs = now;
+        const step = 1 / FPS;
+        if (acc >= step) {
+          const adv = Math.floor(acc / step); acc -= adv * step;
+          window.setFrame((curFrame + adv) % TOTAL_FRAMES);
+        }
+      } else { lastTs = now; }
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  }
+})();
+</script>
+</body>
+</html>

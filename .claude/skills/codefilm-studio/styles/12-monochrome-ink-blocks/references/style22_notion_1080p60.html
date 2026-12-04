@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Style 22 — Notion (Monochrome Ink-Line Illustration & Modular Blocks Film)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #FFFFFF; }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  'use strict';
+
+  const W = 1920, H = 1080, FPS = 60, TOTAL_FRAMES = 2439; // 40.65s @ 60fps
+  const SANS  = '"SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont, sans-serif';
+  const SERIF = '"New York", "Georgia", serif';
+  const MONO  = '"SF Mono", "JetBrains Mono", Menlo, monospace';
+
+  // Official Notion Archival Paper + Carbon Ink + Surgical Muted Tag Palette!
+  const C_PAPER   = '#FFFFFF';
+  const C_SIDE    = '#F7F6F3';
+  const C_INK     = '#111111';
+  const C_MUTED   = '#6B6B6B';
+  const C_LINE    = '#E6E4DF';
+  const C_BLUE    = '#2383E2'; // Notion Drop-Line & Checkbox Blue
+  const C_RED     = '#EB5757'; // Notion Spot Red
+  const C_MUSTARD = '#EAB308'; // Notion Warm Highlighter Yellow
+  const C_GREEN   = '#0F7B6C'; // Notion Sage Green
+  const C_PURPLE  = '#8B5CF6'; // Notion AI Ink Violet
+
+  // 14-Shot Timeline Locked to 122.0 BPM C-Major Lossless Jazz-Piano Peaks!
+  const S1  = 0.00;  // Blank Paper & Hand-Drawn Ink Lightbulb + "One workspace. Every team."
+  const S2  = 3.20;  // Live "/" Slash Command Menu -> Insert Callout & Table
+  const S3  = 7.20;  // GROOVE LIFT (-15.5dB): 6-Dot "⋮⋮" Drag Handle -> Elastic 2-Column Split!
+  const S4  = 10.80; // Editorial Ink Interstitial #1 ("Build like Lego.")
+  const S5  = 12.40; // Database View #1: Crisp Structured Table -> Click "Board" Tab
+  const S6  = 15.00; // Database View #2: Kanban Board -> Drag "Launch Film" to Shipped ✓!
+  const S7  = 18.80; // Database Views #3 & #4: Timeline Gantt -> Click "Calendar" Grid!
+  const S8  = 22.00; // BREATH DIP (-22.4dB): Editorial Ink Interstitial #2 ("Meet your AI co-writer.")
+  const S9  = 23.30; // BRIGHT BUILD (-16.0dB): Notion AI Stream + Causal Checkbox Ticks!
+  const S10 = 27.20; // Connected Workspace Panorama (Wiki + Docs + Projects + Calendar)
+  const S11 = 31.80; // BIG BREATH (-23.2dB): Pitch Black Polarity Flip -> White Ink N Cube Sketch!
+  const S12 = 33.00; // HUGE PEAK (-14.4dB): 4-Beat Monochrome Ink Strobe (WRITE/PLAN/ORGANIZE/SHIP)
+  const S13 = 35.40; // Modular Block Cascade -> Sculpted 3D Isometric "N" Notion Cube!
+  const S14 = 38.20; // Archival White "Notion" Wordmark & Warm Jazz-Piano Fade -> 40.65s
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+  const easeOutCubic = x => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
+  const easeOutExpo = x => x >= 1 ? 1 : 1 - Math.pow(2, -10 * clamp(x, 0, 1));
+  const easeInOutCubic = x => { const t = clamp(x, 0, 1); return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2; };
+  const easeOutBack = x => { const t = clamp(x, 0, 1), c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+
+  // =========================================================================
+  // 1. 2D ARCHIVAL PAPER & MONOCHROME INK ENGINE
+  // =========================================================================
+  const ui = document.createElement('canvas');
+  ui.width = W; ui.height = H;
+  const ctx = ui.getContext('2d');
+
+  function resetShadow() {
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+  }
+
+  function roundRect(x, y, w, h, r) {
+    const rr = Math.min(r, Math.abs(w) * 0.5, Math.abs(h) * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function drawCursor(x, y, clickDip = 0, scale = 1.15) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale * (1.0 - clickDip * 0.14), scale * (1.0 - clickDip * 0.14));
+    ctx.shadowColor = 'rgba(0,0,0,0.22)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(0, 27); ctx.lineTo(7.5, 21);
+    ctx.lineTo(13, 32); ctx.lineTo(17, 30); ctx.lineTo(11.5, 19); ctx.lineTo(21, 19);
+    ctx.closePath();
+    ctx.fillStyle = '#111111'; ctx.fill();
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.4; ctx.stroke();
+    resetShadow();
+    ctx.restore();
+  }
+
+  function drawClickRipple(x, y, age, col = C_BLUE) {
+    if (age < 0 || age > 0.36) return;
+    const p = clamp(age / 0.36, 0, 1);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, lerp(8, 38, easeOutCubic(p)), 0, Math.PI * 2);
+    ctx.strokeStyle = col; ctx.globalAlpha = (1 - p) * 0.85;
+    ctx.lineWidth = lerp(3.2, 1.0, p); ctx.stroke();
+    ctx.restore();
+  }
+
+  // Iconic Hand-Drawn 3D Isometric Black-and-White "N" Notion Cube!
+  function drawNotionCube(cx, cy, size, invert = false, drawP = 1.0) {
+    const s = size * 0.5;
+    const fg = invert ? '#FFFFFF' : C_INK;
+    const bg = invert ? C_INK : '#FFFFFF';
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(drawP, drawP);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+
+    // 3D tilted cube outer silhouette (top face + left spine + front white face!)
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.72, -s * 0.84); // top-back-left
+    ctx.lineTo( s * 0.52, -s * 0.96); // top-back-right
+    ctx.lineTo( s * 0.88, -s * 0.72); // front-top-right
+    ctx.lineTo( s * 0.88,  s * 0.72); // front-bot-right
+    ctx.lineTo(-s * 0.42,  s * 0.88); // front-bot-left
+    ctx.lineTo(-s * 0.84,  s * 0.54); // side-bot-left
+    ctx.lineTo(-s * 0.84, -s * 0.68); // side-top-left
+    ctx.closePath();
+    ctx.fillStyle = bg; ctx.fill();
+    ctx.strokeStyle = fg; ctx.lineWidth = Math.max(3, size * 0.048); ctx.stroke();
+
+    // Inner cube spine crease lines
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.84, -s * 0.68);
+    ctx.lineTo(-s * 0.46, -s * 0.54);
+    ctx.lineTo( s * 0.88, -s * 0.72);
+    ctx.moveTo(-s * 0.46, -s * 0.54);
+    ctx.lineTo(-s * 0.42,  s * 0.88);
+    ctx.stroke();
+
+    // Bold Serif "N" inscribed on the front face!
+    ctx.fillStyle = fg;
+    ctx.font = `900 ${Math.round(size * 0.54)}px ${SERIF}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('N', s * 0.22, s * 0.14);
+    ctx.restore();
+  }
+
+  // Hand-Drawn Monochrome Ink Line-Art Illustrations (Notion Editorial Signature!)
+  function drawInkLightbulb(cx, cy, s, ink = C_INK, spot = C_MUSTARD) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // Subtle mustard spot highlight inside bulb
+    ctx.beginPath(); ctx.arc(s * 0.08, -s * 0.12, s * 0.36, 0, Math.PI * 2);
+    ctx.fillStyle = spot; ctx.globalAlpha = 0.28; ctx.fill(); ctx.globalAlpha = 1;
+
+    ctx.strokeStyle = ink; ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.arc(0, -s * 0.18, s * 0.46, Math.PI * 0.72, Math.PI * 2.28);
+    ctx.lineTo(s * 0.22, s * 0.36);
+    ctx.lineTo(-s * 0.22, s * 0.36);
+    ctx.closePath(); ctx.stroke();
+
+    // Screw base + filament
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.20, s * 0.48); ctx.lineTo(s * 0.20, s * 0.48);
+    ctx.moveTo(-s * 0.15, s * 0.60); ctx.lineTo(s * 0.15, s * 0.60);
+    ctx.moveTo(-s * 0.14, -s * 0.06); ctx.quadraticCurveTo(0, -s * 0.28, s * 0.14, -s * 0.06);
+    ctx.stroke();
+
+    // Crisp editorial ink rays radiating around bulb
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI * 0.9 + i * (Math.PI * 0.8 / 5);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * s * 0.64, -s * 0.18 + Math.sin(a) * s * 0.64);
+      ctx.lineTo(Math.cos(a) * s * 0.84, -s * 0.18 + Math.sin(a) * s * 0.84);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawInkBlocks(cx, cy, s, ink = C_INK, spot = C_RED) {
+    ctx.save(); ctx.translate(cx, cy);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const lw = Math.max(2.2, s * 0.032);
+    const rad = Math.max(3, s * 0.06);
+    const studW = s * 0.16, studH = s * 0.08, studR = Math.max(1.5, s * 0.025);
+    const drawBlk = (x, y, w, h, fill) => {
+      roundRect(x, y, w, h, rad);
+      ctx.fillStyle = fill; ctx.fill();
+      ctx.strokeStyle = ink; ctx.lineWidth = lw; ctx.stroke();
+      // Proportionally scaled top Lego studs
+      for (const sx of [x + w * 0.28, x + w * 0.72]) {
+        roundRect(sx - studW * 0.5, y - studH, studW, studH, studR);
+        ctx.fillStyle = fill; ctx.fill(); ctx.stroke();
+      }
+    };
+    drawBlk(-s * 0.72, s * 0.08, s * 0.68, s * 0.42, '#FFFFFF');
+    drawBlk( s * 0.06, s * 0.08, s * 0.68, s * 0.42, '#FFFFFF');
+    drawBlk(-s * 0.36, -s * 0.46, s * 0.74, s * 0.44, spot);
+    ctx.restore();
+  }
+
+  // Bespoke Hand-Drawn Notion AI 4-Point Sparkle + Orbiting Micro-Stars!
+  function drawInkSparkle(cx, cy, s, ink = C_INK, spot = C_PURPLE) {
+    ctx.save(); ctx.translate(cx, cy);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // Soft violet editorial ink wash behind main sparkle
+    ctx.beginPath(); ctx.arc(s * 0.08, -s * 0.04, s * 0.42, 0, Math.PI * 2);
+    ctx.fillStyle = spot; ctx.globalAlpha = 0.24; ctx.fill(); ctx.globalAlpha = 1;
+
+    const star4 = (x, y, r, fill, lw) => {
+      ctx.beginPath();
+      ctx.moveTo(x, y - r);
+      ctx.quadraticCurveTo(x + r * 0.14, y - r * 0.14, x + r, y);
+      ctx.quadraticCurveTo(x + r * 0.14, y + r * 0.14, x, y + r);
+      ctx.quadraticCurveTo(x - r * 0.14, y + r * 0.14, x - r, y);
+      ctx.quadraticCurveTo(x - r * 0.14, y - r * 0.14, x, y - r);
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      ctx.strokeStyle = ink; ctx.lineWidth = lw; ctx.stroke();
+    };
+    star4(-s * 0.06, s * 0.02, s * 0.56, '#FFFFFF', 4.2);
+    star4( s * 0.48, -s * 0.42, s * 0.22, spot, 3.2);
+    star4(-s * 0.54, -s * 0.34, s * 0.14, '#FFFFFF', 2.8);
+    // Crisp editorial dots
+    ctx.fillStyle = ink;
+    ctx.beginPath(); ctx.arc(s * 0.54, s * 0.32, 3.8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(-s * 0.48, s * 0.38, 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // Authentic Notion Monochrome Ink Character Avatars (4 distinct editorial hairstyles!)
+  function drawInkFace(cx, cy, r, variant = 0, bg = '#FFFFFF', ink = C_INK) {
+    ctx.save(); ctx.translate(cx, cy);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fillStyle = bg; ctx.fill();
+    ctx.strokeStyle = ink; ctx.lineWidth = 2.4; ctx.stroke();
+
+    // Distinct hand-drawn monochrome Notion hairstyles per team member
+    const v = ((variant % 4) + 4) % 4;
+    ctx.fillStyle = ink; ctx.strokeStyle = ink;
+    if (v === 0) {
+      // Maya: Sleek ink bob fringe
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.05, r * 0.96, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.quadraticCurveTo(r * 0.35, -r * 0.36, -r * 0.18, -r * 0.42);
+      ctx.quadraticCurveTo(-r * 0.65, -r * 0.38, -r * 0.94, -r * 0.18);
+      ctx.closePath(); ctx.fill();
+    } else if (v === 1) {
+      // Leo: Tousled cap + round editorial glasses!
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.18, r * 0.88, Math.PI * 1.12, Math.PI * 1.88);
+      ctx.lineTo(r * 0.55, -r * 0.45);
+      ctx.lineTo(0, -r * 0.58);
+      ctx.lineTo(-r * 0.60, -r * 0.44);
+      ctx.closePath(); ctx.fill();
+      ctx.lineWidth = 1.9;
+      ctx.beginPath(); ctx.arc(-r * 0.30, -r * 0.08, r * 0.22, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc( r * 0.30, -r * 0.08, r * 0.22, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-r * 0.08, -r * 0.08); ctx.lineTo(r * 0.08, -r * 0.08); ctx.stroke();
+    } else if (v === 2) {
+      // Sora: Playful curly ink puff bangs
+      for (const [px, py, pr] of [[-0.55, -0.58, 0.30], [0, -0.70, 0.34], [0.55, -0.58, 0.30]]) {
+        ctx.beginPath(); ctx.arc(px * r, py * r, pr * r, 0, Math.PI * 2); ctx.fill();
+      }
+    } else {
+      // Kai: Crisp side-swept editorial hair
+      ctx.beginPath();
+      ctx.arc(0, -r * 0.10, r * 0.94, Math.PI * 1.08, Math.PI * 1.92);
+      ctx.quadraticCurveTo(r * 0.15, -r * 0.22, -r * 0.88, -r * 0.45);
+      ctx.closePath(); ctx.fill();
+    }
+
+    // Minimal Notion-style ink eyes & warm smile
+    ctx.fillStyle = ink;
+    ctx.beginPath(); ctx.arc(-r * 0.28, -r * 0.08, r * 0.095, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc( r * 0.28, -r * 0.08, r * 0.095, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, r * 0.08, r * 0.30, 0.20 * Math.PI, 0.80 * Math.PI);
+    ctx.strokeStyle = ink; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.restore();
+  }
+
+  // Signature 6-Dot Notion Drag Handle ("⋮⋮")
+  function drawSixDots(x, y, col = '#B4B2AC') {
+    ctx.fillStyle = col;
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 2; c++) {
+        ctx.beginPath(); ctx.arc(x + c * 6, y + r * 6, 2.0, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+
+  // Authentic Minimalist Notion App Shell (Warm #F7F6F3 Left Sidebar + Crisp White Canvas!)
+  function drawNotionShell(pageTitle, activeNav = 0, drawBody = null) {
+    ctx.fillStyle = C_PAPER; ctx.fillRect(0, 0, W, H);
+
+    // Left Sidebar (#F7F6F3)
+    const sbW = 290;
+    ctx.fillStyle = C_SIDE; ctx.fillRect(0, 0, sbW, H);
+    ctx.fillStyle = C_LINE; ctx.fillRect(sbW, 0, 1.5, H);
+
+    // Workspace header with mini N Cube
+    drawNotionCube(46, 46, 30, false, 1.0);
+    ctx.fillStyle = C_INK; ctx.font = `700 18px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Acme Studio', 74, 46);
+
+    const nav = [
+      { ic: '🔍', txt: 'Search',          sec: false },
+      { ic: '✦',  txt: 'Notion AI',       sec: false },
+      { ic: '📥', txt: 'Inbox',           sec: false },
+      { ic: 'WORKSPACE', txt: '',         sec: true  },
+      { ic: '🚀', txt: 'Product Launch',  sec: false },
+      { ic: '📚', txt: 'Engineering Wiki',sec: false },
+      { ic: '📋', txt: 'Q4 Roadmap',      sec: false },
+      { ic: '📅', txt: 'Team Calendar',   sec: false },
+      { ic: '🎨', txt: 'Brand Guidelines',sec: false }
+    ];
+    let ny = 104;
+    for (let i = 0; i < nav.length; i++) {
+      const it = nav[i];
+      if (it.sec) {
+        ctx.fillStyle = '#9B9A97'; ctx.font = `700 12px ${MONO}`;
+        ctx.fillText(it.ic, 24, ny + 18);
+        ny += 40; continue;
+      }
+      const isAct = (i === activeNav);
+      if (isAct) {
+        roundRect(14, ny - 18, sbW - 28, 38, 8);
+        ctx.fillStyle = '#EAE8E2'; ctx.fill();
+      }
+      ctx.fillStyle = isAct ? C_INK : '#575653';
+      ctx.font = `${isAct ? 700 : 500} 16px ${SANS}`;
+      ctx.fillText(`${it.ic}   ${it.txt}`, 26, ny + 1);
+      ny += 42;
+    }
+
+    // Top Breadcrumb & Share Bar
+    ctx.fillStyle = '#6B6B6B'; ctx.font = `500 16px ${SANS}`; ctx.textAlign = 'left';
+    ctx.fillText(`Acme Studio  /  ${pageTitle}`, sbW + 44, 46);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = C_INK; ctx.font = `600 16px ${SANS}`;
+    ctx.fillText('Share   ★   •••', W - 44, 46);
+    ctx.fillStyle = C_LINE; ctx.fillRect(sbW, 78, W - sbW, 1);
+
+    if (drawBody) drawBody(sbW, 79, W - sbW, H - 79);
+  }
+
+  // =========================================================================
+  // SHOT 1 (0.00 - 3.20s): BLANK ARCHIVAL PAPER + HAND-DRAWN INK IGNITION!
+  // =========================================================================
+  function renderShot1InkIntro(t) {
+    ctx.fillStyle = C_PAPER; ctx.fillRect(0, 0, W, H);
+    const bulbP = easeOutBack(clamp(t / 0.65, 0, 1));
+    drawInkLightbulb(W * 0.5, 360, 128 * bulbP, C_INK, C_MUSTARD);
+
+    const txt = 'One workspace. Every team.';
+    const typed = Math.floor(clamp((t - 0.72) / 1.45, 0, 1) * txt.length);
+    const shown = txt.slice(0, typed);
+    ctx.font = `800 98px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = C_INK;
+    ctx.fillText(shown, W * 0.5, 578);
+
+    // Blinking crisp ink caret right after last typed letter
+    if (typed < txt.length || Math.floor(t * 4) % 2 === 0) {
+      const tw = ctx.measureText(shown).width;
+      ctx.fillStyle = C_INK;
+      ctx.fillRect(W * 0.5 + tw * 0.5 + 8, 530, 5, 92);
+    }
+
+    // Playful hand-drawn crimson highlighter underline sweeping under "Every team."!
+    const ulP = easeOutCubic(clamp((t - 2.10) / 0.55, 0, 1));
+    if (ulP > 0.01) {
+      ctx.strokeStyle = C_RED; ctx.lineWidth = 7; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(W * 0.5 + 100, 646);
+      ctx.quadraticCurveTo(W * 0.5 + 310, 636, W * 0.5 + 100 + 465 * ulP, 648);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = C_MUTED; ctx.font = `600 22px ${MONO}`;
+    ctx.fillText('TYPE  "/"  FOR COMMANDS', W * 0.5, 760);
+  }
+
+  // =========================================================================
+  // SHOT 2 (3.20 - 7.20s): LIVE "/" SLASH COMMAND MENU!
+  // =========================================================================
+  function renderShot2SlashMenu(t) {
+    const lt = t - S2; // 0.00 -> 4.00s
+    const menuOpen = lt >= 0.45 && lt < 2.25;
+    const inserted = lt >= 2.25;
+    const clickAge = lt - 2.20;
+    const dip = (clickAge >= -0.05 && clickAge < 0.14) ? Math.sin(((clickAge + 0.05) / 0.19) * Math.PI) : 0;
+
+    drawNotionShell('Product Launch', 4, (bx, by, bw, bh) => {
+      const px = bx + 180, py = by + 94;
+      drawInkBlocks(px + 34, py + 24, 34, C_INK, C_MUSTARD);
+      ctx.fillStyle = C_INK; ctx.font = `800 66px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('Product Launch Q4', px, py + 116);
+
+      // Callout block
+      roundRect(px, py + 182, 1080, 86, 12);
+      ctx.fillStyle = '#F7F6F3'; ctx.fill();
+      ctx.strokeStyle = C_LINE; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = C_INK; ctx.font = `600 24px ${SANS}`;
+      ctx.fillText('💡   Everything our team needs — docs, specs, and live roadmap in one place.', px + 28, py + 226);
+
+      if (!inserted) {
+        // Live "/" prompt typed on next line
+        ctx.fillStyle = C_INK; ctx.font = `600 32px ${MONO}`;
+        ctx.fillText(lt >= 0.45 ? '/table' : '/', px, py + 324);
+        if (Math.floor(lt * 5) % 2 === 0) {
+          ctx.fillRect(px + (lt >= 0.45 ? 118 : 24), py + 306, 3, 36);
+        }
+      } else {
+        // Spring-inserted Database Block!
+        const ip = easeOutBack(clamp((lt - 2.25) / 0.45, 0, 1));
+        ctx.save();
+        ctx.translate(px + 540, py + 430);
+        ctx.scale(ip, ip);
+        ctx.translate(-(px + 540), -(py + 430));
+        roundRect(px, py + 304, 1080, 290, 14);
+        ctx.fillStyle = '#FFFFFF'; ctx.fill();
+        ctx.strokeStyle = C_INK; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.fillStyle = C_INK; ctx.font = `700 22px ${SANS}`;
+        ctx.fillText('📋  Launch Milestones  ·  Table View', px + 28, py + 344);
+        const rows = [
+          ['Design System v3', 'In Progress', '#DBEAFE', C_BLUE],
+          ['iOS 18 Widget',    'Shipped',     '#D1FAE5', C_GREEN],
+          ['Launch Film',      'Review',      '#FEF3C7', '#B45309']
+        ];
+        for (let r = 0; r < 3; r++) {
+          const ry = py + 394 + r * 62;
+          ctx.fillStyle = C_LINE; ctx.fillRect(px + 20, ry - 26, 1040, 1);
+          ctx.fillStyle = C_INK; ctx.font = `600 22px ${SANS}`;
+          ctx.fillText(rows[r][0], px + 34, ry + 6);
+          roundRect(px + 480, ry - 12, 160, 34, 8);
+          ctx.fillStyle = rows[r][2]; ctx.fill();
+          ctx.fillStyle = rows[r][3]; ctx.font = `700 16px ${MONO}`; ctx.textAlign = 'center';
+          ctx.fillText(rows[r][1], px + 560, ry + 6);
+          ctx.textAlign = 'left';
+        }
+        ctx.restore();
+      }
+
+      // Floating Notion Slash Command Popover!
+      if (menuOpen) {
+        const mp = easeOutBack(clamp((lt - 0.45) / 0.30, 0, 1));
+        const mx = px + 10, my = py + 356, mw = 460, mh = 350;
+        ctx.save();
+        ctx.translate(mx, my); ctx.scale(mp, mp);
+        ctx.shadowColor = 'rgba(0,0,0,0.14)'; ctx.shadowBlur = 32; ctx.shadowOffsetY = 14;
+        roundRect(0, 0, mw, mh, 14);
+        ctx.fillStyle = '#FFFFFF'; ctx.fill();
+        ctx.strokeStyle = C_LINE; ctx.lineWidth = 1.5; ctx.stroke();
+        resetShadow();
+
+        ctx.fillStyle = C_MUTED; ctx.font = `700 13px ${MONO}`;
+        ctx.fillText('BASIC & DATABASE BLOCKS', 22, 32);
+
+        const items = [
+          { ic: '☑', title: 'To-do list',  sub: 'Track tasks with checkboxes' },
+          { ic: '📋', title: 'Table view',  sub: 'Create a connected database' },
+          { ic: '🗂', title: 'Board view',  sub: 'Kanban status columns' },
+          { ic: '✦',  title: 'Ask Notion AI', sub: 'Draft, edit, summarize' }
+        ];
+        for (let i = 0; i < 4; i++) {
+          const iy = 60 + i * 68;
+          if (i === 1) {
+            roundRect(12, iy, mw - 24, 60, 10);
+            ctx.fillStyle = '#EFECE6'; ctx.fill();
+          }
+          ctx.fillStyle = C_INK; ctx.font = `700 20px ${SANS}`;
+          ctx.fillText(`${items[i].ic}   ${items[i].title}`, 28, iy + 22);
+          ctx.fillStyle = C_MUTED; ctx.font = `500 14px ${SANS}`;
+          ctx.fillText(items[i].sub, 66, iy + 46);
+        }
+        ctx.restore();
+
+        // Cursor glides straight onto "Table view" row and clicks at lt = 2.20s!
+        const cm = easeInOutCubic(clamp((lt - 1.15) / 0.90, 0, 1));
+        const tx = mx + 240, ty = my + 158;
+        drawClickRipple(tx, ty, clickAge, C_BLUE);
+        drawCursor(lerp(mx + 420, tx, cm), lerp(my + 320, ty, cm), dip);
+      }
+    });
+  }
+
+  // =========================================================================
+  // SHOT 3 (7.20 - 10.80s — GROOVE LIFT!): 6-DOT "⋮⋮" DRAG -> 2-COLUMN SPLIT!
+  // =========================================================================
+  function renderShot3DragBlocks(t) {
+    const lt = t - S3; // 0.00 -> 3.60s
+    const grabStart = 0.85, dropTime = 2.35;
+    const dragging = lt >= grabStart && lt < dropTime;
+    const snapped  = lt >= dropTime;
+    const dragP = easeInOutCubic(clamp((lt - grabStart) / (dropTime - grabStart), 0, 1));
+    const snapP = easeOutBack(clamp((lt - dropTime) / 0.45, 0, 1));
+
+    drawNotionShell('Product Launch', 4, (bx, by, bw, bh) => {
+      const px = bx + 150, py = by + 84;
+      ctx.fillStyle = C_INK; ctx.font = `800 58px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('Drag blocks anywhere.', px, py + 48);
+
+      // Block 1 (Product Brief): smoothly narrows from full-width (1140) to Left Column (550) when Block 2 snaps right!
+      const b1W = snapped ? lerp(1140, 550, snapP) : 1140;
+      const b1X = px, b1Y = py + 126, b1H = 310;
+      roundRect(b1X, b1Y, b1W, b1H, 16);
+      ctx.fillStyle = '#F7F6F3'; ctx.fill();
+      ctx.strokeStyle = C_INK; ctx.lineWidth = 2.5; ctx.stroke();
+      drawSixDots(b1X - 24, b1Y + 26, '#9B9A97');
+      ctx.fillStyle = C_INK; ctx.font = `800 30px ${SANS}`;
+      ctx.fillText('01 · Product Brief', b1X + 34, b1Y + 56);
+      ctx.fillStyle = C_MUTED; ctx.font = `500 22px ${SANS}`;
+      ctx.fillText('Ship our cleanest modular', b1X + 34, b1Y + 118);
+      ctx.fillText('workspace yet with zero bloat.', b1X + 34, b1Y + 154);
+      roundRect(b1X + 34, b1Y + 216, 196, 44, 10); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+      ctx.strokeStyle = C_INK; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = C_INK; ctx.font = `700 17px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText('STATUS: LIVE', b1X + 132, b1Y + 239);
+      ctx.textAlign = 'left';
+
+      // Glowing Notion Blue Vertical Drop-Indicator Line right beside Block 1 while dragging!
+      if (dragging && dragP > 0.38) {
+        const la = smoothstep(0.38, 0.75, dragP);
+        ctx.save(); ctx.globalAlpha = la;
+        ctx.fillStyle = C_BLUE;
+        roundRect(px + 1152, b1Y, 7, b1H, 3.5); ctx.fill();
+        roundRect(px + 1005, b1Y - 42, 160, 32, 8); ctx.fill();
+        ctx.fillStyle = '#FFFFFF'; ctx.font = `700 14px ${MONO}`; ctx.textAlign = 'center';
+        ctx.fillText('2-COLUMN DROP', px + 1085, b1Y - 25);
+        ctx.restore();
+      }
+
+      // Block 2 (Launch Checklist): starts underneath -> lifted & dragged by ⋮⋮ handle -> snaps into Right Column!
+      let b2X = px, b2Y = b1Y + 346, b2W = 1140, b2H = 260, rot = 0;
+      if (dragging) {
+        b2X = lerp(px, px + 590, dragP);
+        b2Y = lerp(b1Y + 346, b1Y + 18, dragP);
+        b2W = lerp(1140, 550, dragP);
+        b2H = lerp(260, 310, dragP);
+        rot = Math.sin(dragP * Math.PI) * 0.032;
+      } else if (snapped) {
+        b2X = px + 590; b2Y = b1Y; b2W = 550; b2H = 310;
+      }
+
+      ctx.save();
+      ctx.translate(b2X + b2W * 0.5, b2Y + b2H * 0.5);
+      ctx.rotate(rot);
+      if (dragging) { ctx.shadowColor = 'rgba(0,0,0,0.22)'; ctx.shadowBlur = 36; ctx.shadowOffsetY = 18; }
+      roundRect(-b2W * 0.5, -b2H * 0.5, b2W, b2H, 16);
+      ctx.fillStyle = '#FFFFFF'; ctx.fill();
+      ctx.strokeStyle = dragging ? C_BLUE : C_INK; ctx.lineWidth = dragging ? 3.5 : 2.5; ctx.stroke();
+      resetShadow();
+
+      // Active 6-dot drag handle positioned cleanly outside left edge matching Block 1!
+      drawSixDots(-b2W * 0.5 - 24, -b2H * 0.5 + 26, dragging ? C_BLUE : '#9B9A97');
+      ctx.fillStyle = C_INK; ctx.font = `800 30px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText('02 · Launch Checklist', -b2W * 0.5 + 34, -b2H * 0.5 + 56);
+      const chks = ['☑  Final monochrome QA', '☑  Publish template kit', '☐  Send release notes'];
+      ctx.font = `600 22px ${SANS}`;
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = i < 2 ? C_BLUE : C_INK;
+        ctx.fillText(chks[i], -b2W * 0.5 + 34, -b2H * 0.5 + 118 + i * 48);
+      }
+      ctx.restore();
+
+      // Cursor locked pixel-for-pixel onto the 6-dot handle "⋮⋮" of Block 2!
+      const preP = easeInOutCubic(clamp(lt / grabStart, 0, 1));
+      const hx = b2X - 20, hy = b2Y + 34;
+      const cx = lt < grabStart ? lerp(px + 240, hx, preP) : hx;
+      const cy = lt < grabStart ? lerp(b1Y + 520, hy, preP) : hy;
+      drawClickRipple(hx, hy, lt - dropTime, C_BLUE);
+      drawCursor(cx, cy, dragging ? 0.35 : 0);
+    });
+  }
+
+  // =========================================================================
+  // SHOTS 4 & 8: EDITORIAL ARCHIVAL INK INTERSTITIALS!
+  // =========================================================================
+  function renderInkInterstitial(lt, kind, headline, pill) {
+    ctx.fillStyle = C_PAPER; ctx.fillRect(0, 0, W, H);
+    const p = easeOutExpo(clamp(lt / 0.45, 0, 1));
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5 + lerp(24, 0, p));
+    if (kind === 'blocks') drawInkBlocks(0, -172, 130, C_INK, C_MUSTARD);
+    else drawInkSparkle(0, -172, 126, C_INK, C_PURPLE);
+
+    ctx.fillStyle = C_INK; ctx.font = `800 116px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(headline, 0, 12);
+
+    ctx.font = `700 20px ${MONO}`;
+    const pw = ctx.measureText(pill).width + 48;
+    roundRect(-pw * 0.5, 96, pw, 48, 24);
+    ctx.fillStyle = C_INK; ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(pill, 0, 121);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOTS 5, 6 & 7 (12.40 - 22.00s): ONE DATABASE -> 4 LIVE VIEWS MORPH!
+  // Table -> Kanban Board (Live Card Drag!) -> Timeline Gantt -> Calendar!
+  // =========================================================================
+  function renderDatabaseViews(t) {
+    const viewIdx = t < S6 ? 0 : (t < S7 ? 1 : (t < 20.40 ? 2 : 3));
+    drawNotionShell('Q4 Roadmap', 6, (bx, by, bw, bh) => {
+      const px = bx + 92, py = by + 56, dw = bw - 184;
+      ctx.fillStyle = C_INK; ctx.font = `800 54px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('Product Launch Q4', px, py + 28);
+
+      // 4 View Switcher Tabs (Table | Board | Timeline | Calendar)
+      const tabs = ['▦  Table', '🗂  Board', '━  Timeline', '📅  Calendar'];
+      const tabXs = [];
+      for (let i = 0; i < 4; i++) {
+        const tx = px + i * 184, ty = py + 86;
+        tabXs.push(tx + 78);
+        if (i === viewIdx) {
+          roundRect(tx, ty, 158, 40, 10);
+          ctx.fillStyle = C_INK; ctx.fill();
+        }
+        ctx.fillStyle = i === viewIdx ? '#FFFFFF' : C_MUTED;
+        ctx.font = `700 17px ${SANS}`; ctx.textAlign = 'center';
+        ctx.fillText(tabs[i], tx + 79, ty + 21);
+      }
+      ctx.fillStyle = C_LINE; ctx.fillRect(px, py + 138, dw, 2);
+
+      const contentY = py + 168;
+      if (viewIdx === 0) {
+        // VIEW 0: TABLE + Cursor clicks "Board" tab at t = 14.35s!
+        const lt = t - S5;
+        const rows = [
+          ['Design System v3', 'In Progress', '#DBEAFE', C_BLUE,   'Nov 08', 'Maya'],
+          ['iOS 18 Widget',    'Shipped',     '#D1FAE5', C_GREEN,  'Nov 11', 'Leo'],
+          ['Launch Film',      'In Progress', '#FEF3C7', '#B45309','Nov 14', 'Sora'],
+          ['API v2 Docs',      'To Do',       '#F3E8FF', C_PURPLE, 'Nov 19', 'Kai']
+        ];
+        ctx.fillStyle = C_MUTED; ctx.font = `700 15px ${MONO}`; ctx.textAlign = 'left';
+        ctx.fillText('TASK NAME', px + 24, contentY + 20);
+        ctx.fillText('STATUS', px + 520, contentY + 20);
+        ctx.fillText('DUE DATE', px + 790, contentY + 20);
+        ctx.fillText('OWNER', px + 1040, contentY + 20);
+        for (let r = 0; r < 4; r++) {
+          const ry = contentY + 62 + r * 92;
+          roundRect(px, ry, dw, 76, 12);
+          ctx.fillStyle = '#FFFFFF'; ctx.fill();
+          ctx.strokeStyle = C_LINE; ctx.lineWidth = 2; ctx.stroke();
+          ctx.fillStyle = C_INK; ctx.font = `700 24px ${SANS}`; ctx.textAlign = 'left';
+          ctx.fillText(rows[r][0], px + 28, ry + 39);
+          roundRect(px + 516, ry + 20, 174, 36, 9); ctx.fillStyle = rows[r][2]; ctx.fill();
+          ctx.fillStyle = rows[r][3]; ctx.font = `700 16px ${MONO}`; ctx.textAlign = 'center';
+          ctx.fillText(rows[r][1], px + 603, ry + 39);
+          ctx.fillStyle = C_MUTED; ctx.font = `600 19px ${MONO}`; ctx.textAlign = 'left';
+          ctx.fillText(rows[r][4], px + 790, ry + 39);
+          drawInkFace(px + 1060, ry + 38, 19, r);
+          ctx.fillStyle = C_INK; ctx.font = `600 19px ${SANS}`;
+          ctx.fillText(rows[r][5], px + 1090, ry + 39);
+        }
+        const cm = easeInOutCubic(clamp((lt - 1.05) / 0.85, 0, 1));
+        const clickAge = t - 14.35;
+        const dip = (clickAge >= -0.05 && clickAge < 0.14) ? Math.sin(((clickAge + 0.05) / 0.19) * Math.PI) : 0;
+        drawClickRipple(tabXs[1], py + 106, clickAge, C_BLUE);
+        drawCursor(lerp(px + 420, tabXs[1], cm), lerp(contentY + 260, py + 106, cm), dip);
+      } else if (viewIdx === 1) {
+        // VIEW 1: KANBAN BOARD — Cursor physically drags "Launch Film" from In Progress -> Shipped ✓!
+        const lt = t - S6; // 0.00 -> 3.80s
+        const dragStart = 0.95, dropAt = 2.40;
+        const dragging = lt >= dragStart && lt < dropAt;
+        const dropped  = lt >= dropAt;
+        const dp = easeInOutCubic(clamp((lt - dragStart) / (dropAt - dragStart), 0, 1));
+
+        const colW = (dw - 48) / 3;
+        const cols = [
+          { title: 'TO DO',       cnt: '1', bg: '#F3E8FF', fg: C_PURPLE },
+          { title: 'IN PROGRESS', cnt: dropped ? '1' : '2', bg: '#DBEAFE', fg: C_BLUE },
+          { title: 'SHIPPED ✓',   cnt: dropped ? '2' : '1', bg: '#D1FAE5', fg: C_GREEN }
+        ];
+        for (let c = 0; c < 3; c++) {
+          const cx = px + c * (colW + 24);
+          roundRect(cx, contentY, colW, 640, 18);
+          ctx.fillStyle = '#F7F6F3'; ctx.fill();
+          roundRect(cx + 22, contentY + 22, 168, 34, 8); ctx.fillStyle = cols[c].bg; ctx.fill();
+          ctx.fillStyle = cols[c].fg; ctx.font = `800 15px ${MONO}`; ctx.textAlign = 'center';
+          ctx.fillText(`${cols[c].title} · ${cols[c].cnt}`, cx + 106, contentY + 40);
+        }
+
+        const drawCard = (x, y, title, owner, tag, col, avIdx, lifted = false) => {
+          ctx.save();
+          ctx.translate(x + (colW - 44) * 0.5, y + 86);
+          if (lifted) {
+            ctx.rotate(0.035);
+            ctx.shadowColor = 'rgba(0,0,0,0.22)'; ctx.shadowBlur = 32; ctx.shadowOffsetY = 16;
+          }
+          roundRect(-(colW - 44) * 0.5, -86, colW - 44, 172, 14);
+          ctx.fillStyle = '#FFFFFF'; ctx.fill();
+          ctx.strokeStyle = lifted ? C_BLUE : C_INK; ctx.lineWidth = lifted ? 3.2 : 2.2; ctx.stroke();
+          resetShadow();
+          ctx.fillStyle = C_INK; ctx.font = `800 24px ${SANS}`; ctx.textAlign = 'left';
+          ctx.fillText(title, -(colW - 44) * 0.5 + 24, -36);
+          ctx.fillStyle = col; ctx.font = `700 15px ${MONO}`;
+          ctx.fillText(tag, -(colW - 44) * 0.5 + 24, 8);
+          drawInkFace(-(colW - 44) * 0.5 + 40, 52, 16, avIdx);
+          ctx.fillStyle = C_MUTED; ctx.font = `600 17px ${SANS}`;
+          ctx.fillText(owner, -(colW - 44) * 0.5 + 66, 53);
+          ctx.restore();
+        };
+
+        // Static cards
+        drawCard(px + 22, contentY + 78, 'API v2 Docs', 'Kai', 'NOV 19 · DOCS', C_PURPLE, 3);
+        drawCard(px + colW + 46, contentY + 78, 'Design System v3', 'Maya', 'NOV 08 · CORE', C_BLUE, 0);
+        drawCard(px + (colW + 24) * 2 + 22, contentY + 78, 'iOS 18 Widget', 'Leo', 'NOV 11 · LIVE ✓', C_GREEN, 1);
+
+        // Blue drop target outline in Shipped column while dragging!
+        const dropX = px + (colW + 24) * 2 + 22, dropY = contentY + 274;
+        if (dragging) {
+          roundRect(dropX, dropY, colW - 44, 172, 14);
+          ctx.fillStyle = 'rgba(35,131,226,0.10)'; ctx.fill();
+          ctx.strokeStyle = C_BLUE; ctx.lineWidth = 2.5; ctx.setLineDash([8, 6]); ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Actively dragged card: "Launch Film" moves from In Progress -> Shipped ✓!
+        const srcX = px + colW + 46, srcY = contentY + 274;
+        const cardX = dropped ? dropX : (dragging ? lerp(srcX, dropX, dp) : srcX);
+        const cardY = dropped ? dropY : (dragging ? lerp(srcY, dropY - 18, dp) : srcY);
+        drawCard(cardX, cardY, 'Launch Film', 'Sora', dropped ? 'NOV 14 · SHIPPED ✓' : 'NOV 14 · FINAL QA', dropped ? C_GREEN : '#B45309', 2, dragging);
+
+        const curX = cardX + (colW - 44) - 48, curY = cardY + 40;
+        drawClickRipple(dropX + (colW - 44) - 48, dropY + 40, lt - dropAt, C_GREEN);
+        drawCursor(curX, curY, dragging ? 0.35 : 0);
+      } else if (viewIdx === 2) {
+        // VIEW 2: TIMELINE GANTT -> Cursor clicks "Calendar" tab at t = 20.30s!
+        const lt = t - S7;
+        const months = ['OCT', 'NOV', 'DEC'];
+        for (let m = 0; m < 3; m++) {
+          const mx = px + m * (dw / 3);
+          ctx.fillStyle = C_LINE; ctx.fillRect(mx, contentY, 1.5, 580);
+          ctx.fillStyle = C_MUTED; ctx.font = `700 16px ${MONO}`; ctx.textAlign = 'left';
+          ctx.fillText(months[m] + ' 2026', mx + 18, contentY + 22);
+        }
+        const bars = [
+          { name: 'Design System v3', u0: 0.06, u1: 0.42, col: C_BLUE },
+          { name: 'iOS 18 Widget',    u0: 0.18, u1: 0.54, col: C_GREEN },
+          { name: 'Launch Film',      u0: 0.34, u1: 0.72, col: C_RED },
+          { name: 'API v2 Docs',      u0: 0.56, u1: 0.94, col: C_PURPLE }
+        ];
+        const grow = easeOutExpo(clamp(lt / 0.85, 0, 1));
+        for (let i = 0; i < 4; i++) {
+          const b = bars[i], ry = contentY + 84 + i * 114;
+          const x0 = px + b.u0 * dw, bwBar = (b.u1 - b.u0) * dw * grow;
+          roundRect(x0, ry, Math.max(40, bwBar), 68, 14);
+          ctx.fillStyle = '#FFFFFF'; ctx.fill();
+          ctx.strokeStyle = C_INK; ctx.lineWidth = 2.5; ctx.stroke();
+          roundRect(x0, ry, 14, 68, 6); ctx.fillStyle = b.col; ctx.fill();
+          ctx.fillStyle = C_INK; ctx.font = `700 22px ${SANS}`; ctx.textAlign = 'left';
+          ctx.fillText(b.name, x0 + 32, ry + 35);
+        }
+        // Crisp Red Today vertical needle
+        ctx.fillStyle = C_RED; ctx.fillRect(px + dw * 0.48, contentY + 42, 3, 540);
+        const cm = easeInOutCubic(clamp((lt - 0.65) / 0.75, 0, 1));
+        drawCursor(lerp(px + dw * 0.55, tabXs[3], cm), lerp(contentY + 280, py + 106, cm), t >= 20.28 ? 0.5 : 0);
+      } else {
+        // VIEW 3: NOTION CALENDAR GRID!
+        const lt = t - 20.40;
+        const p = easeOutExpo(clamp(lt / 0.45, 0, 1));
+        const cw = dw / 7, ch = 132;
+        const days = ['MON','TUE','WED','THU','FRI','SAT','SUN'];
+        for (let c = 0; c < 7; c++) {
+          ctx.fillStyle = C_MUTED; ctx.font = `700 15px ${MONO}`; ctx.textAlign = 'center';
+          ctx.fillText(days[c], px + c * cw + cw * 0.5, contentY + 18);
+        }
+        const events = { 4: ['Design Spec', C_BLUE], 8: ['iOS Widget', C_GREEN], 13: ['Launch Day 🚀', C_RED], 18: ['API Docs', C_PURPLE] };
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 7; c++) {
+            const idx = r * 7 + c + 1;
+            const cx = px + c * cw, cy = contentY + 44 + r * ch;
+            ctx.strokeStyle = C_LINE; ctx.lineWidth = 1.5; ctx.strokeRect(cx, cy, cw, ch);
+            ctx.fillStyle = idx === 13 ? C_RED : C_MUTED;
+            ctx.font = `700 16px ${MONO}`; ctx.textAlign = 'left';
+            ctx.fillText(String(idx).padStart(2, '0'), cx + 14, cy + 24);
+            if (events[idx]) {
+              ctx.save(); ctx.globalAlpha = p;
+              roundRect(cx + 10, cy + 48, cw - 20, 48, 10);
+              ctx.fillStyle = events[idx][1]; ctx.fill();
+              ctx.fillStyle = '#FFFFFF'; ctx.font = `700 16px ${SANS}`; ctx.textAlign = 'center';
+              ctx.fillText(events[idx][0], cx + cw * 0.5, cy + 73);
+              ctx.restore();
+            }
+          }
+        }
+      }
+    });
+  }
+
+  // =========================================================================
+  // SHOT 9 (23.30 - 27.20s — BRIGHT BUILD!): NOTION AI + CHECKBOX TICKS!
+  // =========================================================================
+  function renderShot9NotionAI(t) {
+    const lt = t - S9; // 0.00 -> 3.90s
+    const chk1 = lt >= 2.30;
+    const chk2 = lt >= 3.00;
+
+    drawNotionShell('Notion AI Brief', 1, (bx, by, bw, bh) => {
+      const px = bx + 150, py = by + 74, cw = 1140;
+
+      // Iconic Violet-Ink Notion AI Prompt Bar!
+      roundRect(px, py, cw, 82, 16);
+      ctx.fillStyle = '#FAF5FF'; ctx.fill();
+      ctx.strokeStyle = C_PURPLE; ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.fillStyle = C_PURPLE; ctx.font = `800 26px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('✦  Ask AI', px + 28, py + 42);
+      const q = 'Summarize Q4 launch blockers & generate team action items';
+      const typed = Math.floor(clamp(lt / 1.15, 0, 1) * q.length);
+      ctx.fillStyle = C_INK; ctx.font = `600 24px ${SANS}`;
+      ctx.fillText(q.slice(0, typed), px + 184, py + 42);
+
+      // AI Response Card streaming cleanly below!
+      const rp = easeOutExpo(clamp((lt - 0.85) / 0.55, 0, 1));
+      if (rp > 0.01) {
+        ctx.save(); ctx.globalAlpha = rp;
+        roundRect(px, py + 114, cw, 590, 18);
+        ctx.fillStyle = '#FFFFFF'; ctx.fill();
+        ctx.strokeStyle = C_INK; ctx.lineWidth = 2.5; ctx.stroke();
+
+        ctx.fillStyle = C_PURPLE; ctx.font = `800 17px ${MONO}`;
+        ctx.fillText('✦  GENERATED FROM 14 WORKSPACE DOCS', px + 38, py + 162);
+        ctx.fillStyle = C_INK; ctx.font = `800 38px ${SANS}`;
+        ctx.fillText('Launch Readiness Summary', px + 38, py + 222);
+
+        const bullets = [
+          '•  Core design tokens & iOS 18 widget passed 100% visual QA.',
+          '•  Zero P0 blockers remaining across Engineering & Brand.'
+        ];
+        ctx.fillStyle = '#3F3F46'; ctx.font = `500 24px ${SANS}`;
+        for (let i = 0; i < 2; i++) ctx.fillText(bullets[i], px + 38, py + 288 + i * 44);
+
+        ctx.fillStyle = C_INK; ctx.font = `800 24px ${SANS}`;
+        ctx.fillText('Action Items', px + 38, py + 412);
+
+        const todos = [
+          { txt: 'Lock final monochrome launch film cut',     done: chk1 },
+          { txt: 'Publish interactive Q4 Notion template kit',done: chk2 },
+          { txt: 'Open global release notes at 09:00 PST',    done: false }
+        ];
+        for (let i = 0; i < 3; i++) {
+          const ty = py + 474 + i * 70;
+          const td = todos[i];
+          roundRect(px + 38, ty - 16, 32, 32, 7);
+          ctx.fillStyle = td.done ? C_BLUE : '#FFFFFF'; ctx.fill();
+          ctx.strokeStyle = td.done ? C_BLUE : C_INK; ctx.lineWidth = 2.4; ctx.stroke();
+          if (td.done) {
+            ctx.fillStyle = '#FFFFFF'; ctx.font = `900 20px ${SANS}`; ctx.textAlign = 'center';
+            ctx.fillText('✓', px + 54, ty + 1); ctx.textAlign = 'left';
+          }
+          ctx.fillStyle = td.done ? '#9B9A97' : C_INK;
+          ctx.font = `600 25px ${SANS}`;
+          ctx.fillText(td.txt, px + 88, ty + 1);
+          if (td.done) {
+            const tw = ctx.measureText(td.txt).width;
+            ctx.strokeStyle = '#9B9A97'; ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.moveTo(px + 88, ty + 1); ctx.lineTo(px + 88 + tw, ty + 1); ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      // Cursor steps down and physically clicks Checkbox #1 (2.30s) & #2 (3.00s)!
+      const c1x = px + 54, c1y = py + 474, c2y = py + 544;
+      let cx = c1x, cy = c1y;
+      if (lt < 2.25) {
+        const p0 = easeInOutCubic(clamp((lt - 1.45) / 0.78, 0, 1));
+        cx = lerp(px + 420, c1x, p0); cy = lerp(py + 620, c1y, p0);
+      } else if (lt >= 2.50) {
+        const p1 = easeInOutCubic(clamp((lt - 2.50) / 0.45, 0, 1));
+        cy = lerp(c1y, c2y, p1);
+      }
+      const a1 = lt - 2.30, a2 = lt - 3.00;
+      let dip = 0;
+      for (const a of [a1, a2]) if (a >= -0.05 && a < 0.14) dip = Math.max(dip, Math.sin(((a + 0.05) / 0.19) * Math.PI));
+      drawClickRipple(c1x, c1y, a1, C_BLUE);
+      drawClickRipple(c1x, c2y, a2, C_BLUE);
+      if (lt >= 1.40) drawCursor(cx, cy, dip);
+    });
+  }
+
+  // =========================================================================
+  // SHOT 10 (27.20 - 31.80s): CONNECTED WORKSPACE PANORAMA!
+  // =========================================================================
+  function renderShot10WorkspaceMap(t) {
+    const lt = t - S10;
+    ctx.fillStyle = C_PAPER; ctx.fillRect(0, 0, W, H);
+
+    // Subtle dot paper grid
+    ctx.fillStyle = 'rgba(0,0,0,0.08)';
+    for (let x = 32; x < W; x += 36) for (let y = 32; y < H; y += 36) ctx.fillRect(x, y, 2, 2);
+
+    const zoomP = easeOutExpo(clamp(lt / 1.45, 0, 1));
+    const sc = lerp(1.36, 0.96, zoomP);
+
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.52);
+    ctx.scale(sc, sc);
+    ctx.translate(-W * 0.5, -H * 0.52);
+
+    // Hand-drawn black ink dashed connectors linking all 4 Notion Workspace Pillars!
+    ctx.strokeStyle = C_INK; ctx.lineWidth = 3.2; ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.moveTo(540, 340); ctx.lineTo(1380, 340);
+    ctx.moveTo(540, 740); ctx.lineTo(1380, 740);
+    ctx.moveTo(540, 340); ctx.lineTo(540, 740);
+    ctx.moveTo(1380, 340); ctx.lineTo(1380, 740);
+    ctx.moveTo(540, 340); ctx.lineTo(960, 540);
+    ctx.moveTo(1380, 340); ctx.lineTo(960, 540);
+    ctx.moveTo(540, 740); ctx.lineTo(960, 540);
+    ctx.moveTo(1380, 740); ctx.lineTo(960, 540);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const nodes = [
+      { x: 180,  y: 170, w: 620, h: 300, tag: '01 · WIKI',     title: 'Company Knowledge', acc: C_RED,    lines: ['Onboarding Handbook', 'Architecture Specs', 'Brand Playbook'] },
+      { x: 1120, y: 170, w: 620, h: 300, tag: '02 · PROJECTS', title: 'Connected Roadmap', acc: C_BLUE,   lines: ['Table · Board · Timeline', 'Zero status meetings', 'Auto sprint rollups'] },
+      { x: 180,  y: 610, w: 620, h: 300, tag: '03 · DOCS',     title: 'Modular Pages',     acc: C_GREEN,  lines: ['Live 2-column blocks', 'Nested callouts & code', 'Instant share links'] },
+      { x: 1120, y: 610, w: 620, h: 300, tag: '04 · NOTION AI',title: 'Workspace Brain',   acc: C_PURPLE, lines: ['Ask across every doc', 'Draft & translate live', 'Extract action items'] }
+    ];
+    for (let i = 0; i < 4; i++) {
+      const n = nodes[i];
+      const bob = Math.sin(lt * 2.2 + i * 1.4) * 5;
+      ctx.save();
+      roundRect(n.x + 8, n.y + 8 + bob, n.w, n.h, 20); ctx.fillStyle = C_INK; ctx.fill();
+      roundRect(n.x, n.y + bob, n.w, n.h, 20); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+      ctx.strokeStyle = C_INK; ctx.lineWidth = 3.5; ctx.stroke();
+
+      roundRect(n.x + 28, n.y + 26 + bob, 178, 32, 8); ctx.fillStyle = n.acc; ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `800 14px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(n.tag, n.x + 117, n.y + 43 + bob);
+
+      drawInkFace(n.x + n.w - 50, n.y + 48 + bob, 23, i, '#F7F6F3', C_INK);
+
+      ctx.fillStyle = C_INK; ctx.font = `800 36px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText(n.title, n.x + 28, n.y + 104 + bob);
+
+      ctx.fillStyle = C_MUTED; ctx.font = `600 21px ${SANS}`;
+      for (let k = 0; k < 3; k++) {
+        ctx.fillText(`—  ${n.lines[k]}`, n.x + 28, n.y + 162 + k * 40 + bob);
+      }
+      ctx.restore();
+    }
+
+    // Center Hub: Iconic 3D Isometric N Cube connecting all 4 sheets!
+    roundRect(W * 0.5 - 86, 540 - 86, 172, 172, 34);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    ctx.strokeStyle = C_INK; ctx.lineWidth = 4; ctx.stroke();
+    drawNotionCube(W * 0.5, 540, 114, false, 1.0);
+    ctx.restore();
+
+    ctx.fillStyle = C_INK; ctx.font = `800 22px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText('ONE CONNECTED WORKSPACE  ·  DOCS · WIKI · PROJECTS · AI', W * 0.5, 84);
+  }
+
+  // =========================================================================
+  // SHOT 11 (31.80 - 33.00s — BIG BREATH -23.2dB): PITCH-BLACK INVERTED N CUBE!
+  // =========================================================================
+  function renderShot11Breath(t) {
+    const lt = t - S11;
+    ctx.fillStyle = C_INK; ctx.fillRect(0, 0, W, H);
+    const p = easeOutBack(clamp(lt / 0.65, 0, 1));
+    drawNotionCube(W * 0.5, H * 0.46, 210, true, p);
+    ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = `700 28px ${MONO}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('READY TO BUILD?', W * 0.5, H * 0.72);
+  }
+
+  // =========================================================================
+  // SHOT 12 (33.00 - 35.40s — HUGE PEAK -14.4dB!): 4-BEAT MONOCHROME INK STROBE!
+  // =========================================================================
+  function renderShot12Strobe(t) {
+    const lt = t - S12;
+    const idx = clamp(Math.floor(lt / 0.60), 0, 3);
+    const bt = lt - idx * 0.60;
+    const p = easeOutExpo(clamp(bt / 0.20, 0, 1));
+    const slides = [
+      { bg: '#FFFFFF', fg: C_INK,    spot: C_RED,     word: 'WRITE.',    sub: 'CLEAN DOCS & WIKIS' },
+      { bg: C_INK,     fg: '#FFFFFF',spot: C_BLUE,    word: 'PLAN.',     sub: 'TABLES, BOARDS & TIMELINES' },
+      { bg: '#FFFFFF', fg: C_INK,    spot: C_GREEN,   word: 'ORGANIZE.', sub: 'MODULAR BUILDING BLOCKS' },
+      { bg: C_INK,     fg: '#FFFFFF',spot: C_MUSTARD, word: 'SHIP.',     sub: 'FASTER TOGETHER WITH AI' }
+    ];
+    const s = slides[idx];
+    ctx.fillStyle = s.bg; ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5);
+    ctx.scale(lerp(0.86, 1.0, p), lerp(0.86, 1.0, p));
+    ctx.fillStyle = s.fg; ctx.font = `900 198px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(s.word, 0, -24);
+
+    // Bold spot-color ink underline bar
+    ctx.fillStyle = s.spot;
+    ctx.fillRect(-240, 76, 480, 12);
+
+    ctx.fillStyle = s.fg === C_INK ? C_MUTED : 'rgba(255,255,255,0.75)';
+    ctx.font = `700 24px ${MONO}`;
+    ctx.fillText(s.sub, 0, 140);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOTS 13 & 14 (35.40 - 40.65s): BLOCK CASCADE -> 3D N CUBE + "Notion" FINALE!
+  // =========================================================================
+  function renderShot13And14Finale(t) {
+    const lt = t - S13; // 0.00 -> 5.25s
+    const fadeOut = 1.0 - smoothstep(4.55, 5.25, lt);
+    ctx.fillStyle = C_PAPER; ctx.fillRect(0, 0, W, H);
+
+    ctx.save(); ctx.globalAlpha = fadeOut;
+
+    // 6 Modular blocks zipping cleanly inward & fusing into the 3D N Cube (0..1.45s)!
+    const fuseP = easeInOutCubic(clamp(lt / 1.40, 0, 1));
+    if (fuseP < 0.99) {
+      const blocks = [
+        { ox: -520, oy: -240, txt: 'H1  Heading' },
+        { ox:  520, oy: -220, txt: '▦  Table' },
+        { ox: -560, oy:   40, txt: '🗂  Board' },
+        { ox:  560, oy:   60, txt: '📅  Calendar' },
+        { ox: -420, oy:  280, txt: '☑  To-do' },
+        { ox:  420, oy:  280, txt: '✦  Notion AI' }
+      ];
+      ctx.save(); ctx.globalAlpha = (1.0 - smoothstep(0.65, 0.99, fuseP)) * fadeOut;
+      for (const b of blocks) {
+        const bx = W * 0.5 + b.ox * (1 - fuseP);
+        const by = 368 + b.oy * (1 - fuseP);
+        roundRect(bx - 115, by - 32, 230, 64, 14);
+        ctx.fillStyle = '#FFFFFF'; ctx.fill();
+        ctx.strokeStyle = C_INK; ctx.lineWidth = 3; ctx.stroke();
+        ctx.fillStyle = C_INK; ctx.font = `700 22px ${SANS}`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(b.txt, bx, by + 1);
+      }
+      ctx.restore();
+    }
+
+    // Iconic Sculpted 3D Isometric Black-and-White N Cube!
+    const cubeP = easeOutBack(clamp((lt - 0.85) / 0.65, 0, 1));
+    drawNotionCube(W * 0.5, 368, 206, false, cubeP);
+
+    // Editorial Wordmark & Tagline!
+    const tp = smoothstep(1.15, 1.85, lt);
+    ctx.save(); ctx.globalAlpha = tp * fadeOut;
+    ctx.fillStyle = C_INK; ctx.font = `900 138px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('Notion', W * 0.5, 588 + lerp(22, 0, tp));
+
+    ctx.fillStyle = C_MUTED; ctx.font = `500 34px ${SANS}`;
+    ctx.fillText('Write, plan, organize, play.', W * 0.5, 696);
+
+    // 4 Monochrome Ink-Bordered Pills
+    const pills = ['DOCS', 'WIKI', 'PROJECTS', 'NOTION AI'];
+    for (let i = 0; i < 4; i++) {
+      const bx = W * 0.5 - 456 + i * 234, by = 780;
+      roundRect(bx, by, 210, 46, 23);
+      ctx.fillStyle = '#FFFFFF'; ctx.fill();
+      ctx.strokeStyle = C_INK; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.fillStyle = C_INK; ctx.font = `700 16px ${MONO}`;
+      ctx.fillText(pills[i], bx + 105, by + 24);
+    }
+
+    ctx.fillStyle = '#9B9A97'; ctx.font = `600 17px ${MONO}`;
+    ctx.fillText('NOTION.SO  ·  YOUR CONNECTED WORKSPACE  ·  1080P · 60FPS', W * 0.5, 926);
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 2. WEBGL2 ARCHIVAL PAPER-TOOTH & 12FPS INK MICRO-BOIL COMPOSITOR!
+  // =========================================================================
+  const glCanvas = document.getElementById('gl');
+  const gl = glCanvas.getContext('webgl2', {
+    antialias: false, alpha: false, preserveDrawingBuffer: true
+  });
+  if (!gl) throw new Error('WebGL2 unavailable');
+
+  const VERT_SRC = `#version 300 es
+  in vec2 aPos;
+  out vec2 vUv;
+  void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+  }`;
+
+  const FRAG_SRC = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  out vec4 fragColor;
+
+  uniform sampler2D u_tex;
+  uniform float u_time;
+  uniform float u_boil;  // Subtle 12fps hand-drawn ink-paper micro-boil on illustration cards!
+  uniform float u_punch;
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  void main() {
+    vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+    vec2 cUv = (uv - 0.5) / (1.0 + u_punch * 0.014) + 0.5;
+
+    // Gentle 12fps ink paper micro-boil (zero blur, pure tactile charm!)
+    float t12 = floor(u_time * 12.0);
+    vec2 boilOff = vec2(
+      sin(uv.y * 42.0 + t12 * 1.7),
+      cos(uv.x * 38.0 - t12 * 2.1)
+    ) * (0.00038 * u_boil);
+
+    vec3 col = texture(u_tex, clamp(cUv + boilOff, 0.0, 1.0)).rgb;
+
+    // Archival warm paper tooth grain (12fps tactile print feel)
+    float grain = (hash12(gl_FragCoord.xy + t12 * 11.0) - 0.5) * 0.014;
+    col = clamp(col + grain, 0.0, 1.0);
+    fragColor = vec4(col, 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT_SRC));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG_SRC));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  const uTime  = gl.getUniformLocation(prog, 'u_time');
+  const uBoil  = gl.getUniformLocation(prog, 'u_boil');
+  const uPunch = gl.getUniformLocation(prog, 'u_punch');
+
+  function getPunch(t) {
+    const hits = [7.20, 9.55, 15.00, 17.40, 23.30, 33.00, 33.60, 34.20, 34.80, 36.85];
+    let p = 0.0;
+    for (const h of hits) {
+      if (t >= h && t < h + 0.18) p = Math.max(p, Math.exp(-(t - h) * 16.0));
+    }
+    return p;
+  }
+
+  // =========================================================================
+  // 3. DETERMINISTIC FRAME ROUTER
+  // =========================================================================
+  window.__RENDER_FRAME = function(frameIdx) {
+    const f = clamp(Math.round(frameIdx), 0, TOTAL_FRAMES - 1);
+    const t = f / FPS;
+
+    ctx.clearRect(0, 0, W, H);
+    resetShadow();
+
+    let boil = 0.0;
+
+    if (t < S2) {
+      boil = 1.0; renderShot1InkIntro(t);
+    } else if (t < S3) {
+      renderShot2SlashMenu(t);
+    } else if (t < S4) {
+      renderShot3DragBlocks(t);
+    } else if (t < S5) {
+      boil = 1.0; renderInkInterstitial(t - S4, 'blocks', 'Build like Lego.', 'BLOCKS  ·  COLUMNS  ·  TEMPLATES');
+    } else if (t < S8) {
+      renderDatabaseViews(t);
+    } else if (t < S9) {
+      boil = 1.0; renderInkInterstitial(t - S8, 'ai', 'Meet your AI co-writer.', 'NOTION AI  ·  CONNECTED BRAIN');
+    } else if (t < S10) {
+      renderShot9NotionAI(t);
+    } else if (t < S11) {
+      boil = 0.4; renderShot10WorkspaceMap(t);
+    } else if (t < S12) {
+      boil = 1.0; renderShot11Breath(t);
+    } else if (t < S13) {
+      boil = 0.8; renderShot12Strobe(t);
+    } else {
+      boil = 0.6; renderShot13And14Finale(t);
+    }
+
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ui);
+    gl.uniform1f(uTime, t);
+    gl.uniform1f(uBoil, boil);
+    gl.uniform1f(uPunch, getPunch(t));
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  };
+
+  window.setFrame = window.renderFrame = window.__RENDER_FRAME;
+  window.__TOTAL_FRAMES = TOTAL_FRAMES;
+
+  const params = new URLSearchParams(location.search);
+  if (!params.get('capture')) {
+    let f = 0;
+    (function loop() {
+      window.setFrame(f % TOTAL_FRAMES);
+      f++;
+      requestAnimationFrame(loop);
+    })();
+  } else {
+    window.setFrame(0);
+  }
+})();
+</script>
+</body>
+</html>

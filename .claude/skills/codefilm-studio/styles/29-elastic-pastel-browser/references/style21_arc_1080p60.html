@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Style 21 — Arc Browser (Elastic Window Morphing & Spaces Film)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #F7F4EC; }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  'use strict';
+
+  const W = 1920, H = 1080, FPS = 60, TOTAL_FRAMES = 2445; // 40.75s @ 60fps
+  const SANS  = '"SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont, sans-serif';
+  const SERIF = '"New York", "Georgia", "Times New Roman", serif';
+  const MONO  = '"SF Mono", "JetBrains Mono", Menlo, monospace';
+
+  // Official Arc Browser Chromatic Space Palettes (calibrated from ref_arc!)
+  const C_COBALT   = '#0D4DFF'; // Iconic Arc Cobalt Blue ("Goodbye Tab Chaos")
+  const C_CREAM    = '#F7F3EB'; // Warm Editorial Studio Paper
+  const C_INK      = '#15161B';
+  const C_PERI     = '#5B6BFF'; // Personal Space Periwinkle
+  const C_PERI_BG  = '#DDE2FF';
+  const C_SAGE     = '#1EA368'; // Studio Space Matcha Sage
+  const C_SAGE_BG  = '#D7F2E4';
+  const C_APRI     = '#EA6234'; // Work Space Warm Apricot
+  const C_APRI_BG  = '#FCE1D1';
+  const C_NIGHT    = '#7D8BFF'; // Night Space Indigo
+  const C_NIGHT_BG = '#1B1E32';
+  const C_PINK     = '#FF5FA2';
+
+  // 14-Shot Timeline Locked to 122.8 BPM D-Major Audio Peaks!
+  const S1  = 0.00;  // Legacy Tab Chaos (6 Jittering Crowded Tab Rows!)
+  const S2  = 3.00;  // FIRST IMPACT (-13.9dB): Cobalt Banner "Goodbye Tab Chaos."
+  const S3  = 4.70;  // Elastic Vacuum -> Serene Rounded Arc Window + Sidebar (Cmd+S)
+  const S4  = 7.00;  // Macro Cmd+T Command Bar ("japandi studio|")
+  const S5  = 9.80;  // GROOVE DROP (-14.3dB): Causal Split View Drag-and-Drop & Elastic Divider!
+  const S6  = 13.40; // Editorial Warm Serif Card ("A calmer place to think.")
+  const S7  = 15.20; // 1:1 Official Arc Theme Color Wheel (Live Gradient Frame Morph!)
+  const S8  = 18.50; // MAIN LIFT: Little Arc Peek Modal -> Expand into Full Tab!
+  const S9  = 21.80; // Arc Max: Click "✦ Tidy Tabs" -> Elastic Auto-Grouping into Folders!
+  const S10 = 25.20; // Arc Boosts: Live Palette + Serif + Zap Popup Eraser!
+  const S11 = 28.60; // 4-Space Panoramic Carousel (Personal / Work / Studio / Night)
+  const S12 = 32.50; // BIGGEST PEAK (-13.1dB): 4-Beat Tactile Word Strobe (FOCUS/SPLIT/BOOST/FLOW)
+  const S13 = 34.95; // Elastic Window-to-Arc Ribbon Emblem Morph!
+  const S14 = 37.95; // Warm Editorial "Arc" Finale Lockup & Natural Decay -> 40.75s
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+  const easeOutCubic = x => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
+  const easeOutExpo = x => x >= 1 ? 1 : 1 - Math.pow(2, -10 * clamp(x, 0, 1));
+  const easeInOutCubic = x => { const t = clamp(x, 0, 1); return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2; };
+  const easeOutBack = x => { const t = clamp(x, 0, 1), c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+
+  function lerpColor(hexA, hexB, t) {
+    const u = clamp(t, 0, 1);
+    const a = parseInt(hexA.slice(1), 16), b = parseInt(hexB.slice(1), 16);
+    const r = Math.round(lerp((a >> 16) & 255, (b >> 16) & 255, u));
+    const g = Math.round(lerp((a >> 8) & 255, (b >> 8) & 255, u));
+    const bl = Math.round(lerp(a & 255, b & 255, u));
+    return `rgb(${r},${g},${bl})`;
+  }
+
+  // =========================================================================
+  // 1. 2D TACTILE ARC BROWSER CANVAS ENGINE (TRANSPARENT OVER WEBGL2 AURORA!)
+  // =========================================================================
+  const ui = document.createElement('canvas');
+  ui.width = W; ui.height = H;
+  const ctx = ui.getContext('2d');
+
+  function resetShadow() {
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+  }
+
+  function roundRect(x, y, w, h, r) {
+    const rr = Math.min(r, Math.abs(w) * 0.5, Math.abs(h) * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  // Authentic macOS Precision Pointer Cursor + Press-Dip + Click Ripple!
+  function drawCursor(x, y, clickDip = 0, scale = 1.15) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale * (1.0 - clickDip * 0.14), scale * (1.0 - clickDip * 0.14));
+    ctx.shadowColor = 'rgba(0,0,0,0.28)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 5;
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(0, 27); ctx.lineTo(7.5, 21);
+    ctx.lineTo(13, 32); ctx.lineTo(17, 30); ctx.lineTo(11.5, 19); ctx.lineTo(21, 19);
+    ctx.closePath();
+    ctx.fillStyle = '#111114'; ctx.fill();
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.4; ctx.stroke();
+    resetShadow();
+    ctx.restore();
+  }
+
+  function drawClickRipple(x, y, age, col = C_COBALT) {
+    if (age < 0 || age > 0.38) return;
+    const p = clamp(age / 0.38, 0, 1);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, lerp(8, 42, easeOutCubic(p)), 0, Math.PI * 2);
+    ctx.strokeStyle = col; ctx.globalAlpha = (1 - p) * 0.85;
+    ctx.lineWidth = lerp(3.5, 1.0, p); ctx.stroke();
+    ctx.restore();
+  }
+
+  // Sculpted Official Arc Multi-Color Ribbon "A" Emblem (calibrated from thumb_n5Vwrj1gEWs.jpg!)
+  function drawArcEmblem(cx, cy, size, morphP = 1.0) {
+    const s = size * 0.5;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(morphP, morphP);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+
+    // Outer white tactile sticker halo
+    const drawLegs = (lw, colA, colB, colC) => {
+      // Left curved leg (Cobalt Blue)
+      ctx.strokeStyle = colA; ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.moveTo(-s * 0.56, s * 0.62);
+      ctx.quadraticCurveTo(-s * 0.25, -s * 0.22, 0, -s * 0.72); ctx.stroke();
+
+      // Right curved leg (Warm Coral-Red)
+      ctx.strokeStyle = colB; ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.moveTo(0, -s * 0.72);
+      ctx.quadraticCurveTo(s * 0.25, -s * 0.22, s * 0.56, s * 0.62); ctx.stroke();
+
+      // Joyful sweeping arc smile crossbar (Golden Peach / Cobalt gradient)
+      ctx.strokeStyle = colC; ctx.lineWidth = lw * 0.92;
+      ctx.beginPath(); ctx.moveTo(-s * 0.76, -s * 0.08);
+      ctx.quadraticCurveTo(0, s * 0.44, s * 0.76, -s * 0.14); ctx.stroke();
+    };
+
+    ctx.shadowColor = 'rgba(13,77,255,0.22)'; ctx.shadowBlur = 32; ctx.shadowOffsetY = 14;
+    drawLegs(s * 0.36, '#FFFFFF', '#FFFFFF', '#FFFFFF');
+    resetShadow();
+    drawLegs(s * 0.24, C_COBALT, '#FF4757', '#FFB020');
+    ctx.restore();
+  }
+
+  // Reusable Authentic Rounded Arc Browser Window Shell!
+  function drawArcShell(wx, wy, ww, wh, frameColA, frameColB, sidebarW, dark = false, opts = {}) {
+    ctx.save();
+    ctx.shadowColor = dark ? 'rgba(0,0,0,0.48)' : 'rgba(20,24,48,0.18)';
+    ctx.shadowBlur = 52; ctx.shadowOffsetY = 22;
+    roundRect(wx, wy, ww, wh, 24);
+    const fg = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
+    fg.addColorStop(0.0, frameColA);
+    fg.addColorStop(1.0, frameColB);
+    ctx.fillStyle = fg; ctx.fill();
+    ctx.strokeStyle = dark ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.72)';
+    ctx.lineWidth = 2; ctx.stroke();
+    resetShadow();
+
+    // Clip interior cleanly inside rounded Arc window!
+    roundRect(wx, wy, ww, wh, 24); ctx.clip();
+
+    // Left Sidebar Chrome (Traffic Lights + URL pill + 4 Favorite Tiles + Pinned Tabs + Space Bar)
+    if (sidebarW > 24) {
+      const sx = wx + 18, sw = sidebarW - 26;
+      // macOS Traffic lights
+      const dots = ['#FF5F56', '#FFBD2E', '#27C93F'];
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath(); ctx.arc(sx + 10 + i * 20, wy + 24, 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = dots[i]; ctx.fill();
+      }
+      // Subtle translucent URL bar
+      roundRect(sx, wy + 48, sw, 38, 10);
+      ctx.fillStyle = dark ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.52)'; ctx.fill();
+      ctx.fillStyle = dark ? 'rgba(255,255,255,0.72)' : 'rgba(21,22,27,0.68)';
+      ctx.font = `600 14px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(opts.url || 'arc.net / studio', sx + 14, wy + 68);
+
+      // 2x2 Pinned Favorite Icon Tiles!
+      const favs = [
+        { ch: 'M', col: '#EA4335' },
+        { ch: 'C', col: '#0D99FF' },
+        { ch: 'N', col: '#111111' },
+        { ch: 'L', col: '#5E6AD2' }
+      ];
+      const fw = (sw - 10) * 0.5;
+      for (let i = 0; i < 4; i++) {
+        const fx = sx + (i % 2) * (fw + 10), fy = wy + 102 + Math.floor(i / 2) * 56;
+        roundRect(fx, fy, fw, 46, 12);
+        ctx.fillStyle = dark ? 'rgba(255,255,255,0.11)' : 'rgba(255,255,255,0.56)'; ctx.fill();
+        ctx.beginPath(); ctx.arc(fx + fw * 0.5, fy + 23, 12, 0, Math.PI * 2);
+        ctx.fillStyle = favs[i].col; ctx.fill();
+        ctx.fillStyle = '#FFFFFF'; ctx.font = `800 12px ${SANS}`; ctx.textAlign = 'center';
+        ctx.fillText(favs[i].ch, fx + fw * 0.5, fy + 23.5);
+      }
+
+      // Space Header Label
+      ctx.fillStyle = dark ? 'rgba(255,255,255,0.55)' : 'rgba(21,22,27,0.52)';
+      ctx.font = `700 13px ${MONO}`; ctx.textAlign = 'left';
+      ctx.fillText(opts.spaceName || '✦  PERSONAL SPACE', sx + 6, wy + 236);
+
+      // Custom sidebar tabs callback or default clean tabs
+      if (opts.drawTabs) {
+        opts.drawTabs(sx, wy + 258, sw);
+      } else {
+        const tabs = opts.tabs || ['Japandi Studio Guide', 'Q4 Launch Roadmap', 'Typography Moodboard', 'Linear Sprint #42'];
+        const activeTab = opts.activeTab ?? 0;
+        for (let i = 0; i < tabs.length; i++) {
+          const ty = wy + 258 + i * 44;
+          if (i === activeTab) {
+            roundRect(sx, ty, sw, 38, 10);
+            ctx.fillStyle = dark ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.88)'; ctx.fill();
+          }
+          ctx.fillStyle = dark ? '#FFFFFF' : C_INK;
+          ctx.font = `${i === activeTab ? 700 : 500} 15px ${SANS}`;
+          ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          ctx.fillText(tabs[i], sx + 14, ty + 19.5);
+        }
+      }
+
+      // Bottom Space Switcher Icons
+      const spIcons = ['☀', '💼', '🎨', '🌙'];
+      const spAct = opts.spaceIdx ?? 0;
+      for (let i = 0; i < 4; i++) {
+        const ix = sx + 22 + i * (sw / 4), iy = wy + wh - 28;
+        if (i === spAct) {
+          ctx.beginPath(); ctx.arc(ix, iy, 16, 0, Math.PI * 2);
+          ctx.fillStyle = dark ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.85)'; ctx.fill();
+        }
+        ctx.font = `16px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(spIcons[i], ix, iy + 1);
+      }
+    }
+
+    // Inner Rounded Content Viewport(s)
+    const pad = 12;
+    const vx = wx + sidebarW + (sidebarW > 24 ? 4 : pad);
+    const vy = wy + pad;
+    const vw = ww - (vx - wx) - pad;
+    const vh = wh - pad * 2;
+    if (opts.drawContent) {
+      opts.drawContent(vx, vy, vw, vh);
+    } else {
+      roundRect(vx, vy, vw, vh, 16);
+      ctx.fillStyle = dark ? '#12131C' : '#FFFFFF'; ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Clean Editorial Japandi Article Webpage Renderer (inside Arc viewport!)
+  function drawStudioWebpage(vx, vy, vw, vh, dark = false, boost = null) {
+    ctx.save();
+    roundRect(vx, vy, vw, vh, 16);
+    ctx.fillStyle = boost ? boost.bg : (dark ? '#12131C' : '#FFFFFF');
+    ctx.fill();
+    ctx.clip();
+
+    const ink = boost ? boost.ink : (dark ? '#FFFFFF' : C_INK);
+    const acc = boost ? boost.acc : C_COBALT;
+    const fontH = boost && boost.serif ? SERIF : SANS;
+
+    // Top mini nav
+    ctx.fillStyle = ink; ctx.font = `800 18px ${fontH}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(boost ? 'THE GAZETTE' : 'KINFOLK STUDIO', vx + 44, vy + 46);
+    ctx.fillStyle = acc; ctx.font = `700 14px ${MONO}`; ctx.textAlign = 'right';
+    ctx.fillText('ISSUE 42 · ARCHIVE', vx + vw - 44, vy + 46);
+
+    // Architectural Hero Banner inside webpage
+    const bh = Math.min(310, vh * 0.42);
+    roundRect(vx + 44, vy + 84, vw - 88, bh, 18);
+    const hg = ctx.createLinearGradient(vx + 44, vy + 84, vx + vw - 44, vy + 84 + bh);
+    hg.addColorStop(0, boost ? boost.gradA : '#E9EEF9');
+    hg.addColorStop(1, boost ? boost.gradB : '#F9E6DC');
+    ctx.fillStyle = hg; ctx.fill();
+
+    // Minimalist sunlit architectural arches illustration inside hero card!
+    ctx.fillStyle = acc; ctx.globalAlpha = 0.16;
+    for (let k = 0; k < 3; k++) {
+      const ax = vx + 130 + k * Math.min(240, (vw - 260) * 0.45);
+      ctx.beginPath(); ctx.arc(ax, vy + 84 + bh * 0.55, 68, Math.PI, 0);
+      ctx.lineTo(ax + 68, vy + 84 + bh); ctx.lineTo(ax - 68, vy + 84 + bh); ctx.closePath(); ctx.fill();
+    }
+    ctx.globalAlpha = 1.0;
+
+    // Responsive Headline + Editorial Body (zero clipping even in narrow 37% Split View!)
+    const narrow = vw < 760;
+    const padX = narrow ? 28 : 44;
+    const ty = vy + (narrow ? 116 : 124) + bh;
+    ctx.fillStyle = ink;
+    ctx.font = `800 ${narrow ? 34 : 54}px ${fontH}`;
+    ctx.textAlign = 'left';
+    if (narrow) {
+      ctx.fillText(boost ? 'Design that breathes.' : 'Calm spaces for', vx + padX, ty);
+      if (!boost) ctx.fillText('deep focus.', vx + padX, ty + 40);
+    } else {
+      ctx.fillText(boost ? 'Design that breathes.' : 'Calm spaces for deep focus.', vx + padX, ty);
+    }
+
+    ctx.fillStyle = dark ? 'rgba(255,255,255,0.62)' : 'rgba(21,22,27,0.62)';
+    ctx.font = `500 ${narrow ? 16 : 21}px ${SANS}`;
+    ctx.fillText(
+      narrow ? 'Spaces & Split View shaped for focus.' : 'Spaces, Split View, and tactile tools shaped around how you think.',
+      vx + padX, ty + (narrow ? 82 : 60)
+    );
+
+    // Two clean responsive content cards at bottom
+    const cardGap = narrow ? 14 : 24;
+    const cw = (vw - padX * 2 - cardGap) * 0.5, cy = ty + (narrow ? 118 : 110);
+    for (let i = 0; i < 2; i++) {
+      roundRect(vx + padX + i * (cw + cardGap), cy, cw, narrow ? 132 : 160, 16);
+      ctx.fillStyle = dark ? 'rgba(255,255,255,0.06)' : (boost ? 'rgba(0,0,0,0.05)' : '#F5F6FA');
+      ctx.fill();
+      ctx.fillStyle = acc; ctx.font = `700 ${narrow ? 12 : 14}px ${MONO}`;
+      ctx.fillText(i === 0 ? '01 / SPACES' : '02 / BOOSTS', vx + padX + 18 + i * (cw + cardGap), cy + 36);
+      ctx.fillStyle = ink; ctx.font = `700 ${narrow ? 18 : 24}px ${fontH}`;
+      ctx.fillText(
+        narrow ? (i === 0 ? 'Work & play apart.' : 'Remix any site.') : (i === 0 ? 'Keep work & play apart.' : 'Remix any site live.'),
+        vx + padX + 18 + i * (cw + cardGap), cy + (narrow ? 76 : 88)
+      );
+    }
+
+    // Optional annoying popup ad banner for Shot 10 (Arc Boosts Zap Eraser!)
+    if (boost && boost.showAd) {
+      const ax = vx + vw - 390, ay = vy + vh - 210;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.20)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
+      roundRect(ax, ay, 340, 156, 16);
+      ctx.fillStyle = '#FFE4E6'; ctx.fill();
+      ctx.strokeStyle = '#E11D48'; ctx.lineWidth = 3; ctx.stroke();
+      resetShadow();
+      ctx.fillStyle = '#9F1239'; ctx.font = `800 18px ${MONO}`; ctx.textAlign = 'left';
+      ctx.fillText('⚠  POPUP AD BANNER', ax + 24, ay + 42);
+      ctx.fillStyle = '#111'; ctx.font = `600 17px ${SANS}`;
+      ctx.fillText('Subscribe to 47 newsletters!', ax + 24, ay + 84);
+      roundRect(ax + 24, ay + 106, 150, 32, 8); ctx.fillStyle = '#E11D48'; ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 14px ${SANS}`; ctx.textAlign = 'center';
+      ctx.fillText('SIGN UP NOW', ax + 99, ay + 122);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOTS 1 & 2 (0.00 - 4.70s): 1:1 "GOODBYE TAB CHAOS." (thumb_rgZbsYZ9dwo.jpg!)
+  // =========================================================================
+  function renderShot1And2TabChaos(t) {
+    ctx.fillStyle = '#E5E7EB'; ctx.fillRect(0, 0, W, H);
+    const tabs = [
+      { ic: 'in', col: '#0A66C2', txt: 'LinkedIn (24)' },
+      { ic: 'G',  col: '#EA4335', txt: 'Gmail - Inbox' },
+      { ic: 'F',  col: '#A259FF', txt: 'Figma - Final_v9' },
+      { ic: 'N',  col: '#111111', txt: 'Notion - Docs' },
+      { ic: '▶',  col: '#FF0000', txt: 'YouTube (12)' },
+      { ic: '⚡', col: '#10A37F', txt: 'ChatGPT - Thread' },
+      { ic: 'G',  col: '#181717', txt: 'GitHub PR #842' },
+      { ic: 'X',  col: '#000000', txt: 'X / Home Feed' },
+      { ic: 'S',  col: '#E01E5A', txt: 'Slack - #general' }
+    ];
+
+    // 6 claustrophobic jittering rows of legacy browser tabs!
+    const freeze = t >= S2;
+    const rowH = 180;
+    for (let r = 0; r < 6; r++) {
+      const dir = (r % 2 === 0) ? 1 : -1;
+      const shift = freeze ? (r * 45) : (t * (140 + r * 24) * dir);
+      const y = r * rowH;
+      ctx.fillStyle = (r % 2 === 0) ? '#DEE1E6' : '#E8EAED';
+      ctx.fillRect(0, y, W, rowH);
+      ctx.fillStyle = '#C4C7CC'; ctx.fillRect(0, y + rowH - 3, W, 3);
+
+      for (let c = -2; c < 11; c++) {
+        const tb = tabs[(Math.abs(c + r * 3)) % tabs.length];
+        const tw = 230;
+        const tx = ((c * tw + shift) % (tw * 11) + tw * 11) % (tw * 11) - tw;
+        const active = (c + r) % 5 === 0;
+        if (active) {
+          roundRect(tx + 4, y + 26, tw - 8, rowH - 26, 18);
+          ctx.fillStyle = '#FFFFFF'; ctx.fill();
+        } else {
+          ctx.fillStyle = 'rgba(0,0,0,0.16)';
+          ctx.fillRect(tx + tw - 2, y + 48, 2, rowH - 80);
+        }
+        // Favicon badge + truncated text + close X
+        roundRect(tx + 22, y + 72, 34, 34, 8);
+        ctx.fillStyle = tb.col; ctx.fill();
+        ctx.fillStyle = '#FFFFFF'; ctx.font = `800 17px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(tb.ic, tx + 39, y + 90);
+        ctx.fillStyle = '#1F2937'; ctx.font = `600 21px ${SANS}`; ctx.textAlign = 'left';
+        ctx.fillText(tb.txt.slice(0, 10), tx + 68, y + 90);
+        ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.font = `600 20px ${SANS}`; ctx.textAlign = 'right';
+        ctx.fillText('×', tx + tw - 18, y + 90);
+      }
+    }
+
+    // At t = 3.00s (FIRST IMPACT -13.9 dB!): Electric Arc Cobalt Banner SLAMS across the chaos!
+    if (t >= S2) {
+      const lt = t - S2;
+      const p = easeOutBack(clamp(lt / 0.34, 0, 1));
+      ctx.save();
+      ctx.translate(W * 0.5, H * 0.5);
+      ctx.scale(1.0, p);
+      ctx.fillStyle = C_COBALT;
+      ctx.fillRect(-W * 0.5, -148, W, 296);
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `900 144px ${SANS}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('Goodbye Tab Chaos.', 0, 4);
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // SHOT 3 (4.70 - 7.00s): ELASTIC VACUUM -> SERENE ROUNDED ARC WINDOW + SIDEBAR!
+  // =========================================================================
+  function renderShot3SereneWindow(t) {
+    const lt = t - S3;
+    const pop = easeOutBack(clamp(lt / 0.65, 0, 1));
+    const sbOpen = easeInOutCubic(clamp((lt - 0.55) / 0.72, 0, 1));
+    const sbW = lerp(18, 286, sbOpen);
+
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5);
+    ctx.scale(lerp(0.76, 1.0, pop), lerp(0.76, 1.0, pop));
+    ctx.translate(-W * 0.5, -H * 0.5);
+    drawArcShell(110, 74, W - 220, H - 148, '#C9D3FF', '#E9DEFF', sbW, false, {
+      spaceName: '✦  PERSONAL SPACE',
+      url: 'kinfolk.studio / calm-spaces',
+      drawContent: (vx, vy, vw, vh) => drawStudioWebpage(vx, vy, vw, vh, false)
+    });
+    ctx.restore();
+
+    // Floating tactile shortcut pill "⌘ S  Collapsible Sidebar"
+    if (lt > 0.50) {
+      const tp = easeOutBack(clamp((lt - 0.50) / 0.32, 0, 1));
+      ctx.save(); ctx.translate(W * 0.5, H - 40); ctx.scale(tp, tp);
+      roundRect(-170, -24, 340, 48, 24);
+      ctx.fillStyle = 'rgba(21,22,27,0.88)'; ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 17px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('⌘ S   Elastic Sidebar', 0, 1);
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // SHOT 4 (7.00 - 9.80s): MACRO ⌘ T COMMAND BAR (1:1 sb_LJQsAOon6og_valid.jpg!)
+  // =========================================================================
+  function renderShot4CmdBar(t) {
+    const lt = t - S4;
+    drawArcShell(110, 74, W - 220, H - 148, '#C9D3FF', '#E9DEFF', 286, false, {
+      drawContent: (vx, vy, vw, vh) => drawStudioWebpage(vx, vy, vw, vh, false)
+    });
+
+    // Soft glass backdrop scrim
+    ctx.fillStyle = 'rgba(18, 20, 36, 0.34)'; ctx.fillRect(0, 0, W, H);
+
+    const p = easeOutBack(clamp(lt / 0.36, 0, 1));
+    const cw = 980, ch = 430;
+    const cx = (W - cw) * 0.5, cy = (H - ch) * 0.5 - 10;
+
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5);
+    ctx.scale(lerp(0.88, 1.0, p), lerp(0.88, 1.0, p));
+    ctx.translate(-W * 0.5, -H * 0.5);
+
+    ctx.shadowColor = 'rgba(15,20,45,0.28)'; ctx.shadowBlur = 54; ctx.shadowOffsetY = 24;
+    roundRect(cx, cy, cw, ch, 26);
+    ctx.fillStyle = 'rgba(255,255,255,0.97)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(91,107,255,0.35)'; ctx.lineWidth = 2.5; ctx.stroke();
+    resetShadow();
+
+    // Live typing inside macro Command Bar!
+    const query = 'japandi studio';
+    const typed = Math.floor(clamp((lt - 0.35) / 1.15, 0, 1) * query.length);
+    ctx.fillStyle = C_PERI; ctx.font = `700 34px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('🔍', cx + 38, cy + 62);
+    ctx.fillStyle = C_INK; ctx.font = `600 40px ${SANS}`;
+    const shown = query.slice(0, typed);
+    ctx.fillText(shown, cx + 96, cy + 62);
+    if (Math.floor(lt * 5) % 2 === 0) {
+      ctx.fillStyle = C_PERI;
+      ctx.fillRect(cx + 100 + ctx.measureText(shown).width, cy + 36, 3.5, 52);
+    }
+
+    // ⌘ T Badge top-right
+    roundRect(cx + cw - 110, cy + 38, 76, 44, 12);
+    ctx.fillStyle = '#EEF0FF'; ctx.fill();
+    ctx.fillStyle = C_PERI; ctx.font = `700 20px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText('⌘ T', cx + cw - 72, cy + 61);
+
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(cx + 24, cy + 114); ctx.lineTo(cx + cw - 24, cy + 114); ctx.stroke();
+
+    // Suggestions list — cursor glides onto Row 1 and physically clicks it at lt = 2.05s!
+    const rows = [
+      { tag: 'SWITCH TO TAB', txt: 'japandi studio — Architecture & Light', bg: C_PERI },
+      { tag: 'GOOGLE SEARCH', txt: 'japandi studio interior moodboard',     bg: '#9CA3AF' },
+      { tag: 'ASK ARC MAX',   txt: 'Summarize japandi design principles ✦', bg: '#9CA3AF' }
+    ];
+    const clickAge = lt - 2.05;
+    const dip = (clickAge >= -0.05 && clickAge < 0.14) ? Math.sin(((clickAge + 0.05) / 0.19) * Math.PI) : 0;
+    for (let i = 0; i < 3; i++) {
+      const ry = cy + 136 + i * 90;
+      const isHit = (i === 0);
+      roundRect(cx + 22, ry, cw - 44, 76, 16);
+      ctx.fillStyle = isHit ? (clickAge >= 0 ? C_COBALT : C_PERI) : '#F5F6FA';
+      ctx.fill();
+      ctx.fillStyle = isHit ? '#FFFFFF' : C_INK;
+      ctx.font = `700 26px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText(rows[i].txt, cx + 48, ry + 39);
+      ctx.fillStyle = isHit ? 'rgba(255,255,255,0.82)' : 'rgba(21,22,27,0.45)';
+      ctx.font = `700 14px ${MONO}`; ctx.textAlign = 'right';
+      ctx.fillText(rows[i].tag, cx + cw - 48, ry + 39);
+    }
+    ctx.restore();
+
+    const cm = easeInOutCubic(clamp((lt - 1.25) / 0.72, 0, 1));
+    const curX = lerp(cx + 680, cx + 620, cm), curY = lerp(cy + 360, cy + 178, cm);
+    drawClickRipple(cx + 620, cy + 178, clickAge, C_COBALT);
+    drawCursor(curX, curY, dip);
+  }
+
+  // =========================================================================
+  // SHOT 5 (9.80 - 13.40s — GROOVE DROP!): CAUSAL SPLIT VIEW DRAG & DIVIDER!
+  // =========================================================================
+  function renderShot5SplitView(t) {
+    const lt = t - S5; // 0.00 -> 3.60s
+    // Phase 1 (0..1.40s): Cursor grabs "Moodboard" tab from sidebar & drags onto right half -> glowing Split Drop Zone!
+    // Phase 2 (1.40..3.60s): Dropped! 50/50 Split View snaps open -> cursor grabs center divider and slides 50% -> 36% -> 50%!
+    const dropped = lt >= 1.40;
+    const dragP = easeInOutCubic(clamp((lt - 0.20) / 1.15, 0, 1));
+    const slideCycle = Math.sin(clamp((lt - 1.90) / 1.50, 0, 1) * Math.PI);
+    const splitRatio = lerp(0.50, 0.37, slideCycle);
+
+    const wx = 110, wy = 74, ww = W - 220, wh = H - 148, sbW = 286;
+    const vx0 = wx + sbW + 4, vy0 = wy + 12, vw0 = ww - sbW - 16, vh0 = wh - 24;
+
+    drawArcShell(wx, wy, ww, wh, '#C9D3FF', '#E9DEFF', sbW, false, {
+      spaceName: '✦  PERSONAL SPACE',
+      activeTab: dropped ? 0 : 2,
+      drawContent: (vx, vy, vw, vh) => {
+        if (!dropped) {
+          drawStudioWebpage(vx, vy, vw, vh, false);
+          // Glowing Blue Right-Half Split View Drop Zone lighting up as cursor drags tab over!
+          if (dragP > 0.35) {
+            const dzA = smoothstep(0.35, 0.72, dragP);
+            ctx.save(); ctx.globalAlpha = dzA;
+            roundRect(vx + vw * 0.5 + 8, vy + 8, vw * 0.5 - 16, vh - 16, 16);
+            ctx.fillStyle = 'rgba(13, 77, 255, 0.14)'; ctx.fill();
+            ctx.strokeStyle = C_COBALT; ctx.lineWidth = 3.5; ctx.setLineDash([12, 8]); ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = C_COBALT; ctx.font = `800 32px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText('Drop for Split View', vx + vw * 0.75, vy + vh * 0.5);
+            ctx.restore();
+          }
+        } else {
+          // Live Elastic Split View!
+          const gap = 14;
+          const lw = (vw - gap) * splitRatio;
+          const rw = vw - gap - lw;
+          drawStudioWebpage(vx, vy, lw, vh, false);
+
+          // Right Split Pane: Tactile Visual Moodboard Grid!
+          const rx = vx + lw + gap;
+          ctx.save();
+          roundRect(rx, vy, rw, vh, 16);
+          ctx.fillStyle = '#FAF8F4'; ctx.fill(); ctx.clip();
+          ctx.fillStyle = C_INK; ctx.font = `800 28px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          ctx.fillText('Typography Moodboard', rx + 32, vy + 46);
+          const sws = [C_PERI, C_APRI, C_SAGE, C_PINK, '#F6C445', C_COBALT];
+          const gw = (rw - 84) * 0.5, gh = 220;
+          for (let i = 0; i < 6; i++) {
+            const gx = rx + 32 + (i % 2) * (gw + 20), gy = vy + 92 + Math.floor(i / 2) * (gh + 20);
+            roundRect(gx, gy, gw, gh, 18);
+            ctx.fillStyle = sws[i]; ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = `800 18px ${MONO}`;
+            ctx.fillText(`TILE 0${i + 1}`, gx + 20, gy + 34);
+          }
+          ctx.restore();
+
+          // Glowing Center Elastic Divider Pill!
+          const divX = vx + lw + gap * 0.5;
+          roundRect(divX - 4, vy + vh * 0.5 - 42, 8, 84, 4);
+          ctx.fillStyle = C_COBALT; ctx.fill();
+        }
+      }
+    });
+
+    // Cursor physically dragging ghost Tab Card -> dropping -> grabbing Center Divider!
+    if (!dropped) {
+      const cx = lerp(wx + 140, vx0 + vw0 * 0.72, dragP);
+      const cy = lerp(wy + 365, vy0 + vh0 * 0.45, dragP);
+      // Floating translucent dragged tab pill right under cursor!
+      ctx.save();
+      ctx.shadowColor = 'rgba(13,77,255,0.22)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 10;
+      roundRect(cx - 120, cy - 26, 240, 52, 14);
+      ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.fill();
+      ctx.strokeStyle = C_COBALT; ctx.lineWidth = 2.5; ctx.stroke();
+      resetShadow();
+      ctx.fillStyle = C_INK; ctx.font = `700 16px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🎨  Typography Moodboard', cx, cy + 1);
+      ctx.restore();
+      drawCursor(cx + 12, cy + 8, 0.4);
+    } else {
+      const divX = vx0 + (vw0 - 14) * splitRatio + 7;
+      const gp = easeInOutCubic(clamp((lt - 1.40) / 0.48, 0, 1));
+      const cx = lerp(vx0 + vw0 * 0.72, divX, gp);
+      const cy = lerp(vy0 + vh0 * 0.45, vy0 + vh0 * 0.50, gp);
+      drawClickRipple(vx0 + vw0 * 0.72, vy0 + vh0 * 0.45, lt - 1.40, C_COBALT);
+      drawCursor(cx, cy, lt >= 1.90 ? 0.35 : 0);
+    }
+  }
+
+  // =========================================================================
+  // SHOT 6 (13.40 - 15.20s): EDITORIAL WARM SERIF INTERSTITIAL!
+  // =========================================================================
+  function renderShot6SerifCard(t) {
+    const lt = t - S6;
+    ctx.fillStyle = C_CREAM; ctx.fillRect(0, 0, W, H);
+    const p = easeOutExpo(clamp(lt / 0.52, 0, 1));
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5 + lerp(26, 0, p));
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    drawArcEmblem(0, -172, 92, easeOutBack(clamp(lt / 0.45, 0, 1)));
+    ctx.fillStyle = C_INK; ctx.font = `700 108px ${SERIF}`;
+    ctx.fillText('A calmer place to think.', 0, 10);
+    roundRect(-240, 102, 480, 48, 24);
+    ctx.fillStyle = C_COBALT; ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 18px ${MONO}`;
+    ctx.fillText('SPACES  ·  SIDEBAR  ·  SPLIT VIEW', 0, 127);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 7 (15.20 - 18.50s): 1:1 OFFICIAL ARC THEME COLOR WHEEL (sb_n5Vwrj1gEWs_valid.jpg!)
+  // Cursor physically orbits the glowing orb dot -> whole Arc window gradient morphs live!
+  // =========================================================================
+  function renderShot7ColorWheel(t) {
+    const lt = t - S7; // 0.00 -> 3.30s
+    const u = easeInOutCubic(clamp((lt - 0.25) / 2.65, 0, 1));
+    // Smooth live color transition: Periwinkle -> Matcha Sage -> Warm Apricot -> Sunset Rose!
+    let colA, colB, spName;
+    if (u < 0.33) {
+      const k = u / 0.33;
+      colA = lerpColor('#C4CEFF', '#B8ECCE', k);
+      colB = lerpColor('#E4D8FF', '#DDF7B8', k);
+      spName = '✦  PERSONAL → STUDIO';
+    } else if (u < 0.66) {
+      const k = (u - 0.33) / 0.33;
+      colA = lerpColor('#B8ECCE', '#FFD3B6', k);
+      colB = lerpColor('#DDF7B8', '#FFAAA5', k);
+      spName = '✦  STUDIO → WORK';
+    } else {
+      const k = (u - 0.66) / 0.34;
+      colA = lerpColor('#FFD3B6', '#F8C8EB', k);
+      colB = lerpColor('#FFAAA5', '#C4D7FF', k);
+      spName = '✦  CUSTOM SPACE THEME';
+    }
+
+    drawArcShell(110, 74, W - 220, H - 148, colA, colB, 286, false, {
+      spaceName: spName,
+      drawContent: (vx, vy, vw, vh) => drawStudioWebpage(vx, vy, vw, vh, false)
+    });
+
+    // Floating Frosted Glass Arc Theme Color Wheel Popover (1:1 sb_n5Vwrj1gEWs_valid.jpg bottom-right!)
+    const px = 1150, py = 210, pw = 450, ph = 560;
+    ctx.save();
+    ctx.shadowColor = 'rgba(15,20,45,0.22)'; ctx.shadowBlur = 46; ctx.shadowOffsetY = 20;
+    roundRect(px, py, pw, ph, 28);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = 1.5; ctx.stroke();
+    resetShadow();
+
+    ctx.fillStyle = C_INK; ctx.font = `700 24px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Edit Space Theme', px + 34, py + 48);
+
+    // Interactive Frosted Color Field Square
+    const fx = px + 34, fy = py + 88, fw = pw - 68, fh = 340;
+    roundRect(fx, fy, fw, fh, 20);
+    const fg = ctx.createLinearGradient(fx, fy, fx + fw, fy + fh);
+    fg.addColorStop(0, colA); fg.addColorStop(1, colB);
+    ctx.fillStyle = fg; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = 1.5; ctx.stroke();
+
+    // Orbiting Glowing Primary Color Node dragged directly by cursor!
+    const ang = lerp(-2.2, 2.4, u);
+    const dotX = fx + fw * 0.5 + Math.cos(ang) * 112;
+    const dotY = fy + fh * 0.5 + Math.sin(ang) * 96;
+    // Secondary harmony dots following softly
+    for (const [ox, oy, r] of [[-52, 48, 18], [58, -44, 14]]) {
+      ctx.beginPath(); ctx.arc(fx + fw * 0.5 + ox, fy + fh * 0.5 + oy, r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.68)'; ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(dotX, dotY, 26, 0, Math.PI * 2);
+    ctx.fillStyle = colA; ctx.fill();
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 5; ctx.stroke();
+
+    // Bottom Palette Swatch Dots Row (1:1 Arc UI!)
+    const swatches = [C_PERI, C_SAGE, C_APRI, C_PINK, '#F5B700', '#6366F1', '#111114'];
+    for (let i = 0; i < swatches.length; i++) {
+      const sx = fx + 26 + i * 54, sy = py + 484;
+      ctx.beginPath(); ctx.arc(sx, sy, 16, 0, Math.PI * 2);
+      ctx.fillStyle = swatches[i]; ctx.fill();
+      if (i === Math.min(3, Math.floor(u * 4))) {
+        ctx.strokeStyle = C_INK; ctx.lineWidth = 3; ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    drawCursor(dotX + 6, dotY + 6, 0.35);
+  }
+
+  // =========================================================================
+  // SHOT 8 (18.50 - 21.80s): LITTLE ARC PEEK MODAL -> EXPAND INTO FULL TAB!
+  // =========================================================================
+  function renderShot8Peek(t) {
+    const lt = t - S8; // 0.00 -> 3.30s
+    const expP = easeInOutCubic(clamp((lt - 1.95) / 0.65, 0, 1));
+    const popP = easeOutBack(clamp(lt / 0.42, 0, 1));
+    const clickAge = lt - 1.90;
+    const dip = (clickAge >= -0.05 && clickAge < 0.14) ? Math.sin(((clickAge + 0.05) / 0.19) * Math.PI) : 0;
+
+    drawArcShell(110, 74, W - 220, H - 148, '#B8ECCE', '#DDF7B8', 286, false, {
+      spaceName: '🎨  STUDIO SPACE',
+      spaceIdx: 2,
+      drawContent: (vx, vy, vw, vh) => drawStudioWebpage(vx, vy, vw, vh, false)
+    });
+
+    // Translucent backdrop dimming while Peek modal floats
+    ctx.fillStyle = `rgba(18,22,30,${(0.32 * (1 - expP)).toFixed(3)})`;
+    ctx.fillRect(110, 74, W - 220, H - 148);
+
+    // Little Arc Floating Peek Card seamlessly morphing into Full Rounded Tab!
+    const px = lerp(490, 400, expP);
+    const py = lerp(170, 86, expP);
+    const pw = lerp(1020, W - 522, expP);
+    const ph = lerp(740, H - 172, expP);
+
+    ctx.save();
+    ctx.translate(px + pw * 0.5, py + ph * 0.5);
+    ctx.scale(popP, popP);
+    ctx.translate(-(px + pw * 0.5), -(py + ph * 0.5));
+    ctx.shadowColor = 'rgba(0,0,0,0.28)'; ctx.shadowBlur = 54; ctx.shadowOffsetY = 24;
+    roundRect(px, py, pw, ph, 22);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    resetShadow();
+
+    // Peek Header Bar with clickable "↗ Expand to Tab" button!
+    roundRect(px, py, pw, 60, 22);
+    ctx.fillStyle = '#F6F7FA'; ctx.fill();
+    ctx.fillStyle = C_SAGE; ctx.font = `700 16px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(expP > 0.5 ? '●  STUDIO SPACE  /  PEEK EXPANDED' : '✦  ARC PEEK  ·  QUICK PREVIEW', px + 28, py + 31);
+
+    const bx = px + pw - 200, by = py + 13;
+    if (expP < 0.85) {
+      roundRect(bx, by, 174, 34, 10);
+      ctx.fillStyle = clickAge >= 0 ? C_SAGE : C_INK; ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 14px ${SANS}`; ctx.textAlign = 'center';
+      ctx.fillText('↗  Expand to Tab', bx + 87, by + 17.5);
+    }
+
+    // Crisp Preview Article Content inside Peek
+    ctx.fillStyle = C_INK; ctx.font = `800 54px ${SERIF}`; ctx.textAlign = 'left';
+    ctx.fillText('Peek without losing your flow.', px + 56, py + 150);
+    ctx.fillStyle = 'rgba(21,22,27,0.62)'; ctx.font = `500 24px ${SANS}`;
+    ctx.fillText('Preview links in a crisp floating card. Keep it with one click, or dismiss.', px + 56, py + 216);
+
+    roundRect(px + 56, py + 276, pw - 112, ph - 332, 18);
+    const pg = ctx.createLinearGradient(px, py + 276, px + pw, py + ph);
+    pg.addColorStop(0, '#D7F2E4'); pg.addColorStop(1, '#DCE3FF');
+    ctx.fillStyle = pg; ctx.fill();
+    ctx.restore();
+
+    if (lt < 2.5) {
+      const cm = easeInOutCubic(clamp((lt - 0.85) / 0.95, 0, 1));
+      const curX = lerp(px + pw - 360, bx + 88, cm);
+      const curY = lerp(py + 240, by + 18, cm);
+      drawClickRipple(bx + 88, by + 18, clickAge, C_SAGE);
+      drawCursor(curX, curY, dip);
+    }
+  }
+
+  // =========================================================================
+  // SHOT 9 (21.80 - 25.20s): ARC MAX — CLICK "✦ TIDY TABS" AUTO-GROUPING!
+  // =========================================================================
+  function renderShot9TidyTabs(t) {
+    const lt = t - S9; // 0.00 -> 3.40s
+    const tidied = lt >= 1.30;
+    const tidyP = easeOutBack(clamp((lt - 1.30) / 0.55, 0, 1));
+    const clickAge = lt - 1.30;
+    const dip = (clickAge >= -0.05 && clickAge < 0.14) ? Math.sin(((clickAge + 0.05) / 0.19) * Math.PI) : 0;
+
+    const wx = 110, wy = 74, ww = W - 220, wh = H - 148, sbW = 360;
+    const btnX = wx + 220, btnY = wy + 222;
+
+    drawArcShell(wx, wy, ww, wh, '#FFD6BA', '#FFE9D6', sbW, false, {
+      spaceName: '💼  WORK SPACE',
+      spaceIdx: 1,
+      drawTabs: (sx, sy, sw) => {
+        // Real clickable "✦ Tidy" button right beside TODAY divider!
+        roundRect(sx + sw - 118, sy - 38, 114, 30, 15);
+        ctx.fillStyle = tidied ? C_APRI : 'rgba(255,255,255,0.88)'; ctx.fill();
+        ctx.fillStyle = tidied ? '#FFFFFF' : C_APRI;
+        ctx.font = `800 13px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(tidied ? '✓ Tidied' : '✦ Tidy Tabs', sx + sw - 61, sy - 22.5);
+
+        if (!tidied) {
+          const messy = ['Flight SFO → TYO', 'Linear Sprint #42', 'Shibuya Hotel', 'Figma UI3 Spec', 'Ramen Guide Map', 'Q4 Launch Deck', 'API Latency Docs'];
+          for (let i = 0; i < messy.length; i++) {
+            const ty = sy + 10 + i * 48;
+            roundRect(sx, ty, sw, 40, 10);
+            ctx.fillStyle = 'rgba(255,255,255,0.58)'; ctx.fill();
+            ctx.fillStyle = C_INK; ctx.font = `600 16px ${SANS}`; ctx.textAlign = 'left';
+            ctx.fillText(messy[i], sx + 16, ty + 20.5);
+          }
+        } else {
+          // Spring-grouped clean Arc Folders!
+          const groups = [
+            { title: '✈  TOKYO TRIP (3)', col: C_APRI, items: ['Flight SFO → TYO', 'Shibuya Hotel', 'Ramen Guide Map'] },
+            { title: '✦  PRODUCT SPRINT (3)', col: C_COBALT, items: ['Linear Sprint #42', 'Figma UI3 Spec', 'Q4 Launch Deck'] }
+          ];
+          let cy = sy + 12;
+          for (let g = 0; g < groups.length; g++) {
+            const gr = groups[g];
+            ctx.save(); ctx.globalAlpha = clamp(tidyP * 1.4, 0, 1);
+            ctx.fillStyle = gr.col; ctx.font = `800 14px ${MONO}`; ctx.textAlign = 'left';
+            ctx.fillText(gr.title, sx + 8, cy + 12);
+            cy += 34;
+            for (const it of gr.items) {
+              roundRect(sx + 10, cy, sw - 10, 40, 10);
+              ctx.fillStyle = 'rgba(255,255,255,0.86)'; ctx.fill();
+              ctx.fillStyle = C_INK; ctx.font = `600 16px ${SANS}`;
+              ctx.fillText(it, sx + 26, cy + 20.5);
+              cy += 46;
+            }
+            cy += 18;
+            ctx.restore();
+          }
+        }
+      },
+      drawContent: (vx, vy, vw, vh) => drawStudioWebpage(vx, vy, vw, vh, false)
+    });
+
+    // Cursor glides onto "✦ Tidy Tabs" and physically clicks at lt = 1.30s!
+    const cm = easeInOutCubic(clamp((lt - 0.35) / 0.85, 0, 1));
+    const tx = wx + sbW - 68, ty = wy + 235;
+    drawClickRipple(tx, ty, clickAge, C_APRI);
+    drawCursor(lerp(wx + 480, tx, cm), lerp(wy + 460, ty, cm), dip);
+  }
+
+  // =========================================================================
+  // SHOT 10 (25.20 - 28.60s): ARC BOOSTS — LIVE PALETTE + SERIF + ZAP ERASER!
+  // =========================================================================
+  function renderShot10Boosts(t) {
+    const lt = t - S10; // 0.00 -> 3.40s
+    const cPalette = lt >= 1.00;
+    const cSerif   = lt >= 1.70;
+    const cZapped  = lt >= 2.40;
+
+    const boost = {
+      bg: cPalette ? '#FDF6E9' : '#FFFFFF',
+      ink: cPalette ? '#231942' : '#111111',
+      acc: cPalette ? '#D946EF' : '#6B7280',
+      gradA: cPalette ? '#FDE68A' : '#E5E7EB',
+      gradB: cPalette ? '#F9A8D4' : '#D1D5DB',
+      serif: cSerif,
+      showAd: !cZapped
+    };
+
+    drawArcShell(110, 74, W - 220, H - 148, cPalette ? '#F3D1FF' : '#D5D8E0', cPalette ? '#FFE4C4' : '#E5E7EB', 260, false, {
+      spaceName: '⚡  ARC BOOSTS',
+      url: 'dailygazette.com  [Boosted]',
+      drawContent: (vx, vy, vw, vh) => drawStudioWebpage(vx, vy, vw, vh, false, boost)
+    });
+
+    // Floating Pastel Arc Boosts Easel Popover!
+    const px = 1280, py = 180, pw = 380, ph = 430;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.22)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 16;
+    roundRect(px, py, pw, ph, 24);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = 1.5; ctx.stroke();
+    resetShadow();
+
+    ctx.fillStyle = C_INK; ctx.font = `800 22px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Boost This Site', px + 30, py + 44);
+
+    const btns = [
+      { y: py + 110, txt: '🎨  Warm Editorial Palette', on: cPalette, col: '#D946EF' },
+      { y: py + 206, txt: 'Aa  Editorial Serif Font',   on: cSerif,   col: C_COBALT },
+      { y: py + 302, txt: '⚡  Zap Popup Ad Banner',      on: cZapped,  col: C_APRI }
+    ];
+    for (const b of btns) {
+      roundRect(px + 28, b.y, pw - 56, 72, 16);
+      ctx.fillStyle = b.on ? b.col : '#F4F5F8'; ctx.fill();
+      ctx.fillStyle = b.on ? '#FFFFFF' : C_INK;
+      ctx.font = `700 20px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText(b.txt, px + 48, b.y + 37);
+    }
+    ctx.restore();
+
+    // Cursor physically stepping down & clicking all 3 Boost controls!
+    let cx = px + 260, cy = py + 146;
+    if (lt >= 1.30 && lt < 1.95) cy = lerp(py + 146, py + 242, easeInOutCubic((lt - 1.30) / 0.35));
+    else if (lt >= 1.95) cy = lerp(py + 242, py + 338, easeInOutCubic(clamp((lt - 1.95) / 0.38, 0, 1)));
+    let dip = 0;
+    const cTimes = [1.00, 1.70, 2.40], cYs = [py + 146, py + 242, py + 338];
+    for (let k = 0; k < 3; k++) {
+      const age = lt - cTimes[k];
+      if (age >= -0.05 && age < 0.14) dip = Math.max(dip, Math.sin(((age + 0.05) / 0.19) * Math.PI));
+      drawClickRipple(px + 260, cYs[k], age, btns[k].col);
+    }
+    drawCursor(cx, cy, dip);
+  }
+
+  // =========================================================================
+  // SHOT 11 (28.60 - 32.50s): 4-SPACE ELASTIC PANORAMIC CAROUSEL!
+  // =========================================================================
+  function renderShot11Spaces(t) {
+    const lt = t - S11; // 0.00 -> 3.90s
+    const pan = easeInOutCubic(clamp(lt / 3.55, 0, 1));
+    const spaces = [
+      { name: '☀  PERSONAL', a: '#C4CEFF', b: '#E8DEFF', dark: false, url: 'personal / morning-reads' },
+      { name: '💼  WORK',     a: '#FFD3B6', b: '#FFE7D1', dark: false, url: 'work / q4-launch-plan' },
+      { name: '🎨  STUDIO',   a: '#B8ECCE', b: '#DDF7B8', dark: false, url: 'studio / design-system' },
+      { name: '🌙  NIGHT',    a: '#252946', b: '#181A2E', dark: true,  url: 'night / deep-coding' }
+    ];
+    const cardW = 1120, cardH = 680, gap = 96;
+    const startX = lerp(280, -(cardW + gap) * 2.25 + 220, pan);
+
+    for (let i = 0; i < 4; i++) {
+      const sp = spaces[i];
+      const x = startX + i * (cardW + gap);
+      const y = 175 + Math.sin(lt * 2.4 + i) * 8;
+      if (x + cardW < -100 || x > W + 100) continue;
+      drawArcShell(x, y, cardW, cardH, sp.a, sp.b, 240, sp.dark, {
+        spaceName: sp.name,
+        spaceIdx: i,
+        url: sp.url,
+        drawContent: (vx, vy, vw, vh) => drawStudioWebpage(vx, vy, vw, vh, sp.dark)
+      });
+    }
+
+    // Bottom crisp Space Indicator Pill!
+    const actIdx = clamp(Math.floor(pan * 3.99), 0, 3);
+    roundRect(W * 0.5 - 260, H - 108, 520, 62, 31);
+    ctx.fillStyle = 'rgba(21,22,27,0.90)'; ctx.fill();
+    const names = ['Personal', 'Work', 'Studio', 'Night'];
+    for (let i = 0; i < 4; i++) {
+      const bx = W * 0.5 - 246 + i * 124;
+      if (i === actIdx) {
+        roundRect(bx, H - 98, 118, 42, 21);
+        ctx.fillStyle = [C_PERI, C_APRI, C_SAGE, C_NIGHT][i]; ctx.fill();
+      }
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 17px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(names[i], bx + 59, H - 76);
+    }
+  }
+
+  // =========================================================================
+  // SHOT 12 (32.50 - 34.95s — PEAK -13.1dB): 4-BEAT TACTILE WORD STROBE!
+  // =========================================================================
+  function renderShot12Strobe(t) {
+    const lt = t - S12;
+    const idx = clamp(Math.floor(lt / 0.61), 0, 3);
+    const bt = lt - idx * 0.61;
+    const p = easeOutExpo(clamp(bt / 0.22, 0, 1));
+    const slides = [
+      { bg: C_COBALT,   fg: '#FFFFFF', word: 'FOCUS.', sub: 'COLLAPSIBLE SIDEBAR' },
+      { bg: C_SAGE,     fg: '#FFFFFF', word: 'SPLIT.', sub: 'ELASTIC MULTI-VIEW' },
+      { bg: C_APRI,     fg: '#FFFFFF', word: 'BOOST.', sub: 'REMIX ANY WEBSITE' },
+      { bg: C_NIGHT_BG, fg: '#FFFFFF', word: 'FLOW.',  sub: 'EVERYTHING IN ITS PLACE' }
+    ];
+    const s = slides[idx];
+    ctx.fillStyle = s.bg; ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5);
+    ctx.scale(lerp(0.86, 1.0, p), lerp(0.86, 1.0, p));
+    ctx.fillStyle = s.fg; ctx.font = `700 184px ${SERIF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(s.word, 0, -24);
+    ctx.fillStyle = 'rgba(255,255,255,0.78)'; ctx.font = `700 22px ${MONO}`;
+    ctx.fillText(s.sub, 0, 108);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOTS 13 & 14 (34.95 - 40.75s): ELASTIC WINDOW MORPH -> WARM "Arc" FINALE!
+  // =========================================================================
+  function renderShot13And14Finale(t) {
+    const lt = t - S13; // 0.00 -> 5.80s
+    const fadeOut = 1.0 - smoothstep(5.15, 5.80, lt);
+    const morphP = easeOutExpo(clamp(lt / 0.85, 0, 1));
+
+    ctx.save();
+    ctx.globalAlpha = fadeOut;
+
+    // Elastic translucent rounded glass badge behind the sculpted Arc Ribbon Emblem!
+    const bw = lerp(1240, 224, morphP), bh = lerp(740, 224, morphP), br = lerp(26, 56, morphP);
+    ctx.shadowColor = 'rgba(13,77,255,0.16)'; ctx.shadowBlur = 46; ctx.shadowOffsetY = 18;
+    roundRect(W * 0.5 - bw * 0.5, 368 - bh * 0.5, bw, bh, br);
+    ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 2.5; ctx.stroke();
+    resetShadow();
+
+    drawArcEmblem(W * 0.5, 368, 152, easeOutBack(clamp((lt - 0.18) / 0.55, 0, 1)));
+
+    const tp = smoothstep(0.35, 1.05, lt);
+    ctx.save(); ctx.globalAlpha = tp * fadeOut;
+    ctx.fillStyle = C_INK; ctx.font = `700 144px ${SERIF}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('Arc', W * 0.5, 594 + lerp(22, 0, tp));
+
+    ctx.fillStyle = 'rgba(21,22,27,0.72)'; ctx.font = `500 34px ${SANS}`;
+    ctx.fillText('The internet, reimagined as a calmer place to think.', W * 0.5, 704);
+
+    // 4 subtle tactile Space Pills
+    const pills = [
+      { txt: 'SPACES',     col: C_PERI },
+      { txt: 'SPLIT VIEW', col: C_SAGE },
+      { txt: 'ARC MAX ✦',  col: C_APRI },
+      { txt: 'BOOSTS',     col: C_COBALT }
+    ];
+    for (let i = 0; i < 4; i++) {
+      const bx = W * 0.5 - 456 + i * 234, by = 784;
+      roundRect(bx, by, 210, 44, 22);
+      ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.fill();
+      ctx.strokeStyle = pills[i].col; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = C_INK; ctx.font = `700 15px ${MONO}`;
+      ctx.fillText(pills[i].txt, bx + 105, by + 23);
+    }
+
+    ctx.fillStyle = 'rgba(21,22,27,0.48)'; ctx.font = `600 17px ${MONO}`;
+    ctx.fillText('ARC.NET  ·  THE BROWSER COMPANY  ·  1080P · 60FPS', W * 0.5, 926);
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 2. WEBGL2 WARM ARC CHROMATIC FROSTED-GLASS AURORA COMPOSITOR!
+  // =========================================================================
+  const glCanvas = document.getElementById('gl');
+  const gl = glCanvas.getContext('webgl2', {
+    antialias: false, alpha: false, preserveDrawingBuffer: true
+  });
+  if (!gl) throw new Error('WebGL2 unavailable');
+
+  const VERT_SRC = `#version 300 es
+  in vec2 aPos;
+  out vec2 vUv;
+  void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+  }`;
+
+  const FRAG_SRC = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  out vec4 fragColor;
+
+  uniform sampler2D u_tex;
+  uniform float u_time;
+  uniform float u_aurora; // 1.0: Lush Arc Pastel Aurora behind floating windows, 0.0: Direct UI
+  uniform float u_punch;
+  uniform float u_fade;
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  vec3 renderArcAurora(vec2 uv, float t) {
+    vec2 p = uv - 0.5;
+    vec2 q = p;
+    q.x += 0.14 * sin(p.y * 3.0 + t * 0.7);
+    q.y += 0.14 * cos(p.x * 2.6 - t * 0.6);
+
+    vec3 cream = vec3(0.968, 0.953, 0.922); // #F7F3EB
+    vec3 peri  = vec3(0.74, 0.79, 1.00);
+    vec3 peach = vec3(1.00, 0.84, 0.74);
+    vec3 sage  = vec3(0.76, 0.94, 0.86);
+
+    float w1 = exp(-length(q - vec2(-0.34,  0.22)) * 2.3);
+    float w2 = exp(-length(q - vec2( 0.36, -0.18)) * 2.3);
+    float w3 = exp(-length(q - vec2( 0.05,  0.34)) * 2.6);
+
+    vec3 col = cream;
+    col = mix(col, peri,  w1 * 0.68);
+    col = mix(col, peach, w2 * 0.65);
+    col = mix(col, sage,  w3 * 0.52);
+    return col;
+  }
+
+  void main() {
+    vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+    vec2 cUv = (uv - 0.5) / (1.0 + u_punch * 0.015) + 0.5;
+    vec4 fg = texture(u_tex, clamp(cUv, 0.0, 1.0));
+
+    vec3 col;
+    if (u_aurora > 0.5) {
+      vec3 bg = mix(vec3(0.968, 0.953, 0.922), renderArcAurora(vUv, u_time), u_fade);
+      col = mix(bg, fg.rgb, fg.a);
+    } else {
+      col = fg.rgb;
+    }
+
+    float grain = (hash12(gl_FragCoord.xy + floor(u_time * 24.0) * 13.0) - 0.5) * 0.011;
+    col = clamp(col + grain, 0.0, 1.0);
+    fragColor = vec4(col, 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT_SRC));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG_SRC));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  const uTime   = gl.getUniformLocation(prog, 'u_time');
+  const uAurora = gl.getUniformLocation(prog, 'u_aurora');
+  const uPunch  = gl.getUniformLocation(prog, 'u_punch');
+  const uFade   = gl.getUniformLocation(prog, 'u_fade');
+
+  function getPunch(t) {
+    const hits = [3.00, 4.70, 7.00, 11.20, 18.50, 23.10, 28.60, 32.50, 33.11, 33.72, 34.33, 34.95];
+    let p = 0.0;
+    for (const h of hits) {
+      if (t >= h && t < h + 0.20) p = Math.max(p, Math.exp(-(t - h) * 16.0));
+    }
+    return p;
+  }
+
+  // =========================================================================
+  // 3. DETERMINISTIC FRAME ROUTER
+  // =========================================================================
+  window.__RENDER_FRAME = function(frameIdx) {
+    const f = clamp(Math.round(frameIdx), 0, TOTAL_FRAMES - 1);
+    const t = f / FPS;
+
+    ctx.clearRect(0, 0, W, H);
+    resetShadow();
+
+    let aurora = 1.0;
+    let fade = 1.0;
+
+    if (t < S3) {
+      aurora = 0.0; renderShot1And2TabChaos(t);
+    } else if (t < S4) {
+      renderShot3SereneWindow(t);
+    } else if (t < S5) {
+      renderShot4CmdBar(t);
+    } else if (t < S6) {
+      renderShot5SplitView(t);
+    } else if (t < S7) {
+      aurora = 0.0; renderShot6SerifCard(t);
+    } else if (t < S8) {
+      renderShot7ColorWheel(t);
+    } else if (t < S9) {
+      renderShot8Peek(t);
+    } else if (t < S10) {
+      renderShot9TidyTabs(t);
+    } else if (t < S11) {
+      renderShot10Boosts(t);
+    } else if (t < S12) {
+      renderShot11Spaces(t);
+    } else if (t < S13) {
+      aurora = 0.0; renderShot12Strobe(t);
+    } else {
+      fade = 1.0 - smoothstep(40.10, 40.75, t);
+      renderShot13And14Finale(t);
+    }
+
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ui);
+    gl.uniform1f(uTime, t);
+    gl.uniform1f(uAurora, aurora);
+    gl.uniform1f(uPunch, getPunch(t));
+    gl.uniform1f(uFade, fade);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  };
+
+  window.setFrame = window.renderFrame = window.__RENDER_FRAME;
+  window.__TOTAL_FRAMES = TOTAL_FRAMES;
+
+  const params = new URLSearchParams(location.search);
+  if (!params.get('capture')) {
+    let f = 0;
+    (function loop() {
+      window.setFrame(f % TOTAL_FRAMES);
+      f++;
+      requestAnimationFrame(loop);
+    })();
+  } else {
+    window.setFrame(0);
+  }
+})();
+</script>
+</body>
+</html>

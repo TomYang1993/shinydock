@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Style 30 — Bloomberg Terminal x TradingView Supercharts Institutional Launch Film</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #040507; }
+  canvas { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; display: block; }
+</style>
+</head>
+<body>
+<canvas id="glCanvas" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  'use strict';
+  const W = 1920, H = 1080, FPS = 60;
+  const TOTAL_FRAMES = 2510; // 41.8333s — exact 22.00 bars @ 126.20 BPM
+  const BPM = 126.20;
+  const BEAT = 60.0 / BPM;   // 0.475436s
+  const BAR  = 4.0 * BEAT;   // 1.901743s
+
+  // Iconic Bloomberg Terminal x TradingView Institutional Palette
+  const C = {
+    bg:          '#040507', // Pitch obsidian trading floor
+    pane:        '#0A0D12',
+    paneHi:      '#11161F',
+    border:      'rgba(255, 152, 0, 0.22)',
+    grid:        'rgba(255, 255, 255, 0.055)',
+    amber:       '#FF9800', // Legendary Bloomberg Electric Amber
+    amberHi:     '#FFB74D',
+    amberDim:    'rgba(255, 152, 0, 0.16)',
+    green:       '#00E676', // Bid / Bullish Candle / <GO>
+    greenKey:    '#00C853',
+    greenDim:    'rgba(0, 230, 118, 0.16)',
+    red:         '#FF2E54', // Ask / Bearish Candle / <CANCEL>
+    redDim:      'rgba(255, 46, 84, 0.16)',
+    yellow:      '#FFD600', // Bloomberg Sector Keycap (EQUITY / GOVT / CORP)
+    blue:        '#2979FF', // Bloomberg Nav Keycap / EMA50
+    cyan:        '#00E5FF', // VWAP / Secondary Indicator
+    white:       '#F2F4F8',
+    muted:       '#7A8494',
+  };
+
+  const MONO = '"SF Mono", "JetBrains Mono", Menlo, Monaco, monospace';
+  const SANS = '"Helvetica Neue", "Inter", system-ui, sans-serif';
+
+  const stage = document.createElement('canvas');
+  stage.width = W; stage.height = H;
+  const ctx = stage.getContext('2d');
+
+  // --- Math & Safe Drawing Helpers ---
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeOutCubic = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+  const easeOutExpo  = t => { const u = clamp(t, 0, 1); return u >= 1 ? 1 : 1 - Math.pow(2, -10 * u); };
+  const easeInOutCubic = t => { const u = clamp(t, 0, 1); return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; };
+
+  function roundRect(c, x, y, w, h, r) {
+    w = Math.max(0, w); h = Math.max(0, h);
+    r = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  function resetShadow(c) {
+    c.shadowColor = 'transparent';
+    c.shadowBlur = 0;
+    c.shadowOffsetX = 0;
+    c.shadowOffsetY = 0;
+  }
+
+  // Deterministic realistic OHLC candlestick series for NVDA breakout narrative
+  // Bars 0..47: steady accumulation $138 -> $147.80 (coiling tightly under $148.00 resistance!)
+  // Bars 48..60: MASSIVE institutional breakout $148.00 -> $158.60!
+  const CANDLES = [];
+  {
+    let price = 138.4;
+    const deltas = [
+      0.8,-0.5,0.9,0.6,-0.7,1.1,0.4,-0.6,0.9,0.5,-0.4,0.8,
+      -0.9,0.6,1.2,0.5,-0.8,0.7,0.9,-0.5,0.6,-0.4,0.8,0.4,
+      -0.6,0.7,0.5,-0.3,0.4,-0.5,0.6,0.3,-0.4,0.5,0.2,-0.3,
+      0.4,-0.2,0.3,0.2,-0.25,0.35,-0.15,0.25,0.18,-0.12,0.22,0.15,
+      // BREAKOUT CANDLES (index 48..59)!
+      2.65, 1.95, 1.45, -0.55, 1.60, 1.25, 0.90, -0.35, 1.15, 0.85, 0.70, 0.55
+    ];
+    deltas.forEach((d, i) => {
+      const o = price;
+      const c = o + d;
+      const wickUp = 0.28 + ((i * 37) % 10) * 0.055;
+      const wickDn = 0.24 + ((i * 53) % 10) * 0.05;
+      const h = Math.max(o, c) + wickUp;
+      const l = Math.min(o, c) - wickDn;
+      const vol = i >= 48 ? (2.2 + (i === 48 ? 1.8 : 0.6)) : (0.65 + ((i * 29) % 11) * 0.09);
+      CANDLES.push({ o, h, l, c, vol });
+      price = c;
+    });
+  }
+
+  // Persistent Top Amber Market Ticker Tape (Wall Street institutional DNA!)
+  function drawTickerTape(c, t, showCmd = true) {
+    c.save();
+    c.fillStyle = '#080A0E';
+    c.fillRect(0, 0, W, 44);
+    c.strokeStyle = 'rgba(255, 152, 0, 0.35)';
+    c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(0, 44); c.lineTo(W, 44); c.stroke();
+
+    const items = [
+      ['SPX', '6,142.80', '+1.42%', true],
+      ['NDX', '21,894.15', '+2.18%', true],
+      ['NVDA', '156.40', '+5.68%', true],
+      ['US10Y', '4.182%', '-0.042', false],
+      ['BTCUSD', '104,280', '+3.84%', true],
+      ['DXY', '103.42', '-0.31%', false],
+      ['XAUUSD', '2,784.50', '+0.92%', true],
+      ['AAPL', '244.10', '+1.85%', true],
+      ['MSFT', '468.90', '+2.41%', true],
+    ];
+    const scrollX = -(t * 88) % 2180;
+    c.save();
+    c.beginPath(); c.rect(0, 0, W - 252, 44); c.clip();
+    c.font = `700 15px ${MONO}`;
+    c.textBaseline = 'middle';
+    c.textAlign = 'left';
+    for (let rep = 0; rep < 2; rep++) {
+      let x = scrollX + rep * 2180 + 24;
+      for (const [sym, px, chg, up] of items) {
+        c.fillStyle = C.amber;
+        c.fillText(sym, x, 22);
+        c.fillStyle = C.white;
+        c.fillText(px, x + 76, 22);
+        c.fillStyle = up ? C.green : C.red;
+        c.fillText(chg, x + 168, 22);
+        x += 242;
+      }
+    }
+    c.restore();
+
+    // Right pinned live market clock badge
+    c.fillStyle = '#080A0E';
+    c.fillRect(W - 246, 0, 246, 43);
+    c.fillStyle = C.amber;
+    c.fillRect(W - 246, 0, 2, 43);
+    c.fillStyle = C.green;
+    c.beginPath(); c.arc(W - 224, 22, 4.5, 0, Math.PI * 2); c.fill();
+    c.fillStyle = C.amberHi;
+    c.font = `700 15px ${MONO}`;
+    c.textAlign = 'right';
+    const secs = Math.floor(t);
+    const ms = Math.floor((t % 1) * 100);
+    c.fillText(`NYC 09:30:${String(secs).padStart(2, '0')}.${String(ms).padStart(2, '0')}`, W - 22, 22);
+    c.restore();
+  }
+
+  // Reusable Superchart Candlestick & Indicator Renderer
+  function drawCandlestickPane(c, x, y, w, h, opts = {}) {
+    const {
+      symbol = 'NVDA US EQUITY',
+      timeframe = '1M · LIVE',
+      count = 48,        // how many candles revealed (can be fractional for live drawing!)
+      yMin = 136.0,
+      yMax = 150.0,
+      resistance = 148.0,
+      showEMA = true,
+      showVol = true,
+      showAlert = false,
+      rescaling = 0,     // 0..1 glow when Y-axis rescales!
+      compact = false,
+      seedShift = 0,
+      waveMode = 0,      // 0: NVDA breakout, 1: BTC volatile climb, 2: SPX steady uptrend, 3: Gold V-recovery
+    } = opts;
+
+    // Derive distinct realistic OHLC per instrument when waveMode > 0
+    const getC = (i) => {
+      const base = CANDLES[i];
+      if (waveMode === 0) return base;
+      const u = i / 59;
+      let off = 0;
+      if (waveMode === 1) off = Math.sin(i * 0.42) * 2.2 - (i < 36 ? 1.5 : -2.6 * ((i - 36) / 24));
+      else if (waveMode === 2) off = lerp(3.2, -2.5, u) + Math.cos(i * 0.28) * 1.1;
+      else off = -Math.sin(u * Math.PI) * 5.2 + (u > 0.55 ? (u - 0.55) * 9.0 : 0);
+      return { o: base.o + off, h: base.h + off, l: base.l + off, c: base.c + off, vol: base.vol };
+    };
+
+    c.save();
+    c.fillStyle = C.pane;
+    roundRect(c, x, y, w, h, 8);
+    c.fill();
+    c.strokeStyle = rescaling > 0.1 ? C.amber : 'rgba(255,255,255,0.10)';
+    c.lineWidth = rescaling > 0.1 ? 2.2 : 1.2;
+    c.stroke();
+
+    // Pane header strip
+    const hh = compact ? 38 : 48;
+    c.fillStyle = C.paneHi;
+    roundRect(c, x + 1, y + 1, w - 2, hh, 7);
+    c.fill();
+
+    const lastIdx = clamp(Math.floor(count) - 1, 0, CANDLES.length - 1);
+    const firstC = getC(0);
+    const lastC = getC(lastIdx);
+    const lastPx = lastC.c + seedShift;
+    const pct = ((lastC.c - firstC.o) / (firstC.o + seedShift)) * 100 * (waveMode === 0 ? 1 : (seedShift > 5000 ? 18 : 6));
+
+    c.font = `700 ${compact ? 14 : 18}px ${MONO}`;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillStyle = C.amber;
+    c.fillText(symbol, x + 18, y + hh / 2);
+    const symW = c.measureText(symbol).width;
+
+    const pxStr = lastPx.toFixed(2);
+    c.fillStyle = C.white;
+    c.fillText(pxStr, x + 18 + symW + 24, y + hh / 2);
+    const pxW = c.measureText(pxStr).width;
+
+    c.fillStyle = pct >= 0 ? C.green : C.red;
+    c.fillText(`${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`, x + 18 + symW + 24 + pxW + 16, y + hh / 2);
+
+    c.fillStyle = C.muted;
+    c.font = `600 ${compact ? 12 : 14}px ${MONO}`;
+    c.textAlign = 'right';
+    c.fillText(timeframe, x + w - 18, y + hh / 2);
+
+    // Chart plot area (wider axis for 6-digit BTC prices!)
+    const axisW = compact ? (seedShift > 9000 ? 86 : 72) : 96;
+    const px = x + 16, py = y + hh + 14;
+    const pw = w - axisW - 24, ph = h - hh - 42;
+    const priceToY = (p) => py + ((yMax - p) / (yMax - yMin)) * ph;
+
+    c.save();
+    c.beginPath(); c.rect(px, py, pw, ph); c.clip();
+
+    // Horizontal subtle price grid + Y-axis labels
+    const step = (yMax - yMin) > 18 ? 4 : 2;
+    const firstTick = Math.ceil(yMin / step) * step;
+    c.strokeStyle = C.grid;
+    c.lineWidth = 1;
+    for (let v = firstTick; v <= yMax; v += step) {
+      const gy = priceToY(v);
+      c.beginPath(); c.moveTo(px, gy); c.lineTo(px + pw, gy); c.stroke();
+    }
+
+    // Resistance horizontal amber line (uses true shifted price!)
+    if (resistance !== null && resistance >= yMin && resistance <= yMax) {
+      const ry = priceToY(resistance);
+      const dispRes = (resistance + seedShift).toFixed(2);
+      c.strokeStyle = showAlert ? C.green : C.amber;
+      c.lineWidth = 1.6;
+      c.setLineDash([7, 5]);
+      c.beginPath(); c.moveTo(px, ry); c.lineTo(px + pw, ry); c.stroke();
+      c.setLineDash([]);
+      c.fillStyle = showAlert ? C.green : C.amber;
+      c.font = `700 ${compact ? 11 : 13}px ${MONO}`;
+      c.textAlign = 'left';
+      c.fillText(showAlert ? `BREAKOUT CONFIRMED > $${dispRes}` : `RESISTANCE $${dispRes}`, px + 10, ry - 12);
+    }
+
+    // Candlesticks + Volume bars
+    const visibleSlots = Math.max(48, Math.ceil(count) + 3);
+    const colW = pw / visibleSlots;
+    const bodyW = Math.max(3, colW * 0.62);
+    const nDraw = clamp(Math.ceil(count), 1, CANDLES.length);
+
+    if (showVol) {
+      for (let i = 0; i < nDraw; i++) {
+        const cd = getC(i);
+        const up = cd.c >= cd.o;
+        const cx = px + (i + 0.5) * colW;
+        const vh = clamp(cd.vol / 4.2, 0.05, 1) * (ph * 0.22);
+        c.fillStyle = up ? 'rgba(0, 230, 118, 0.22)' : 'rgba(255, 46, 84, 0.22)';
+        c.fillRect(cx - bodyW / 2, py + ph - vh, bodyW, vh);
+      }
+    }
+
+    for (let i = 0; i < nDraw; i++) {
+      const cd = getC(i);
+      const frac = (i === nDraw - 1) ? clamp(count - i, 0.12, 1.0) : 1.0;
+      const curC = lerp(cd.o, cd.c, frac);
+      const curH = lerp(cd.o, cd.h, frac);
+      const curL = lerp(cd.o, cd.l, frac);
+      const up = curC >= cd.o;
+      const col = up ? C.green : C.red;
+      const cx = px + (i + 0.5) * colW;
+      const yO = priceToY(cd.o), yC = priceToY(curC);
+      const yH = priceToY(curH), yL = priceToY(curL);
+
+      c.strokeStyle = col;
+      c.lineWidth = Math.max(1.2, colW * 0.14);
+      c.beginPath(); c.moveTo(cx, yH); c.lineTo(cx, yL); c.stroke();
+
+      c.fillStyle = col;
+      const top = Math.min(yO, yC);
+      const bh = Math.max(2, Math.abs(yC - yO));
+      c.fillRect(cx - bodyW / 2, top, bodyW, bh);
+    }
+
+    // Smooth EMA20 (Amber) & VWAP (Cyan) curves
+    if (showEMA && nDraw > 3) {
+      let ema = getC(0).c;
+      c.strokeStyle = C.amber;
+      c.lineWidth = compact ? 1.6 : 2.2;
+      c.beginPath();
+      for (let i = 0; i < nDraw; i++) {
+        ema = ema * 0.82 + getC(i).c * 0.18;
+        const cx = px + (i + 0.5) * colW;
+        const ey = priceToY(ema);
+        i === 0 ? c.moveTo(cx, ey) : c.lineTo(cx, ey);
+      }
+      c.stroke();
+
+      let vwap = getC(0).c - 0.8;
+      c.strokeStyle = C.cyan;
+      c.lineWidth = compact ? 1.3 : 1.8;
+      c.beginPath();
+      for (let i = 0; i < nDraw; i++) {
+        vwap = vwap * 0.90 + getC(i).c * 0.10;
+        const cx = px + (i + 0.5) * colW;
+        const vy = priceToY(vwap);
+        i === 0 ? c.moveTo(cx, vy) : c.lineTo(cx, vy);
+      }
+      c.stroke();
+    }
+    c.restore();
+
+    // Right Price Y-Axis Labels + Highlighted Live Price Tag (glows amber during axis-rescale!)
+    c.fillStyle = rescaling > 0.1 ? 'rgba(255,152,0,0.10)' : 'transparent';
+    c.fillRect(px + pw, py, axisW + 8, ph);
+    c.strokeStyle = 'rgba(255,255,255,0.08)';
+    c.lineWidth = 1;
+    c.beginPath(); c.moveTo(px + pw, py); c.lineTo(px + pw, py + ph); c.stroke();
+
+    c.font = `600 ${compact ? 11 : 13}px ${MONO}`;
+    c.textAlign = 'right';
+    c.textBaseline = 'middle';
+    for (let v = firstTick; v <= yMax; v += step) {
+      const gy = priceToY(v);
+      c.fillStyle = rescaling > 0.1 ? C.amberHi : C.muted;
+      c.fillText((v + seedShift).toFixed(1), x + w - 12, gy);
+    }
+
+    // Live floating green/amber current price pill on right axis
+    const curY = clamp(priceToY(lastC.c), py + 14, py + ph - 14);
+    c.fillStyle = lastC.c >= 148.0 ? C.green : C.amber;
+    roundRect(c, px + pw + 4, curY - 13, axisW - 6, 26, 4);
+    c.fill();
+    c.fillStyle = '#040507';
+    c.font = `800 ${compact ? 11 : 13}px ${MONO}`;
+    c.textAlign = 'center';
+    c.fillText(lastPx.toFixed(2), px + pw + 4 + (axisW - 6) / 2, curY);
+
+    c.restore();
+  }
+
+  // Physical Bloomberg Starboard Mechanical Keycap Helper
+  function drawBloombergKey(c, x, y, w, h, opts = {}) {
+    const {
+      top = '#1A1E26',
+      side = '#0D1015',
+      text = '',
+      sub = '',
+      textColor = '#FFFFFF',
+      press = 0,
+      glow = false
+    } = opts;
+    const depth = 12;
+    const dy = clamp(press, 0, 1) * depth;
+    c.save();
+    if (glow) {
+      c.shadowColor = top;
+      c.shadowBlur = 32;
+    }
+    // Extruded keycap skirt
+    c.fillStyle = side;
+    roundRect(c, x, y + depth, w, h, 14);
+    c.fill();
+    resetShadow(c);
+
+    // Keycap top surface
+    c.fillStyle = top;
+    roundRect(c, x, y + dy, w, h, 14);
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.20)';
+    c.lineWidth = 2;
+    roundRect(c, x + 2, y + dy + 2, w - 4, h - 4, 12);
+    c.stroke();
+
+    c.fillStyle = textColor;
+    c.font = `900 ${sub ? 28 : 34}px ${MONO}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(text, x + w / 2, y + dy + h / 2 - (sub ? 12 : 0));
+    if (sub) {
+      c.font = `700 15px ${MONO}`;
+      c.globalAlpha = 0.85;
+      c.fillText(sub, x + w / 2, y + dy + h / 2 + 20);
+    }
+    c.restore();
+  }
+
+  // =========================================================================
+  // 9 AUTHENTIC WALL STREET INSTITUTIONAL SHOTS (41.83s · 22.00 BARS @ 126.2 BPM)
+  // ZERO generic 4-beat strobe — pure market-open countdown -> <GO> slam ->
+  // Supercharts -> Compression -> AXIS-RESCALE-SHOCK -> Depth -> Heatmap -> 4-Split!
+  // =========================================================================
+  const SHOTS = [
+    { id: 1, t0: 0.0,       t1: BAR * 2.0  }, // 0.00 - 3.80s  Pre-Market Countdown & Amber Command Line
+    { id: 2, t0: BAR * 2.0, t1: BAR * 4.0  }, // 3.80 - 7.61s  Physical Bloomberg Keyboard (<EQUITY> + <GO> SLAM!)
+    { id: 3, t0: BAR * 4.0, t1: BAR * 8.0  }, // 7.61 - 15.21s Full-Screen Supercharts Live Candlestick Feed
+    { id: 4, t0: BAR * 8.0, t1: BAR * 10.0 }, // 15.21 - 19.02s Compression Coil Under $148 + Bid Wall Stacking
+    { id: 5, t0: BAR * 10.0,t1: BAR * 12.0 }, // 19.02 - 22.82s AXIS-RESCALE-SHOCK BREAKOUT ($148 -> $158!)
+    { id: 6, t0: BAR * 12.0,t1: BAR * 15.0 }, // 22.82 - 28.53s Level 2 Order-Book Depth Wall + Institutional Tape
+    { id: 7, t0: BAR * 15.0,t1: BAR * 17.0 }, // 28.53 - 32.33s S&P 500 Sector Treemap Heatmap
+    { id: 8, t0: BAR * 17.0,t1: BAR * 20.0 }, // 32.33 - 38.03s 4-Quadrant Institutional Desk Expansion
+    { id: 9, t0: BAR * 20.0,t1: BAR * 22.0 }, // 38.03 - 41.83s TERMINAL · POWER OF <GO> Finale Lockup
+  ];
+
+  function render2D(frameIdx) {
+    const f = clamp(frameIdx, 0, TOTAL_FRAMES - 1);
+    const t = f / FPS;
+    const beatFrac = (t / BEAT) % 1;
+    const beatKick = Math.pow(1 - beatFrac, 3.0);
+
+    // Strict per-frame context reset
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1.0;
+    resetShadow(ctx);
+
+    let shot = SHOTS[SHOTS.length - 1];
+    for (const s of SHOTS) {
+      if (t >= s.t0 && t < s.t1) { shot = s; break; }
+    }
+    const lt = t - shot.t0;
+    const sd = shot.t1 - shot.t0;
+    const u = clamp(lt / sd, 0, 1);
+
+    ctx.fillStyle = C.bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // -----------------------------------------------------------------------
+    // SHOT 1: Pre-Market Countdown 09:29:57 -> 09:30:00 + Amber Command Line (0.00 - 3.80s)
+    // -----------------------------------------------------------------------
+    if (shot.id === 1) {
+      // Subtle amber coordinate grid
+      ctx.strokeStyle = 'rgba(255, 152, 0, 0.05)';
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx < W; gx += 64) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+      for (let gy = 0; gy < H; gy += 64) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+
+      // Giant high-contrast NYC Market Open Chronometer
+      const rem = Math.max(0, 3.0 - lt);
+      const secDisp = rem > 0.01 ? `09:29:${String(60 - Math.ceil(rem)).padStart(2, '0')}` : '09:30:00';
+      const msDisp  = rem > 0.01 ? String(Math.floor(((3.0 - rem) % 1) * 100)).padStart(2, '0') : '00';
+      const isOpen = rem <= 0.01;
+
+      ctx.fillStyle = isOpen ? C.green : C.amber;
+      ctx.font = `700 22px ${MONO}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(isOpen ? '● NYSE / NASDAQ MARKET OPEN' : 'PRE-MARKET OPENING BELL COUNTDOWN', W / 2, 266);
+
+      ctx.fillStyle = isOpen ? C.white : C.amberHi;
+      ctx.font = `800 144px ${MONO}`;
+      ctx.fillText(`${secDisp}.${msDisp}`, W / 2, 390);
+
+      // Authentic Amber-on-Black Bloomberg Command Line Bar typing live!
+      const cmdX = 330, cmdY = 560, cmdW = 1260, cmdH = 98;
+      ctx.fillStyle = '#0D1016';
+      roundRect(ctx, cmdX, cmdY, cmdW, cmdH, 8);
+      ctx.fill();
+      ctx.strokeStyle = C.amber;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      // Amber prompt prefix box
+      ctx.fillStyle = C.amber;
+      roundRect(ctx, cmdX + 14, cmdY + 18, 128, 62, 6);
+      ctx.fill();
+      ctx.fillStyle = '#040507';
+      ctx.font = `900 22px ${MONO}`;
+      ctx.fillText('CMD 1>', cmdX + 78, cmdY + 49);
+
+      const fullCmd = 'NVDA US <EQUITY> GP <GO>';
+      const nCh = Math.floor(clamp((lt - 1.25) / 1.85, 0, 1) * fullCmd.length);
+      const shown = fullCmd.slice(0, nCh);
+      ctx.fillStyle = C.amberHi;
+      ctx.font = `700 40px ${MONO}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(shown, cmdX + 174, cmdY + 50);
+      const tw = ctx.measureText(shown).width;
+      if (Math.floor(t * 4) % 2 === 0) {
+        ctx.fillStyle = C.green;
+        ctx.fillRect(cmdX + 182 + tw, cmdY + 26, 18, 46);
+      }
+
+      // Bottom institutional status line
+      ctx.fillStyle = C.muted;
+      ctx.font = `600 18px ${MONO}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('BLOOMBERG TERMINAL  ·  SUPERCHARTS ENGINE  ·  SUB-MILLISECOND FEED', W / 2, 760);
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 2: Physical Bloomberg Color-Coded Keyboard (<EQUITY> + <GO> SLAM!, 3.80 - 7.61s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 2) {
+      drawTickerTape(ctx, t);
+
+      // Clean terminal command preview strip above macro keyboard
+      ctx.fillStyle = C.amber;
+      ctx.font = `700 20px ${MONO}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('POWER OF EXECUTION  ·  PHYSICAL SECTOR DECK', W / 2, 134);
+
+      const eqPress = (lt > 0.80 && lt < 1.18) ? 1 : 0;
+      const gPress  = (lt > 1.40 && lt < 1.66) ? 1 : 0;
+      const pPress  = (lt > 1.68 && lt < 1.94) ? 1 : 0;
+      const goPress = (lt > 2.52 && lt < 3.05) ? 1 : 0;
+      const goHit   = lt > 2.52;
+
+      // Subtle camera punch-in toward the iconic Emerald <GO> key!
+      const camZoom = lerp(1.0, 1.14, easeInOutCubic(clamp((lt - 1.8) / 1.4, 0, 1)));
+      ctx.save();
+      ctx.translate(W / 2, H * 0.56);
+      ctx.scale(camZoom, camZoom);
+      ctx.translate(-W / 2, -H * 0.56);
+
+      // Matte anodized dark aluminum Bloomberg Starboard chassis
+      const kx = 210, ky = 226, kw = 1500, kh = 684;
+      ctx.fillStyle = '#0F1218';
+      roundRect(ctx, kx, ky, kw, kh, 28);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Row 1: Iconic Bloomberg Color-Coded Sector Keys (Red CANCEL, Yellow GOVT/CORP/EQUITY/CMDTY/INDEX, Blue PANEL)
+      drawBloombergKey(ctx, 256, 276, 178, 120, { top: C.red, side: '#9E122D', text: 'CANCEL', sub: 'ESC' });
+      drawBloombergKey(ctx, 456, 276, 178, 120, { top: C.yellow, side: '#B29500', text: 'GOVT', sub: 'F2', textColor: '#040507' });
+      drawBloombergKey(ctx, 656, 276, 178, 120, { top: C.yellow, side: '#B29500', text: 'CORP', sub: 'F3', textColor: '#040507' });
+      drawBloombergKey(ctx, 856, 276, 198, 120, { top: C.yellow, side: '#B29500', text: 'EQUITY', sub: 'F8 · ACTIVE', textColor: '#040507', press: eqPress, glow: eqPress > 0.5 });
+      drawBloombergKey(ctx, 1076, 276, 178, 120, { top: C.yellow, side: '#B29500', text: 'INDEX', sub: 'F10', textColor: '#040507' });
+      drawBloombergKey(ctx, 1276, 276, 178, 120, { top: C.blue, side: '#1547A8', text: 'PANEL', sub: 'SWITCH' });
+      drawBloombergKey(ctx, 1476, 276, 186, 120, { top: C.blue, side: '#1547A8', text: 'NEWS', sub: 'TOP' });
+
+      // Row 2: Function Command Keys (`G`, `P`, `DES`, `OMON`, `BOOK`)
+      drawBloombergKey(ctx, 256, 444, 152, 136, { top: '#1E242E', side: '#0C0F14', text: 'DES', sub: 'PROFILE', textColor: C.amberHi });
+      drawBloombergKey(ctx, 430, 444, 152, 136, { top: gPress ? C.amber : '#1E242E', side: '#0C0F14', text: 'G', sub: 'GRAPH', textColor: gPress ? '#040507' : C.white, press: gPress });
+      drawBloombergKey(ctx, 604, 444, 152, 136, { top: pPress ? C.amber : '#1E242E', side: '#0C0F14', text: 'P', sub: 'PRICE', textColor: pPress ? '#040507' : C.white, press: pPress });
+      drawBloombergKey(ctx, 778, 444, 176, 136, { top: '#1E242E', side: '#0C0F14', text: 'BOOK', sub: 'DEPTH L2', textColor: C.amberHi });
+      drawBloombergKey(ctx, 976, 444, 176, 136, { top: '#1E242E', side: '#0C0F14', text: 'IMAP', sub: 'HEATMAP', textColor: C.amberHi });
+
+      // HERO DOUBLE-HEIGHT EMERALD GREEN `<GO>` KEYCAP!!
+      drawBloombergKey(ctx, 1184, 444, 478, 366, {
+        top: goHit ? C.green : C.greenKey,
+        side: '#007530',
+        text: '< GO >',
+        sub: 'EXECUTE  ·  LOAD SUPERCHART',
+        textColor: '#040507',
+        press: goPress,
+        glow: goHit
+      });
+
+      // Row 3: Live Amber OLED Command Strip embedded on bottom-left of keyboard!
+      ctx.fillStyle = '#06080B';
+      roundRect(ctx, 256, 636, 896, 174, 14);
+      ctx.fill();
+      ctx.strokeStyle = goHit ? C.green : C.amber;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = C.muted;
+      ctx.font = `700 16px ${MONO}`;
+      ctx.textAlign = 'left';
+      ctx.fillText('ACTIVE COMMAND BUFFER', 292, 680);
+      ctx.fillStyle = goHit ? C.green : C.amberHi;
+      ctx.font = `800 42px ${MONO}`;
+      const cmdShow = goHit ? 'NVDA US <EQUITY> GP  [EXECUTED]'
+                    : pPress || lt > 1.75 ? 'NVDA US <EQUITY> GP_'
+                    : gPress || lt > 1.45 ? 'NVDA US <EQUITY> G_'
+                    : eqPress || lt > 0.85 ? 'NVDA US <EQUITY>_'
+                    : 'NVDA US_';
+      ctx.fillText(cmdShow, 292, 746);
+      ctx.restore();
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 3: Full-Screen Supercharts Live Candlestick Feed (7.61 - 15.21s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 3) {
+      drawTickerTape(ctx, t);
+      const count = lerp(12, 42, easeOutCubic(u));
+      drawCandlestickPane(ctx, 42, 66, W - 84, H - 104, {
+        symbol: 'NVDA US EQUITY  ·  NASDAQ',
+        timeframe: '1M · EMA20 (AMBER) · VWAP (CYAN) · VOL',
+        count,
+        yMin: 136.0,
+        yMax: 150.0,
+        resistance: 148.0,
+        showEMA: true,
+        showVol: true
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 4: Compression Coil Under $148.00 Resistance + Bid Wall Stacking (15.21 - 19.02s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 4) {
+      drawTickerTape(ctx, t);
+      // Left 68%: Zoomed price coil pressing tightly right under $148.00!
+      const count = lerp(42, 48, u);
+      drawCandlestickPane(ctx, 42, 66, 1260, H - 104, {
+        symbol: 'NVDA US EQUITY  ·  COILING AT RESISTANCE',
+        timeframe: '1M · BREAKOUT WATCH',
+        count,
+        yMin: 140.0,
+        yMax: 150.0,
+        resistance: 148.0,
+        showEMA: true,
+        showVol: true
+      });
+
+      // Right 30%: Institutional Bid Stack Mounting Pressure!
+      const bx = 1326, by = 66, bw = W - bx - 42, bh = H - 104;
+      ctx.fillStyle = C.pane;
+      roundRect(ctx, bx, by, bw, bh, 8);
+      ctx.fill();
+      ctx.strokeStyle = C.border;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = C.amber;
+      ctx.font = `800 18px ${MONO}`;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText('LEVEL 2 LIQUIDITY STACK', bx + 28, by + 26);
+
+      ctx.fillStyle = C.muted;
+      ctx.font = `600 14px ${MONO}`;
+      ctx.fillText('PRICE          SIZE        NOTIONAL', bx + 28, by + 74);
+
+      const asks = [
+        ['148.40', '42,100', '$6.2M', 0.34],
+        ['148.20', '68,400', '$10.1M', 0.48],
+        ['148.00', '184,000', '$27.2M', 0.84],
+      ];
+      asks.forEach(([px, sz, nt, wFrac], i) => {
+        const ry = by + 114 + i * 74;
+        ctx.fillStyle = C.redDim;
+        ctx.fillRect(bx + 24, ry, (bw - 48) * wFrac * (1 - u * 0.25), 54);
+        ctx.fillStyle = C.red;
+        ctx.font = `700 19px ${MONO}`;
+        ctx.textBaseline = 'middle';
+        ctx.fillText(px, bx + 36, ry + 27);
+        ctx.fillStyle = C.white;
+        ctx.fillText(sz, bx + 186, ry + 27);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = C.muted;
+        ctx.fillText(nt, bx + bw - 36, ry + 27);
+        ctx.textAlign = 'left';
+      });
+
+      // Spread divider
+      ctx.fillStyle = C.amberDim;
+      ctx.fillRect(bx + 24, by + 358, bw - 48, 52);
+      ctx.fillStyle = C.amberHi;
+      ctx.font = `800 18px ${MONO}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(`SPREAD 0.01  ·  BID RATIO ${Math.round(lerp(64, 88, u))}%`, bx + bw / 2, by + 384);
+
+      const bids = [
+        ['147.99', '310,500', '$45.9M', 0.94],
+        ['147.95', '245,000', '$36.2M', 0.78],
+        ['147.90', '192,000', '$28.4M', 0.65],
+        ['147.80', '148,000', '$21.8M', 0.52],
+        ['147.70', '115,000', '$16.9M', 0.44],
+      ];
+      bids.forEach(([px, sz, nt, wFrac], i) => {
+        const ry = by + 436 + i * 74;
+        const grow = clamp(wFrac * (0.72 + u * 0.34), 0.1, 1.0);
+        ctx.fillStyle = C.greenDim;
+        ctx.fillRect(bx + 24, ry, (bw - 48) * grow, 54);
+        ctx.fillStyle = C.green;
+        ctx.font = `700 19px ${MONO}`;
+        ctx.textAlign = 'left';
+        ctx.fillText(px, bx + 36, ry + 27);
+        ctx.fillStyle = C.white;
+        ctx.fillText(sz, bx + 186, ry + 27);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = C.green;
+        ctx.fillText(nt, bx + bw - 36, ry + 27);
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 5: MASSIVE AXIS-RESCALE-SHOCK BREAKOUT!! (19.02 - 22.82s)
+    // Inspired by Shotcraft axis-rescale-shock: breakout candle shoots through
+    // $148 -> $158.60 and physically rescales the right-hand Y-axis in real time!
+    // -----------------------------------------------------------------------
+    else if (shot.id === 5) {
+      drawTickerTape(ctx, t);
+      const count = lerp(48.0, 60.0, easeOutCubic(u));
+      // Smooth dynamic Y-axis rescale shock: yMax surges 150.0 -> 162.0 as breakout rockets!
+      const rescaleP = easeOutExpo(clamp((u - 0.08) / 0.68, 0, 1));
+      const yMax = lerp(150.0, 162.0, rescaleP);
+      const yMin = lerp(140.0, 138.0, rescaleP);
+
+      drawCandlestickPane(ctx, 42, 66, W - 84, H - 104, {
+        symbol: 'NVDA US EQUITY  ·  INSTITUTIONAL BREAKOUT',
+        timeframe: 'AXIS AUTO-RESCALED · VOL 4.1× AVG',
+        count,
+        yMin,
+        yMax,
+        resistance: 148.0,
+        showEMA: true,
+        showVol: true,
+        showAlert: true,
+        rescaling: Math.sin(rescaleP * Math.PI)
+      });
+
+      // Crisp floating institutional alert badge on top-left of chart
+      const aP = easeOutExpo(clamp((lt - 0.25) / 0.40, 0, 1));
+      if (aP > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = aP;
+        ctx.fillStyle = 'rgba(0, 230, 118, 0.14)';
+        roundRect(ctx, 96, 156, 486, 108, 10);
+        ctx.fill();
+        ctx.strokeStyle = C.green;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = C.green;
+        ctx.font = `800 16px ${MONO}`;
+        ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+        ctx.fillText('▲ BREAKOUT TRIGGERED  ·  19:02.14', 124, 178);
+        ctx.fillStyle = C.white;
+        ctx.font = `900 38px ${MONO}`;
+        ctx.fillText(`$${lerp(148.20, 158.42, easeOutCubic(u)).toFixed(2)}  +14.5%`, 124, 208);
+        ctx.restore();
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 6: Level 2 Order-Book Depth Wall + Institutional Tape (22.82 - 28.53s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 6) {
+      drawTickerTape(ctx, t);
+
+      // Left 58%: Real-Time Cumulative Bid/Ask Depth Wall Chart!
+      const dx = 42, dy = 66, dw = 1090, dh = H - 104;
+      ctx.fillStyle = C.pane;
+      roundRect(ctx, dx, dy, dw, dh, 8); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1.2; ctx.stroke();
+
+      ctx.fillStyle = C.amber;
+      ctx.font = `800 20px ${MONO}`;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText('ORDER BOOK DEPTH WALL  ·  CUMULATIVE LIQUIDITY', dx + 30, dy + 28);
+
+      const midX = dx + dw * 0.50;
+      const baseY = dy + dh - 84;
+      const maxH = dh - 210;
+
+      // Emerald Bid Depth Wall (left half, animated waves!)
+      ctx.save();
+      const bidG = ctx.createLinearGradient(0, baseY - maxH, 0, baseY);
+      bidG.addColorStop(0, 'rgba(0, 230, 118, 0.42)');
+      bidG.addColorStop(1, 'rgba(0, 230, 118, 0.04)');
+      ctx.fillStyle = bidG;
+      ctx.beginPath();
+      ctx.moveTo(midX - 10, baseY);
+      for (let i = 0; i <= 24; i++) {
+        const frac = i / 24;
+        const bx = midX - 10 - frac * (dw * 0.44);
+        const h = (Math.pow(frac, 1.35) * 0.85 + 0.08 + Math.sin(t * 4 + i * 0.6) * 0.035) * maxH;
+        ctx.lineTo(bx, baseY - h);
+      }
+      ctx.lineTo(dx + 34, baseY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = C.green; ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Crimson Ask Depth Wall (right half)
+      const askG = ctx.createLinearGradient(0, baseY - maxH, 0, baseY);
+      askG.addColorStop(0, 'rgba(255, 46, 84, 0.42)');
+      askG.addColorStop(1, 'rgba(255, 46, 84, 0.04)');
+      ctx.fillStyle = askG;
+      ctx.beginPath();
+      ctx.moveTo(midX + 10, baseY);
+      for (let i = 0; i <= 24; i++) {
+        const frac = i / 24;
+        const ax = midX + 10 + frac * (dw * 0.44);
+        const h = (Math.pow(frac, 1.55) * 0.68 + 0.06 + Math.cos(t * 3.5 + i * 0.7) * 0.03) * maxH;
+        ctx.lineTo(ax, baseY - h);
+      }
+      ctx.lineTo(dx + dw - 34, baseY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = C.red; ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Mid-price vertical amber line
+      ctx.strokeStyle = C.amber; ctx.lineWidth = 1.6; ctx.setLineDash([6, 6]);
+      ctx.beginPath(); ctx.moveTo(midX, dy + 96); ctx.lineTo(midX, baseY + 12); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = C.amber;
+      ctx.font = `800 18px ${MONO}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('MID $156.40', midX, baseY + 38);
+      ctx.fillStyle = C.green; ctx.textAlign = 'left';
+      ctx.fillText('BIDS $148.2M', dx + 38, baseY + 38);
+      ctx.fillStyle = C.red; ctx.textAlign = 'right';
+      ctx.fillText('ASKS $89.6M', dx + dw - 38, baseY + 38);
+      ctx.restore();
+
+      // Right 39%: Institutional Block Tape Execution Stream!
+      const tx = 1156, ty = 66, tw = W - tx - 42, th = H - 104;
+      ctx.fillStyle = C.pane;
+      roundRect(ctx, tx, ty, tw, th, 8); ctx.fill();
+      ctx.strokeStyle = C.border; ctx.lineWidth = 1.5; ctx.stroke();
+
+      ctx.fillStyle = C.amber;
+      ctx.font = `800 20px ${MONO}`;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText('INSTITUTIONAL BLOCK TAPE', tx + 28, ty + 28);
+
+      const tape = [
+        ['09:30:22.14', 'BUY  BLOCK', '80,000', '$156.42', true],
+        ['09:30:22.89', 'BUY  SWEEP', '45,200', '$156.38', true],
+        ['09:30:23.41', 'SELL LIMIT', '18,500', '$156.35', false],
+        ['09:30:24.08', 'BUY  BLOCK', '125,000','$156.48', true],
+        ['09:30:24.72', 'BUY  DARK ', '62,000', '$156.52', true],
+        ['09:30:25.30', 'BUY  SWEEP', '94,000', '$156.60', true],
+        ['09:30:26.04', 'SELL LIMIT', '22,100', '$156.55', false],
+        ['09:30:26.91', 'BUY  BLOCK', '150,000','$156.72', true],
+        ['09:30:27.55', 'BUY  SWEEP', '74,500', '$156.84', true],
+      ];
+      const shownTape = clamp(Math.floor(lt / 0.52) + 3, 3, tape.length);
+      for (let i = 0; i < shownTape; i++) {
+        const [ts, side, qty, px, buy] = tape[i];
+        const ry = ty + 88 + i * 94;
+        const isFresh = (i === shownTape - 1);
+        ctx.fillStyle = isFresh ? (buy ? 'rgba(0,230,118,0.18)' : 'rgba(255,46,84,0.18)') : C.paneHi;
+        roundRect(ctx, tx + 24, ry, tw - 48, 76, 8); ctx.fill();
+        ctx.strokeStyle = isFresh ? (buy ? C.green : C.red) : 'rgba(255,255,255,0.06)';
+        ctx.lineWidth = isFresh ? 2 : 1; ctx.stroke();
+
+        ctx.fillStyle = C.muted;
+        ctx.font = `600 15px ${MONO}`;
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText(ts, tx + 42, ry + 26);
+        ctx.fillStyle = buy ? C.green : C.red;
+        ctx.font = `800 18px ${MONO}`;
+        ctx.fillText(side, tx + 42, ry + 54);
+
+        ctx.fillStyle = C.white;
+        ctx.font = `700 22px ${MONO}`;
+        ctx.textAlign = 'right';
+        ctx.fillText(px, tx + tw - 42, ry + 28);
+        ctx.fillStyle = C.amberHi;
+        ctx.font = `600 16px ${MONO}`;
+        ctx.fillText(`${qty} SH`, tx + tw - 42, ry + 54);
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 7: Global S&P 500 Sector Treemap Heatmap (28.53 - 32.33s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 7) {
+      drawTickerTape(ctx, t);
+      ctx.fillStyle = C.amber;
+      ctx.font = `800 22px ${MONO}`;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('IMAP · S&P 500 REAL-TIME SECTOR HEATMAP', 44, 82);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = C.green;
+      ctx.fillText('ADVANCING 412  ·  DECLINING 88', W - 44, 82);
+
+      // Crisp Wall Street Treemap Rectangles (exact non-overlapping grid!)
+      const tiles = [
+        { x: 42,   y: 112, w: 680, h: 490, sym: 'NVDA',  chg: '+5.68%', bg: '#008F4C', hi: true  },
+        { x: 734,  y: 112, w: 480, h: 310, sym: 'MSFT',  chg: '+2.41%', bg: '#0B6E3E', hi: false },
+        { x: 734,  y: 434, w: 480, h: 168, sym: 'AAPL',  chg: '+1.85%', bg: '#105B38', hi: false },
+        { x: 1226, y: 112, w: 360, h: 250, sym: 'META',  chg: '+4.02%', bg: '#007C43', hi: false },
+        { x: 1598, y: 112, w: 280, h: 250, sym: 'AMZN',  chg: '+3.12%', bg: '#096F3F', hi: false },
+        { x: 1226, y: 374, w: 360, h: 228, sym: 'GOOGL', chg: '+1.94%', bg: '#125937', hi: false },
+        { x: 1598, y: 374, w: 280, h: 228, sym: 'TSLA',  chg: '-1.42%', bg: '#8C1D32', hi: false },
+        { x: 42,   y: 614, w: 420, h: 422, sym: 'AVGO',  chg: '+4.18%', bg: '#027D44', hi: false },
+        { x: 474,  y: 614, w: 410, h: 210, sym: 'JPM',   chg: '+1.92%', bg: '#135737', hi: false },
+        { x: 474,  y: 836, w: 410, h: 200, sym: 'V',     chg: '+1.18%', bg: '#164E35', hi: false },
+        { x: 896,  y: 614, w: 460, h: 422, sym: 'LLY',   chg: '+2.64%', bg: '#0A6A3C', hi: false },
+        { x: 1368, y: 614, w: 260, h: 422, sym: 'XOM',   chg: '-0.84%', bg: '#6E1E2E', hi: false },
+        { x: 1640, y: 614, w: 238, h: 422, sym: 'UNH',   chg: '+0.95%', bg: '#1A4933', hi: false },
+      ];
+
+      tiles.forEach((tl, i) => {
+        const pop = easeOutExpo(clamp((lt - i * 0.05) / 0.42, 0, 1));
+        if (pop <= 0.01) return;
+        const pulse = tl.hi ? (0.08 * beatKick) : 0;
+        ctx.save();
+        ctx.globalAlpha = pop;
+        ctx.fillStyle = tl.bg;
+        roundRect(ctx, tl.x, tl.y, tl.w, tl.h, 8);
+        ctx.fill();
+        if (pulse > 0) {
+          ctx.fillStyle = `rgba(0, 230, 118, ${pulse})`;
+          ctx.fill();
+        }
+        ctx.strokeStyle = tl.hi ? C.amber : 'rgba(255,255,255,0.12)';
+        ctx.lineWidth = tl.hi ? 3.5 : 1.2;
+        ctx.stroke();
+
+        const big = tl.w > 440 && tl.h > 300;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `900 ${big ? 68 : 34}px ${MONO}`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(tl.sym, tl.x + tl.w / 2, tl.y + tl.h / 2 - (big ? 28 : 16));
+        ctx.fillStyle = tl.chg.startsWith('+') ? '#B9FFD6' : '#FFC2CD';
+        ctx.font = `700 ${big ? 38 : 22}px ${MONO}`;
+        ctx.fillText(tl.chg, tl.x + tl.w / 2, tl.y + tl.h / 2 + (big ? 34 : 20));
+        ctx.restore();
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 8: 4-Quadrant Institutional Desk Expansion (32.33 - 38.03s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 8) {
+      drawTickerTape(ctx, t);
+      const exp = easeOutExpo(clamp(lt / 0.72, 0, 1));
+      const pad = 28, gap = 20;
+      const qw = (W - pad * 2 - gap) / 2;
+      const qh = (H - 64 - pad - gap) / 2;
+      const topY = 64;
+
+      const cLive = lerp(52, 60, u);
+      // Quadrant 1 (Top-Left): NVDA expands cleanly from full -> quadrant!
+      drawCandlestickPane(ctx, pad, topY, lerp(W - pad * 2, qw, exp), lerp(H - topY - pad, qh, exp), {
+        symbol: 'NVDA US EQUITY', timeframe: '1M · BREAKOUT', count: cLive, yMin: 138, yMax: 162, resistance: 148, compact: true
+      });
+      if (exp > 0.15) {
+        ctx.save();
+        ctx.globalAlpha = clamp((exp - 0.15) / 0.6, 0, 1);
+        // Quadrant 2 (Top-Right): BTCUSD (volatile climb waveMode 1)
+        drawCandlestickPane(ctx, pad + qw + gap, topY, qw, qh, {
+          symbol: 'BTCUSD SPOT', timeframe: '5M · PERP', count: cLive - 2, yMin: 135, yMax: 163, resistance: 150, compact: true, seedShift: 104120, waveMode: 1
+        });
+        // Quadrant 3 (Bottom-Left): SPX INDEX (steady uptrend waveMode 2)
+        drawCandlestickPane(ctx, pad, topY + qh + gap, qw, qh, {
+          symbol: 'SPX INDEX', timeframe: '15M · CME', count: cLive - 3, yMin: 138, yMax: 160, resistance: null, compact: true, seedShift: 5988, waveMode: 2
+        });
+        // Quadrant 4 (Bottom-Right): XAUUSD GOLD (V-recovery waveMode 3)
+        drawCandlestickPane(ctx, pad + qw + gap, topY + qh + gap, qw, qh, {
+          symbol: 'XAUUSD GOLD', timeframe: '1H · SPOT', count: cLive - 1, yMin: 134, yMax: 164, resistance: 152, compact: true, seedShift: 2630, waveMode: 3
+        });
+        ctx.restore();
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 9: TERMINAL · POWER OF <GO> Finale Lockup (38.03 - 41.83s)
+    // -----------------------------------------------------------------------
+    else {
+      ctx.fillStyle = C.bg;
+      ctx.fillRect(0, 0, W, H);
+      // Subtle amber framing hairline
+      ctx.strokeStyle = 'rgba(255, 152, 0, 0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(56, 52, W - 112, H - 104);
+
+      const pIn = easeOutExpo(clamp(lt / 0.60, 0, 1));
+      ctx.save();
+      ctx.globalAlpha = pIn;
+
+      // Iconic Emerald Green <GO> Keycap centered above lockup
+      drawBloombergKey(ctx, W / 2 - 116, 250 + (1 - pIn) * 24, 232, 118, {
+        top: C.greenKey,
+        side: '#006E2C',
+        text: '< GO >',
+        textColor: '#040507',
+        press: (lt > 0.15 && lt < 0.35) ? 0.7 : 0,
+        glow: true
+      });
+
+      ctx.fillStyle = C.white;
+      ctx.font = `900 116px ${SANS}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('TERMINAL', W / 2, 514 + (1 - pIn) * 18);
+
+      ctx.fillStyle = C.amber;
+      ctx.font = `700 26px ${MONO}`;
+      ctx.fillText('SPEED OF SIGNAL  ·  POWER OF <GO>', W / 2, 622 + (1 - pIn) * 12);
+
+      // Global Exchange Live Dots
+      ctx.fillStyle = C.muted;
+      ctx.font = `600 18px ${MONO}`;
+      ctx.fillText('NEW YORK  ·  LONDON  ·  TOKYO  ·  SINGAPORE  ·  HONG KONG', W / 2, 738);
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // WEBGL2 HIGH-DPI INSTITUTIONAL DISPLAY PASS (Micro-Grain + Subtle Vignette)
+  // =========================================================================
+  const glCanvas = document.getElementById('glCanvas');
+  const gl = glCanvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
+  const vsSrc = `#version 300 es
+    in vec2 a_pos;
+    out vec2 v_uv;
+    void main() {
+      v_uv = a_pos * 0.5 + 0.5;
+      v_uv.y = 1.0 - v_uv.y;
+      gl_Position = vec4(a_pos, 0.0, 1.0);
+    }`;
+  const fsSrc = `#version 300 es
+    precision highp float;
+    uniform sampler2D u_tex;
+    uniform float u_time;
+    in vec2 v_uv;
+    out vec4 outColor;
+    float hash(vec2 p) {
+      p = fract(p * vec2(127.1, 311.7));
+      p += dot(p, p + 34.5);
+      return fract(p.x * p.y);
+    }
+    void main() {
+      vec3 col = texture(u_tex, v_uv).rgb;
+      vec2 d = (v_uv - 0.5) * vec2(1.12, 1.0);
+      float vig = 1.0 - smoothstep(0.48, 1.02, dot(d, d)) * 0.14;
+      col *= vig;
+      float tStep = floor(u_time * 12.0);
+      float g = (hash(gl_FragCoord.xy + tStep * 11.3) - 0.5) * 0.014;
+      col += g;
+      outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a_pos');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const uTimeLoc = gl.getUniformLocation(prog, 'u_time');
+
+  function renderFrame(frameIdx) {
+    render2D(frameIdx);
+    gl.viewport(0, 0, W, H);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, stage);
+    gl.uniform1f(uTimeLoc, frameIdx / FPS);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  window.__RENDER_FRAME = renderFrame;
+  window.renderFrame = renderFrame;
+  window.setFrame = renderFrame;
+  window.__TOTAL_FRAMES = TOTAL_FRAMES;
+
+  renderFrame(0);
+
+  if (!new URLSearchParams(location.search).get('capture')) {
+    let f = 0;
+    const tick = () => {
+      renderFrame(f);
+      f = (f + 1) % TOTAL_FRAMES;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Style 10 — 1989 Curved CRT Phosphor Terminal (1080p 60fps)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background: #080807;
+  }
+  canvas#gl {
+    display: block;
+    width: 1920px; height: 1080px;
+  }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  const W = 1920, H = 1080, FPS = 60, TOTAL_FRAMES = 1200;
+
+  // =========================================================================
+  // EXACT SUNO PRO V6 TRACK A BEAT MAP (t_vid = t_suno - 0.65315)
+  // 118.0 BPM · 4/4 · Bb major
+  // =========================================================================
+  const T_OFFSET = 0.65315;
+  const RAW_BEATS = [
+    [0.65315,4],
+    [1.16504,1],[1.67606,2],[2.18715,3],[2.69702,4],
+    [3.20677,1],[3.71640,2],[4.22533,3],[4.73410,4],
+    [5.24288,1],[5.75165,2],[6.26065,3],[6.76900,4],
+    [7.27800,1],[7.78710,2],[8.29517,3],[8.80378,4],
+    [9.31231,1],[9.82075,2],[10.32952,3],[10.83769,4],
+    [11.34600,1],[11.85479,2],[12.36329,3],[12.87198,4],
+    [13.38075,1],[13.88925,2],[14.39819,3],[14.90631,4],
+    [15.41483,1],[15.92288,2],[16.43096,3],[16.93896,4],
+    [17.44648,1],[17.95419,2],[18.46140,3],[18.96878,4],
+    [19.47635,1],[19.98387,2],[20.49150,3],[20.99946,4]
+  ];
+  const BEATS = RAW_BEATS.map(([ts, bp]) => ({ t: ts - T_OFFSET, bp }));
+
+  // Key structural downbeats (seconds in video timeline)
+  const T_BAR1 = 0.51189;  // Act 1: Amber P3 BIOS + Spinning Cassette
+  const T_BAR2 = 2.55362;  // Memory OK + Neural Co-Proc Ready
+  const T_BAR3 = 4.58973;  // Act 2: Retro CLI AI Agent + Oscilloscope
+  const T_BAR4 = 6.62485;  // Live Shader Telemetry + Wave Lock
+  const T_BAR5 = 8.65916;  // Act 3 (Section B): DEGAUSS -> P31 Nostromo Emerald HUD
+  const T_BAR6 = 10.69285; // Vector Circuit Schematic + Hex Trace
+  const T_BAR7 = 12.72760; // Act 4: Manifesto Card 1 (ANALOG SOUL.)
+  const T_BAR7_3 = 13.74504; // Card 2 (DIGITAL SPEED.)
+  const T_BAR8 = 14.76168; // Card 3 (ZERO CLOUD / 100% LOCAL)
+  const T_BAR8_3 = 15.77781; // Rapid Year Countdown 1989 -> 2026
+  const T_BAR9 = 16.79333; // Act 5 (Section C Chorus): TERMINAL 89 Amber Lockup
+  const T_PWROFF = 19.250; // Physical CRT Power-Off Collapse
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lerp(a, b, x) { return a + (b - a) * x; }
+  function smoothstep(a, b, x) {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+  function easeOutCubic(x) { const t = clamp(x, 0, 1); return 1 - Math.pow(1 - t, 3); }
+  function easeOutExpo(x) { const t = clamp(x, 0, 1); return t >= 1 ? 1 : 1 - Math.pow(2, -10 * t); }
+
+  function getBeatInfo(t) {
+    let idx = 0;
+    for (let i = 0; i < BEATS.length; i++) {
+      if (t >= BEATS[i].t) idx = i; else break;
+    }
+    const cur = BEATS[idx];
+    const nxt = BEATS[Math.min(idx + 1, BEATS.length - 1)];
+    const dt = Math.max(0.001, nxt.t - cur.t);
+    const local = Math.max(0, t - cur.t);
+    const frac = clamp(local / dt, 0, 1);
+    const pulse = Math.exp(-local * 7.5);
+    const downbeatPulse = (cur.bp === 1) ? Math.exp(-local * 5.2) : 0;
+    return { idx, bp: cur.bp, local, frac, pulse, downbeatPulse };
+  }
+
+  // Deterministic PRNG
+  function hash1(n) {
+    const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+    return x - Math.floor(x);
+  }
+
+  // =========================================================================
+  // 1. STATIC 1989 SONY PVM-89A MONITOR CHASSIS TEXTURE (1920x1080)
+  // =========================================================================
+  // Tube viewport normalized rect inside 1920x1080 (aspect ~ 1.43:1)
+  const TUBE = { x0: 0.165, y0: 0.062, x1: 0.835, y1: 0.868 };
+  const TUBE_PX = {
+    x: Math.round(TUBE.x0 * W),
+    y: Math.round(TUBE.y0 * H),
+    w: Math.round((TUBE.x1 - TUBE.x0) * W),
+    h: Math.round((TUBE.y1 - TUBE.y0) * H)
+  };
+
+  const bezelCanvas = document.createElement("canvas");
+  bezelCanvas.width = W;
+  bezelCanvas.height = H;
+  const bctx = bezelCanvas.getContext("2d");
+
+  function roundRectPath(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function buildStaticBezel() {
+    // Dim Tokyo industrial lab backdrop behind monitor sides
+    const bgGrad = bctx.createRadialGradient(W * 0.5, H * 0.42, 180, W * 0.5, H * 0.5, 1180);
+    bgGrad.addColorStop(0, "#1C1A18");
+    bgGrad.addColorStop(0.55, "#11100F");
+    bgGrad.addColorStop(1, "#070706");
+    bctx.fillStyle = bgGrad;
+    bctx.fillRect(0, 0, W, H);
+
+    // Subtle dark wooden/slate desk surface line near very bottom
+    bctx.fillStyle = "#0A0908";
+    bctx.fillRect(0, H - 36, W, 36);
+    bctx.fillStyle = "rgba(255,235,205,0.035)";
+    bctx.fillRect(0, H - 36, W, 1);
+
+    // Outer 1989 Sony PVM / NEC Molded Monitor Housing
+    const bx = 212, by = 14, bw = W - 424, bh = H - 34;
+    // Soft ambient shadow cast onto lab backdrop
+    bctx.save();
+    bctx.shadowColor = "rgba(0,0,0,0.85)";
+    bctx.shadowBlur = 65;
+    bctx.shadowOffsetY = 18;
+    roundRectPath(bctx, bx, by, bw, bh, 26);
+    const bodyGrad = bctx.createLinearGradient(bx, by, bx, by + bh);
+    bodyGrad.addColorStop(0, "#292724");
+    bodyGrad.addColorStop(0.08, "#21201E");
+    bodyGrad.addColorStop(0.5, "#191816");
+    bodyGrad.addColorStop(0.94, "#141312");
+    bodyGrad.addColorStop(1, "#0E0D0C");
+    bctx.fillStyle = bodyGrad;
+    bctx.fill();
+    bctx.restore();
+
+    // Top studio rim highlight on molded ABS plastic
+    bctx.save();
+    roundRectPath(bctx, bx + 1.5, by + 1.5, bw - 3, bh - 3, 25);
+    const rimGrad = bctx.createLinearGradient(0, by, 0, by + bh);
+    rimGrad.addColorStop(0, "rgba(255,244,225,0.16)");
+    rimGrad.addColorStop(0.06, "rgba(255,244,225,0.04)");
+    rimGrad.addColorStop(0.92, "rgba(0,0,0,0.3)");
+    rimGrad.addColorStop(1, "rgba(0,0,0,0.65)");
+    bctx.strokeStyle = rimGrad;
+    bctx.lineWidth = 2;
+    bctx.stroke();
+    bctx.restore();
+
+    // Subtle molded ABS micro-texture across housing
+    for (let i = 0; i < 6500; i++) {
+      const rx = bx + hash1(i * 1.13) * bw;
+      const ry = by + hash1(i * 2.71) * bh;
+      const a = 0.012 + hash1(i * 4.3) * 0.015;
+      bctx.fillStyle = (i % 2 === 0) ? `rgba(255,250,240,${a})` : `rgba(0,0,0,${a * 1.5})`;
+      bctx.fillRect(rx, ry, 2, 2);
+    }
+
+    // Left & Right side ventilation grooves (industrial PVM rack detail)
+    bctx.fillStyle = "rgba(0,0,0,0.45)";
+    for (let side = 0; side < 2; side++) {
+      const gx = side === 0 ? bx + 22 : bx + bw - 56;
+      for (let j = 0; j < 26; j++) {
+        const gy = by + 110 + j * 24;
+        bctx.fillStyle = "rgba(0,0,0,0.55)";
+        bctx.fillRect(gx, gy, 34, 5);
+        bctx.fillStyle = "rgba(255,245,230,0.04)";
+        bctx.fillRect(gx, gy + 5, 34, 1);
+      }
+    }
+
+    // Deep recessed molded bezel step surrounding CRT glass aperture
+    const pad = 26;
+    roundRectPath(bctx, TUBE_PX.x - pad, TUBE_PX.y - pad, TUBE_PX.w + pad * 2, TUBE_PX.h + pad * 2, 34);
+    const bevelGrad = bctx.createLinearGradient(0, TUBE_PX.y - pad, 0, TUBE_PX.y + TUBE_PX.h + pad);
+    bevelGrad.addColorStop(0, "#0B0A09");
+    bevelGrad.addColorStop(0.5, "#11100F");
+    bevelGrad.addColorStop(1, "#22201D");
+    bctx.fillStyle = bevelGrad;
+    bctx.fill();
+
+    // Inner chamfer shadow frame
+    roundRectPath(bctx, TUBE_PX.x - 9, TUBE_PX.y - 9, TUBE_PX.w + 18, TUBE_PX.h + 18, 28);
+    bctx.fillStyle = "#060605";
+    bctx.fill();
+
+    // Bottom industrial chin strip (Sony PVM / NEC PC-98 control bar)
+    const chinY = TUBE_PX.y + TUBE_PX.h + 36;
+    // Recessed thin groove line across chin
+    bctx.fillStyle = "rgba(0,0,0,0.55)";
+    bctx.fillRect(bx + 68, chinY - 4, bw - 136, 2);
+    bctx.fillStyle = "rgba(255,245,230,0.05)";
+    bctx.fillRect(bx + 68, chinY - 2, bw - 136, 1);
+
+    // Left badge: TOKYO SYSTEMS + retro triple stripe
+    const lx = TUBE_PX.x - 10;
+    bctx.fillStyle = "#C87D1A";
+    bctx.fillRect(lx, chinY + 18, 16, 4);
+    bctx.fillStyle = "#A06214";
+    bctx.fillRect(lx, chinY + 25, 16, 4);
+    bctx.fillStyle = "#3E8E64";
+    bctx.fillRect(lx, chinY + 32, 16, 4);
+
+    bctx.font = "700 16px 'SF Mono', 'Menlo', monospace";
+    bctx.fillStyle = "rgba(225,220,210,0.72)";
+    bctx.textAlign = "left";
+    bctx.textBaseline = "middle";
+    bctx.fillText("TOKYO SYSTEMS", lx + 28, chinY + 22);
+    bctx.font = "500 11px 'SF Mono', 'Menlo', monospace";
+    bctx.fillStyle = "rgba(175,170,160,0.45)";
+    bctx.fillText("PHOSPHOR MONITOR  PVM-89A", lx + 28, chinY + 40);
+
+    // Center subtle embossed model stamp
+    bctx.font = "600 11px 'SF Mono', 'Menlo', monospace";
+    bctx.fillStyle = "rgba(195,190,180,0.34)";
+    bctx.textAlign = "center";
+    bctx.fillText("TRINITRON APERTURE GRILLE  ·  1989  ·  MADE IN JAPAN", W * 0.5, chinY + 31);
+
+    // Right tactile hardware controls: DEGAUSS button, CONTRAST / BRIGHT knobs, POWER LED socket
+    const rx = TUBE_PX.x + TUBE_PX.w + 10;
+    // Small recessed rotary knobs
+    const knobs = [
+      { x: rx - 210, label: "BRIGHT" },
+      { x: rx - 150, label: "CONTRAST" }
+    ];
+    for (const k of knobs) {
+      bctx.beginPath();
+      bctx.arc(k.x, chinY + 25, 11, 0, Math.PI * 2);
+      bctx.fillStyle = "#0B0A09";
+      bctx.fill();
+      bctx.beginPath();
+      bctx.arc(k.x, chinY + 25, 8.5, 0, Math.PI * 2);
+      bctx.fillStyle = "#262422";
+      bctx.fill();
+      bctx.strokeStyle = "rgba(255,245,230,0.12)";
+      bctx.lineWidth = 1;
+      bctx.stroke();
+      // Indicator notch
+      bctx.beginPath();
+      bctx.moveTo(k.x, chinY + 25);
+      bctx.lineTo(k.x + 5, chinY + 19);
+      bctx.strokeStyle = "rgba(235,230,220,0.55)";
+      bctx.lineWidth = 1.6;
+      bctx.stroke();
+      bctx.font = "600 8.5px 'SF Mono', 'Menlo', monospace";
+      bctx.fillStyle = "rgba(180,175,165,0.42)";
+      bctx.textAlign = "center";
+      bctx.fillText(k.label, k.x, chinY + 46);
+    }
+
+    // DEGAUSS push button
+    const dx = rx - 90;
+    roundRectPath(bctx, dx - 16, chinY + 16, 32, 16, 3);
+    bctx.fillStyle = "#0A0A09";
+    bctx.fill();
+    roundRectPath(bctx, dx - 14, chinY + 18, 28, 12, 2);
+    bctx.fillStyle = "#252321";
+    bctx.fill();
+    bctx.strokeStyle = "rgba(255,245,230,0.1)";
+    bctx.stroke();
+    bctx.font = "600 8.5px 'SF Mono', 'Menlo', monospace";
+    bctx.fillStyle = "rgba(180,175,165,0.42)";
+    bctx.textAlign = "center";
+    bctx.fillText("DEGAUSS", dx, chinY + 46);
+
+    // POWER indicator label (LED glow rendered dynamically in GLSL!)
+    const px = rx - 22;
+    bctx.beginPath();
+    bctx.arc(px, chinY + 25, 5.5, 0, Math.PI * 2);
+    bctx.fillStyle = "#080807";
+    bctx.fill();
+    bctx.font = "600 8.5px 'SF Mono', 'Menlo', monospace";
+    bctx.fillStyle = "rgba(180,175,165,0.42)";
+    bctx.textAlign = "center";
+    bctx.fillText("POWER", px, chinY + 46);
+  }
+  buildStaticBezel();
+
+  // =========================================================================
+  // 2. LIVE 2D PHOSPHOR FRAMEBUFFER (1440 x 1008, safe-padded for barrel curve)
+  // =========================================================================
+  const SW = 1440, SH = 1008;
+  const screenCanvas = document.createElement("canvas");
+  screenCanvas.width = SW;
+  screenCanvas.height = SH;
+  const ctx = screenCanvas.getContext("2d");
+
+  // Palette constants — authentic physical phosphor chromaticity (deep P3 honey-amber so bloom stays warm, never lemon)
+  const AMBER = {
+    bg: "#100700",
+    dim: "#5A3000",
+    mid: "#B85E00",
+    bar: "#D67400",
+    main: "#FF9A00",
+    hi: "#FFCA62",
+    core: "#FFF0C4"
+  };
+  const EMERALD = {
+    bg: "#01100A",
+    dim: "#0F5E41",
+    mid: "#1EB87A",
+    bar: "#26CF82",
+    main: "#3DFF9A",
+    hi: "#9DFFD0",
+    core: "#E4FFF2"
+  };
+
+  function drawDoubleBox(x, y, w, h, color, lw = 2.2) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.strokeRect(x, y, w, h);
+    ctx.strokeRect(x + 6, y + 6, w - 12, h - 12);
+  }
+
+  function drawSingleBox(x, y, w, h, color, lw = 2) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.strokeRect(x, y, w, h);
+  }
+
+  // Vector Cassette Tape Drawer (used in Act 1 & Act 5)
+  function drawCassette(cx, cy, scale, spinAngle, pal, beatPulse, labelText = "SIDE A  ·  118 BPM  ·  CHROME CrO2") {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale);
+
+    const cw = 460, ch = 290;
+    const x0 = -cw / 2, y0 = -ch / 2;
+
+    // Outer cassette shell
+    ctx.strokeStyle = pal.main;
+    ctx.lineWidth = 3.2;
+    roundRectPath(ctx, x0, y0, cw, ch, 16);
+    ctx.stroke();
+
+    // Inner molded perimeter
+    ctx.strokeStyle = pal.mid;
+    ctx.lineWidth = 1.6;
+    roundRectPath(ctx, x0 + 12, y0 + 12, cw - 24, ch - 24, 10);
+    ctx.stroke();
+
+    // Corner screws
+    const screws = [[x0+22, y0+22], [x0+cw-22, y0+22], [x0+22, y0+ch-22], [x0+cw-22, y0+ch-22]];
+    for (const [sx, sy] of screws) {
+      ctx.beginPath();
+      ctx.arc(sx, sy, 6, 0, Math.PI * 2);
+      ctx.strokeStyle = pal.mid;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(sx - 4, sy - 4);
+      ctx.lineTo(sx + 4, sy + 4);
+      ctx.stroke();
+    }
+
+    // Top label header strip (inverted glowing bar)
+    ctx.fillStyle = pal.bar;
+    ctx.fillRect(x0 + 36, y0 + 28, cw - 72, 34);
+    ctx.fillStyle = pal.bg;
+    ctx.font = "700 17px 'SF Mono', 'Menlo', monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(labelText, 0, y0 + 46);
+
+    // Center tape window
+    const wx = -158, wy = -46, ww = 316, wh = 104;
+    ctx.strokeStyle = pal.hi;
+    ctx.lineWidth = 2.4;
+    roundRectPath(ctx, wx, wy, ww, wh, 52);
+    ctx.stroke();
+
+    // Tape ribbon connecting left and right spools
+    ctx.strokeStyle = pal.dim;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-98, -32);
+    ctx.lineTo(98, -36);
+    ctx.moveTo(-98, 44);
+    ctx.lineTo(98, 48);
+    ctx.stroke();
+
+    // Two spinning tape reels
+    const reels = [
+      { rx: -98, ry: 6, rOuter: 46, rTape: 38 },
+      { rx: 98, ry: 6, rOuter: 46, rTape: 29 }
+    ];
+    for (const rl of reels) {
+      // Magnetic tape wound ring
+      ctx.beginPath();
+      ctx.arc(rl.rx, rl.ry, rl.rTape + beatPulse * 1.6, 0, Math.PI * 2);
+      ctx.strokeStyle = pal.mid;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+
+      // Hub circle
+      ctx.beginPath();
+      ctx.arc(rl.rx, rl.ry, 22, 0, Math.PI * 2);
+      ctx.strokeStyle = pal.core;
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+
+      // 6 rotating sprockets
+      ctx.save();
+      ctx.translate(rl.rx, rl.ry);
+      ctx.rotate(spinAngle);
+      ctx.strokeStyle = pal.hi;
+      ctx.lineWidth = 3;
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 10, Math.sin(a) * 10);
+        ctx.lineTo(Math.cos(a) * 21, Math.sin(a) * 21);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Center tape progress ticks between reels
+    ctx.fillStyle = pal.mid;
+    for (let k = -3; k <= 3; k++) {
+      ctx.fillRect(k * 10 - 1, 2, 2, k === 0 ? 12 : 7);
+    }
+
+    // Bottom trapezoid magnetic head bridge
+    ctx.beginPath();
+    ctx.moveTo(-136, y0 + ch);
+    ctx.lineTo(-116, y0 + ch - 56);
+    ctx.lineTo(116, y0 + ch - 56);
+    ctx.lineTo(136, y0 + ch);
+    ctx.strokeStyle = pal.main;
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+
+    // Guide holes on bottom bridge
+    for (const hx of [-76, -34, 34, 76]) {
+      ctx.beginPath();
+      ctx.arc(hx, y0 + ch - 26, Math.abs(hx) > 50 ? 9 : 6, 0, Math.PI * 2);
+      ctx.strokeStyle = pal.mid;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // ACT 1 (0.000s - 4.590s): AMBER P3 BIOS BOOT + SPINNING CASSETTE
+  // =========================================================================
+  function renderAct1(t, beat) {
+    const pal = AMBER;
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, SW, SH);
+
+    const padX = 88, padY = 74;
+    const innerW = SW - padX * 2;
+
+    // Header double box
+    drawDoubleBox(padX, padY, innerW, 74, pal.main, 2.2);
+    ctx.fillStyle = pal.core;
+    ctx.font = "700 28px 'SF Mono', 'Menlo', monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("TOKYO SYSTEMS CORP.  //  BIOS REV 89.4", padX + 26, padY + 38);
+    ctx.textAlign = "right";
+    ctx.fillStyle = pal.hi;
+    ctx.font = "600 22px 'Hiragino Kaku Gothic ProN', 'SF Mono', monospace";
+    ctx.fillText("東京システムズ · P3 AMBER", padX + innerW - 26, padY + 38);
+
+    // Boot progression timed cleanly from T_BAR1 (0.512s)
+    const lt = Math.max(0, t - 0.35);
+    const bootLines = [
+      { at: 0.16, k: "CPU ARCHITECTURE", v: "M89-RISC @ 33.0 MHz" },
+      { at: 0.42, k: "ROM CHECKSUM", v: "0x89F4A2  [PASS]" },
+      { at: 0.72, k: "BASE MEMORY", v: `${Math.min(640, Math.floor(clamp((lt - 0.65) / 1.15, 0, 1) * 640))} KB OK` },
+      { at: 1.55, k: "EXTENDED VRAM", v: "4096 KB PHOSPHOR" },
+      { at: 2.18, k: "NEURAL CO-PROC", v: "ONLINE [LOCAL]" },
+      { at: 2.55, k: "CASSETTE DECK-A", v: "TOKYO_89.TAPE LOADED" },
+      { at: 3.10, k: "AUDIO CLOCK", v: "118.0 BPM  LOCKED" },
+      { at: 3.62, k: "AGENT KERNEL", v: "READY TO EXECUTE" }
+    ];
+
+    // Left BIOS diagnostic panel
+    const leftX = padX, leftY = padY + 104, leftW = 670, leftH = 588;
+    drawSingleBox(leftX, leftY, leftW, leftH, pal.mid, 2);
+    // Pane title bar
+    ctx.fillStyle = pal.bar;
+    ctx.fillRect(leftX, leftY, leftW, 42);
+    ctx.fillStyle = pal.bg;
+    ctx.font = "700 21px 'SF Mono', 'Menlo', monospace";
+    ctx.textAlign = "left";
+    ctx.fillText(" SYSTEM DIAGNOSTIC  [BOOT SEQUENCE]", leftX + 14, leftY + 22);
+
+    ctx.font = "600 22px 'SF Mono', 'Menlo', monospace";
+    let shownCount = 0;
+    for (let i = 0; i < bootLines.length; i++) {
+      const ln = bootLines[i];
+      if (lt < ln.at) continue;
+      shownCount++;
+      const rowY = leftY + 86 + i * 54;
+      ctx.fillStyle = pal.hi;
+      ctx.textAlign = "left";
+      ctx.fillText(ln.k, leftX + 24, rowY);
+
+      // Dotted leader
+      ctx.fillStyle = pal.dim;
+      ctx.fillText("......", leftX + 266, rowY);
+
+      const isFinal = (i === bootLines.length - 1);
+      if (isFinal) {
+        // Highlight bar on READY
+        ctx.fillStyle = pal.bar;
+        ctx.fillRect(leftX + 354, rowY - 17, 290, 34);
+        ctx.fillStyle = pal.bg;
+        ctx.fillText(ln.v, leftX + 364, rowY);
+      } else {
+        ctx.fillStyle = (ln.v.includes("PASS") || ln.v.includes("ONLINE") || ln.v.includes("OK")) ? pal.core : pal.main;
+        ctx.fillText(ln.v, leftX + 364, rowY);
+      }
+    }
+
+    // Blinking cursor below last BIOS line
+    const blinkOn = Math.floor(t * 4) % 2 === 0;
+    if (blinkOn) {
+      const cy = leftY + 86 + Math.min(shownCount, bootLines.length) * 54 - 14;
+      ctx.fillStyle = pal.core;
+      ctx.fillRect(leftX + 26, cy, 16, 26);
+    }
+
+    // Right Hero Cassette Deck Panel
+    const rightX = leftX + leftW + 32, rightY = leftY, rightW = innerW - leftW - 32, rightH = leftH;
+    drawSingleBox(rightX, rightY, rightW, rightH, pal.mid, 2);
+    ctx.fillStyle = pal.bar;
+    ctx.fillRect(rightX, rightY, rightW, 42);
+    ctx.fillStyle = pal.bg;
+    ctx.font = "700 21px 'SF Mono', 'Menlo', monospace";
+    ctx.textAlign = "left";
+    ctx.fillText(" TAPE DRIVE DECK-A  [PLAY ▶]", rightX + 14, rightY + 22);
+
+    // Draw spinning cassette
+    const spinSpeed = t > T_BAR2 ? 3.8 : 2.1;
+    const spinAngle = t * spinSpeed;
+    drawCassette(rightX + rightW * 0.5, rightY + 258, 1.04, spinAngle, pal, beat.pulse);
+
+    // Tape counter + transport status below cassette
+    const cnt = Math.floor(t * 14.5);
+    const cntStr = String(cnt).padStart(4, "0");
+    drawSingleBox(rightX + 34, rightY + 446, rightW - 68, 108, pal.mid, 1.8);
+    ctx.font = "700 44px 'SF Mono', 'Menlo', monospace";
+    ctx.fillStyle = pal.core;
+    ctx.textAlign = "left";
+    ctx.fillText(`CNT ${cntStr}`, rightX + 58, rightY + 502);
+
+    ctx.textAlign = "right";
+    ctx.font = "700 22px 'SF Mono', 'Menlo', monospace";
+    ctx.fillStyle = beat.bp === 1 ? pal.core : pal.main;
+    ctx.fillText(`SYNC 118.0 BPM`, rightX + rightW - 58, rightY + 484);
+    ctx.font = "600 18px 'SF Mono', 'Menlo', monospace";
+    ctx.fillStyle = pal.mid;
+    ctx.fillText(`BAR 0${Math.max(1, Math.floor((t - T_BAR1) / 2.034) + 1)} · BEAT 0${beat.bp}`, rightX + rightW - 58, rightY + 518);
+
+    // Bottom Live Dual-Channel Analog VU Meter Bar
+    const botY = leftY + leftH + 28;
+    const botH = SH - botY - padY;
+    drawSingleBox(padX, botY, innerW, botH, pal.mid, 2);
+
+    const channels = ["CH-L  SYNTH", "CH-R  DRUMS"];
+    for (let c = 0; c < 2; c++) {
+      const cy = botY + 34 + c * 42;
+      ctx.font = "700 19px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = pal.hi;
+      ctx.textAlign = "left";
+      ctx.fillText(channels[c], padX + 24, cy);
+
+      const segs = 44;
+      const lvl = clamp(0.45 + 0.42 * beat.pulse + 0.14 * Math.sin(t * (7 + c * 3) + c * 2), 0.12, 0.98);
+      const lit = Math.floor(lvl * segs);
+      for (let s = 0; s < segs; s++) {
+        const sx = padX + 188 + s * 23;
+        const activeSeg = s < lit;
+        ctx.fillStyle = activeSeg ? (s > 36 ? pal.core : pal.main) : "rgba(92,55,0,0.35)";
+        ctx.fillRect(sx, cy - 11, 16, 22);
+      }
+      ctx.textAlign = "right";
+      ctx.fillStyle = pal.main;
+      ctx.fillText(`${(-18 + lvl * 16).toFixed(1)} dB`, padX + innerW - 24, cy);
+    }
+  }
+
+  // =========================================================================
+  // ACT 2 (4.590s - 8.659s): AMBER P3 RETRO CLI AI AGENT + OSCILLOSCOPE
+  // =========================================================================
+  function renderAct2(t, beat) {
+    const pal = AMBER;
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, SW, SH);
+
+    const lt = Math.max(0, t - T_BAR3); // 0 -> 4.07s
+    const padX = 88, padY = 74;
+    const innerW = SW - padX * 2;
+
+    // Top bar
+    ctx.fillStyle = pal.bar;
+    ctx.fillRect(padX, padY, innerW, 46);
+    ctx.fillStyle = pal.bg;
+    ctx.font = "700 22px 'SF Mono', 'Menlo', monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(" TERM-89 // AGENT SHELL v2.4   [C:\\VOL\\TOKYO_89]", padX + 16, padY + 24);
+    ctx.textAlign = "right";
+    ctx.fillText(`MEM 640K FREE  ·  BEAT 0${beat.bp} `, padX + innerW - 16, padY + 24);
+
+    // Left Top: CLI Agent Execution Window
+    const leftW = 740, topH = 384;
+    const topY = padY + 66;
+    drawSingleBox(padX, topY, leftW, topH, pal.main, 2);
+
+    const cmd = `> agent --build "tokyo_89.film" --crt=p3`;
+    const typedChars = Math.min(cmd.length, Math.floor(clamp((lt - 0.08) / 1.15, 0, 1) * cmd.length));
+    ctx.font = "700 24px 'SF Mono', 'Menlo', monospace";
+    ctx.fillStyle = pal.core;
+    ctx.textAlign = "left";
+    ctx.fillText(cmd.slice(0, typedChars) + (typedChars < cmd.length ? "█" : ""), padX + 24, topY + 46);
+
+    const logs = [
+      { at: 1.22, txt: "MOUNTING /DEV/TAPE0 ............ [OK]" },
+      { at: 1.55, txt: "LOCKING SUNO TEMPO: 118.0 BPM .. [Bb MAJ]" },
+      { at: 1.92, txt: "COMPILING APERTURE-GRILLE GLSL . [PASS]" },
+      { at: 2.35, txt: "ROUTING PHOSPHOR BLOOM PIPE .... [13-TAP]" },
+      { at: 2.85, txt: "SYNTHESIZING 1,200 FRAMES ...... [60 FPS]" }
+    ];
+    ctx.font = "600 21px 'SF Mono', 'Menlo', monospace";
+    for (let i = 0; i < logs.length; i++) {
+      if (lt < logs[i].at) continue;
+      ctx.fillStyle = (i === logs.length - 1) ? pal.core : pal.hi;
+      ctx.fillText(logs[i].txt, padX + 24, topY + 102 + i * 38);
+    }
+
+    // Chunky ASCII Progress Bar
+    const prog = clamp((lt - 1.15) / 2.65, 0, 1);
+    const barBlocks = 26;
+    const filled = Math.floor(prog * barBlocks);
+    const barStr = "[" + "█".repeat(filled) + "░".repeat(barBlocks - filled) + `] ${String(Math.round(prog * 100)).padStart(3, " ")}%`;
+    ctx.fillStyle = pal.main;
+    ctx.font = "700 24px 'SF Mono', 'Menlo', monospace";
+    ctx.fillText(barStr, padX + 24, topY + 332);
+
+    // Left Bottom: Authentic DOS / Star-Terminal File Directory Table (inspired by retro_ui_20s_1.jpg)
+    const dirY = topY + topH + 24;
+    const dirH = SH - dirY - padY;
+    drawSingleBox(padX, dirY, leftW, dirH, pal.mid, 2);
+
+    ctx.fillStyle = pal.mid;
+    ctx.fillRect(padX, dirY, leftW, 38);
+    ctx.fillStyle = pal.bg;
+    ctx.font = "700 19px 'SF Mono', 'Menlo', monospace";
+    ctx.fillText(" FILENAME          EXT     SIZE      STATUS", padX + 16, dirY + 20);
+
+    const files = [
+      ["JUNO60_CHORDS", "SYN", "128 KB", "SYNCED"],
+      ["LINN_GROOVE", "DRM", " 96 KB", "LOCKED"],
+      ["TRINITRON_GL", "SHD", " 42 KB", "COMPILED"],
+      ["NOSTROMO_HUD", "VEC", "214 KB", "STAGED"],
+      ["DEGAUSS_COIL", "SYS", " 16 KB", "ARMED"],
+      ["TOKYO_89_OUT", "MOV", "640 KB", prog > 0.92 ? "READY" : "WRITING"]
+    ];
+    // Highlight row steps down on every beat!
+    const activeRow = Math.floor(lt / 0.5085) % files.length;
+    ctx.font = "600 21px 'SF Mono', 'Menlo', monospace";
+    for (let i = 0; i < files.length; i++) {
+      const ry = dirY + 66 + i * 44;
+      const isSel = (i === activeRow);
+      if (isSel) {
+        ctx.fillStyle = pal.bar;
+        ctx.fillRect(padX + 10, ry - 18, leftW - 20, 36);
+        ctx.fillStyle = pal.bg;
+      } else {
+        ctx.fillStyle = pal.hi;
+      }
+      const [fn, ext, sz, st] = files[i];
+      ctx.fillText(`${fn.padEnd(17)} ${ext.padEnd(6)} ${sz.padStart(7)}   ${st}`, padX + 24, ry);
+    }
+
+    // Right Pane: Real-Time Glowing Amber CRT Oscilloscope + Harmonic Spectrum
+    const rx = padX + leftW + 28;
+    const rw = innerW - leftW - 28;
+    const rh = SH - topY - padY;
+    drawSingleBox(rx, topY, rw, rh, pal.main, 2);
+
+    ctx.fillStyle = pal.bar;
+    ctx.fillRect(rx, topY, rw, 38);
+    ctx.fillStyle = pal.bg;
+    ctx.font = "700 19px 'SF Mono', 'Menlo', monospace";
+    ctx.fillText(" CRT OSCILLOSCOPE  //  ANALOG WAVE", rx + 14, topY + 20);
+
+    // Top scope graticule grid
+    const sx = rx + 24, sy = topY + 58, sw = rw - 48, sh = 350;
+    ctx.strokeStyle = "rgba(184,110,0,0.34)";
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(sx, sy, sw, sh);
+    for (let gx = 1; gx < 8; gx++) {
+      ctx.beginPath();
+      ctx.moveTo(sx + (sw * gx) / 8, sy);
+      ctx.lineTo(sx + (sw * gx) / 8, sy + sh);
+      ctx.stroke();
+    }
+    for (let gy = 1; gy < 6; gy++) {
+      ctx.beginPath();
+      ctx.moveTo(sx, sy + (sh * gy) / 6);
+      ctx.lineTo(sx + sw, sy + (sh * gy) / 6);
+      ctx.stroke();
+    }
+    // Center axis ticks
+    ctx.strokeStyle = pal.mid;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy + sh * 0.5);
+    ctx.lineTo(sx + sw, sy + sh * 0.5);
+    ctx.stroke();
+
+    // Glowing phosphor trace (Juno-60 synth harmonic waveform reacting to beat!)
+    ctx.save();
+    ctx.beginPath();
+    const amp = 74 + 58 * beat.pulse;
+    const freq1 = t > T_BAR4 ? 3.5 : 2.5;
+    for (let i = 0; i <= 180; i++) {
+      const u = i / 180;
+      const px = sx + u * sw;
+      const env = Math.sin(u * Math.PI);
+      const yVal =
+        Math.sin(u * Math.PI * 2 * freq1 + t * 9.5) * 0.58 +
+        Math.sin(u * Math.PI * 2 * (freq1 * 2.0) - t * 14.0) * 0.28 +
+        Math.sin(u * Math.PI * 2 * 7.0 + t * 21.0) * 0.14 * beat.pulse;
+      const py = sy + sh * 0.5 + yVal * amp * env;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    // Outer soft glow pass + crisp white-amber core trace
+    ctx.strokeStyle = pal.main;
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    ctx.strokeStyle = pal.core;
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+    ctx.restore();
+
+    // Bottom right: 16-Band Analog Spectrum Analyzer
+    const specY = sy + sh + 34;
+    const specH = rh - (specY - topY) - 26;
+    drawSingleBox(sx, specY, sw, specH, pal.mid, 1.6);
+    ctx.font = "700 16px 'SF Mono', 'Menlo', monospace";
+    ctx.fillStyle = pal.hi;
+    ctx.fillText("16-BAND FFT  ·  Bb MAJOR", sx + 14, specY + 24);
+
+    const bands = 16;
+    const bw = (sw - 36) / bands;
+    for (let b = 0; b < bands; b++) {
+      const u = b / (bands - 1);
+      const bassBoost = Math.exp(-u * 2.4) * beat.pulse * 0.65;
+      const midWave = 0.25 + 0.35 * Math.abs(Math.sin(t * (4.2 + b * 0.55) + b * 1.3));
+      const val = clamp(bassBoost + midWave, 0.08, 0.96);
+      const blocks = Math.floor(val * 12);
+      for (let k = 0; k < 12; k++) {
+        const bx = sx + 18 + b * bw + 3;
+        const by = specY + specH - 22 - k * 17;
+        ctx.fillStyle = k < blocks ? (k >= 9 ? pal.core : pal.main) : "rgba(92,55,0,0.28)";
+        ctx.fillRect(bx, by, bw - 8, 12);
+      }
+    }
+  }
+
+  // =========================================================================
+  // ACT 3 (8.659s - 12.728s, SECTION B): P31 NOSTROMO EMERALD ORBITAL HUD
+  // Inspired by Alien MU/TH/UR 6000 reference frames
+  // =========================================================================
+  function renderAct3(t, beat) {
+    const pal = EMERALD;
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, SW, SH);
+
+    const lt = Math.max(0, t - T_BAR5);
+    const padX = 86, padY = 72;
+    const innerW = SW - padX * 2;
+    const innerH = SH - padY * 2;
+
+    // Outer technical frame with corner brackets
+    drawSingleBox(padX, padY, innerW, innerH, pal.dim, 1.8);
+    // Bright corner ticks
+    ctx.strokeStyle = pal.core;
+    ctx.lineWidth = 3.5;
+    const cl = 28;
+    const corners = [
+      [padX, padY, 1, 1], [padX + innerW, padY, -1, 1],
+      [padX, padY + innerH, 1, -1], [padX + innerW, padY + innerH, -1, -1]
+    ];
+    for (const [cx, cy, dx, dy] of corners) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + dy * cl);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx + dx * cl, cy);
+      ctx.stroke();
+    }
+
+    // Top telemetry strip
+    ctx.fillStyle = pal.main;
+    ctx.fillRect(padX + 16, padY + 14, innerW - 32, 40);
+    ctx.fillStyle = pal.bg;
+    ctx.font = "700 21px 'SF Mono', 'Menlo', monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(" MU/TH/UR 8900  //  P31 PHOSPHOR TELEMETRY  ·  DEGAUSS OK", padX + 28, padY + 35);
+    ctx.textAlign = "right";
+    ctx.fillText(`SECTOR B  ·  AZIMUTH ${(120 + lt * 28.4).toFixed(1)}° `, padX + innerW - 28, padY + 35);
+
+    // Left Hero: 3D Projected Wireframe Orbital Sphere + Equatorial Rings + Radar Crosshair
+    const ocx = padX + 385, ocy = padY + 462;
+    const R = 258;
+
+    // Subtle radar grid rings & crosshair
+    ctx.strokeStyle = "rgba(30,184,122,0.28)";
+    ctx.lineWidth = 1.4;
+    for (const rad of [R * 1.18, R * 0.72, R * 0.36]) {
+      ctx.beginPath();
+      ctx.arc(ocx, ocy, rad, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(ocx - R * 1.28, ocy); ctx.lineTo(ocx + R * 1.28, ocy);
+    ctx.moveTo(ocx, ocy - R * 1.26); ctx.lineTo(ocx, ocy + R * 1.26);
+    ctx.stroke();
+
+    // Degree calibration ticks around outer ring
+    for (let deg = 0; deg < 360; deg += 10) {
+      const a = deg * Math.PI / 180;
+      const r0 = R * 1.18;
+      const r1 = r0 + (deg % 30 === 0 ? 16 : 8);
+      ctx.beginPath();
+      ctx.moveTo(ocx + Math.cos(a) * r0, ocy + Math.sin(a) * r0);
+      ctx.lineTo(ocx + Math.cos(a) * r1, ocy + Math.sin(a) * r1);
+      ctx.strokeStyle = (deg % 30 === 0) ? pal.main : pal.dim;
+      ctx.lineWidth = (deg % 30 === 0) ? 2.2 : 1.2;
+      ctx.stroke();
+    }
+
+    // Sweeping radar vector wedge
+    const sweepA = lt * 1.9 - Math.PI * 0.5;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(ocx, ocy);
+    ctx.arc(ocx, ocy, R * 1.16, sweepA - 0.42, sweepA);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(61,255,154,0.10)";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(ocx, ocy);
+    ctx.lineTo(ocx + Math.cos(sweepA) * R * 1.16, ocy + Math.sin(sweepA) * R * 1.16);
+    ctx.strokeStyle = pal.core;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.restore();
+
+    // 3D Wireframe Torus / Orbital Globe projection
+    const rotY = lt * 0.85;
+    const rotX = 0.44 + Math.sin(lt * 0.7) * 0.14;
+    function proj3D(x, y, z) {
+      // Rotate Y then X
+      const x1 = x * Math.cos(rotY) + z * Math.sin(rotY);
+      const z1 = -x * Math.sin(rotY) + z * Math.cos(rotY);
+      const y2 = y * Math.cos(rotX) - z1 * Math.sin(rotX);
+      const z2 = y * Math.sin(rotX) + z1 * Math.cos(rotX);
+      const persp = 3.2 / (3.2 - z2);
+      return { px: ocx + x1 * R * 0.84 * persp, py: ocy + y2 * R * 0.84 * persp, z: z2 };
+    }
+
+    // Latitude circles
+    for (let lat = -60; lat <= 60; lat += 30) {
+      const phi = lat * Math.PI / 180;
+      const rLat = Math.cos(phi), yLat = Math.sin(phi);
+      ctx.beginPath();
+      for (let i = 0; i <= 64; i++) {
+        const th = (i / 64) * Math.PI * 2;
+        const p = proj3D(Math.cos(th) * rLat, yLat, Math.sin(th) * rLat);
+        if (i === 0) ctx.moveTo(p.px, p.py); else ctx.lineTo(p.px, p.py);
+      }
+      ctx.strokeStyle = lat === 0 ? pal.core : pal.main;
+      ctx.lineWidth = lat === 0 ? 2.8 : 1.7;
+      ctx.stroke();
+    }
+
+    // Longitude meridians
+    for (let lon = 0; lon < 180; lon += 30) {
+      const th = lon * Math.PI / 180;
+      ctx.beginPath();
+      for (let i = 0; i <= 64; i++) {
+        const phi = (i / 64) * Math.PI * 2;
+        const p = proj3D(Math.sin(phi) * Math.cos(th), Math.cos(phi), Math.sin(phi) * Math.sin(th));
+        if (i === 0) ctx.moveTo(p.px, p.py); else ctx.lineTo(p.px, p.py);
+      }
+      ctx.strokeStyle = "rgba(61,255,154,0.72)";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+
+    // Tilted satellite orbit ring + pulsing tracked target blip
+    ctx.beginPath();
+    for (let i = 0; i <= 80; i++) {
+      const a = (i / 80) * Math.PI * 2;
+      const p = proj3D(Math.cos(a) * 1.24, Math.sin(a) * 0.34, Math.sin(a) * 1.24);
+      if (i === 0) ctx.moveTo(p.px, p.py); else ctx.lineTo(p.px, p.py);
+    }
+    ctx.setLineDash([8, 6]);
+    ctx.strokeStyle = pal.hi;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const satA = lt * 2.4;
+    const satP = proj3D(Math.cos(satA) * 1.24, Math.sin(satA) * 0.34, Math.sin(satA) * 1.24);
+    ctx.strokeStyle = pal.core;
+    ctx.lineWidth = 2.6;
+    const boxS = 13 + beat.pulse * 5;
+    ctx.strokeRect(satP.px - boxS, satP.py - boxS, boxS * 2, boxS * 2);
+    ctx.fillStyle = pal.core;
+    ctx.beginPath();
+    ctx.arc(satP.px, satP.py, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // HUD Caption under orbital display
+    ctx.font = "700 20px 'SF Mono', 'Menlo', monospace";
+    ctx.fillStyle = pal.hi;
+    ctx.textAlign = "center";
+    ctx.fillText(`ORBITAL VECTOR LOCK  //  DELTA-V ${(4.21 + 0.18 * beat.pulse).toFixed(2)} KM/S`, ocx, padY + innerH - 36);
+
+    // Right Column: Switches cleanly at Bar 6 (10.693s) from Hex Telemetry Stack to Vector Circuit Schematic!
+    const rx = padX + 756, ry = padY + 74, rw = innerW - 778, rh = innerH - 96;
+    drawSingleBox(rx, ry, rw, rh, pal.main, 2);
+
+    const isSchematic = t >= T_BAR6;
+    ctx.fillStyle = pal.main;
+    ctx.fillRect(rx, ry, rw, 36);
+    ctx.fillStyle = pal.bg;
+    ctx.font = "700 18px 'SF Mono', 'Menlo', monospace";
+    ctx.textAlign = "left";
+    ctx.fillText(isSchematic ? " NEURAL CHIP SCHEMATIC [M89]" : " LIVE TELEMETRY // HEX STREAM", rx + 12, ry + 19);
+
+    if (!isSchematic) {
+      // Bar 5: Crisp telemetry gauges + scrolling hex matrix
+      const stats = [
+        ["CATHODE HV", "24.8 kV", 0.88],
+        ["PHOSPHOR", "P31-GRN", 0.96],
+        ["SYNC DRIFT", "0.00 ms", 0.99],
+        ["TAPE FLUX", `${(91.4 + beat.pulse * 6.2).toFixed(1)} %`, 0.82 + beat.pulse * 0.15]
+      ];
+      for (let i = 0; i < stats.length; i++) {
+        const sy = ry + 64 + i * 72;
+        ctx.font = "700 19px 'SF Mono', 'Menlo', monospace";
+        ctx.fillStyle = pal.hi;
+        ctx.textAlign = "left";
+        ctx.fillText(stats[i][0], rx + 20, sy);
+        ctx.textAlign = "right";
+        ctx.fillStyle = pal.core;
+        ctx.fillText(stats[i][1], rx + rw - 20, sy);
+        // Bar
+        ctx.strokeStyle = pal.dim;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(rx + 20, sy + 16, rw - 40, 18);
+        ctx.fillStyle = pal.main;
+        ctx.fillRect(rx + 23, sy + 19, (rw - 46) * stats[i][2], 12);
+      }
+
+      // Live scrolling hex dump
+      ctx.font = "600 18px 'SF Mono', 'Menlo', monospace";
+      ctx.textAlign = "left";
+      const scrollStep = Math.floor(lt * 10);
+      for (let r = 0; r < 11; r++) {
+        const addr = ((0x8900 + (r + scrollStep) * 16) & 0xFFFF).toString(16).toUpperCase().padStart(4, "0");
+        let bytes = "";
+        for (let c = 0; c < 6; c++) {
+          const val = Math.floor(hash1((r + scrollStep) * 19 + c * 7) * 256).toString(16).toUpperCase().padStart(2, "0");
+          bytes += val + " ";
+        }
+        ctx.fillStyle = (r === 10) ? pal.core : (r % 2 === 0 ? pal.main : pal.mid);
+        ctx.fillText(`0x${addr}:  ${bytes}`, rx + 20, ry + 378 + r * 33);
+      }
+    } else {
+      // Bar 6: Crisp Vector Silicon Die / Circuit Board Schematic with Beat-Synced Signal Pulses!
+      const cx = rx + rw * 0.5, cy = ry + 305;
+      // Central M89 Processor Package
+      drawDoubleBox(cx - 108, cy - 108, 216, 216, pal.core, 2.6);
+      ctx.font = "700 32px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = pal.core;
+      ctx.textAlign = "center";
+      ctx.fillText("M89-DSP", cx, cy - 12);
+      ctx.font = "600 17px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = pal.hi;
+      ctx.fillText("TOKYO · 1989", cx, cy + 24);
+      ctx.fillStyle = pal.main;
+      ctx.fillText("64-BIT LOCAL", cx, cy + 52);
+
+      // Pins & circuit traces radiating out from all 4 sides
+      const pulsePos = (lt * 2.2) % 1.0;
+      for (let side = 0; side < 4; side++) {
+        for (let p = -3; p <= 3; p++) {
+          const off = p * 26;
+          let x0, y0, x1, y1, x2, y2;
+          if (side === 0) { // top
+            x0 = cx + off; y0 = cy - 108; x1 = x0; y1 = y0 - 52; x2 = x1 + p * 12; y2 = y1 - 36;
+          } else if (side === 1) { // bottom
+            x0 = cx + off; y0 = cy + 108; x1 = x0; y1 = y0 + 52; x2 = x1 + p * 12; y2 = y1 + 36;
+          } else if (side === 2) { // left
+            x0 = cx - 108; y0 = cy + off; x1 = x0 - 48; y1 = y0; x2 = x1 - 30; y2 = y1 + p * 10;
+          } else { // right
+            x0 = cx + 108; y0 = cy + off; x1 = x0 + 48; y1 = y0; x2 = x1 + 30; y2 = y1 + p * 10;
+          }
+          ctx.beginPath();
+          ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2);
+          ctx.strokeStyle = (Math.abs(p) % 2 === 0) ? pal.main : pal.dim;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Via node pad
+          ctx.beginPath();
+          ctx.arc(x2, y2, 4.5, 0, Math.PI * 2);
+          ctx.strokeStyle = pal.hi;
+          ctx.stroke();
+
+          // Travelling glowing electron pulse along traces
+          if ((p + side + 10) % 2 === 0) {
+            const px = lerp(x0, x2, pulsePos);
+            const py = lerp(y0, y2, pulsePos);
+            ctx.fillStyle = pal.core;
+            ctx.beginPath();
+            ctx.arc(px, py, 4.5 + beat.pulse * 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      // Bottom schematic readout
+      drawSingleBox(rx + 22, ry + rh - 134, rw - 44, 110, pal.mid, 1.8);
+      ctx.font = "700 20px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = pal.core;
+      ctx.textAlign = "left";
+      ctx.fillText("BUS CLOCK:  118.00 BPM", rx + 38, ry + rh - 96);
+      ctx.fillStyle = pal.main;
+      ctx.fillText("NEURAL PATH: ZERO LATENCY", rx + 38, ry + rh - 60);
+    }
+  }
+
+  // =========================================================================
+  // ACT 4 (12.728s - 16.793s, BARS 7-8): 1989 TOKYO RETRO-COMPUTER MANIFESTO
+  // =========================================================================
+  function renderAct4(t, beat) {
+    const padX = 88, padY = 74;
+    const innerW = SW - padX * 2, innerH = SH - padY * 2;
+
+    if (t < T_BAR7_3) {
+      // Card 1: ANALOG SOUL. (Warm Amber P3)
+      const lt = t - T_BAR7;
+      const flash = lt < 0.09;
+      const pal = AMBER;
+      ctx.fillStyle = flash ? pal.bar : pal.bg;
+      ctx.fillRect(0, 0, SW, SH);
+
+      const fg = flash ? pal.bg : pal.core;
+      const sub = flash ? pal.bg : pal.main;
+      drawDoubleBox(padX, padY, innerW, innerH, sub, 3.2);
+
+      // Corner retro badge
+      ctx.font = "700 22px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = sub;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText("01 // PHOSPHOR P3", padX + 34, padY + 46);
+      ctx.textAlign = "right";
+      ctx.font = "600 22px 'Hiragino Kaku Gothic ProN', 'SF Mono', monospace";
+      ctx.fillText("アナログの魂 · 昭和六十四年", padX + innerW - 34, padY + 46);
+
+      // Giant center headline with elastic horizontal pop
+      const sc = 0.94 + 0.06 * easeOutExpo(lt / 0.22);
+      ctx.save();
+      ctx.translate(SW * 0.5, SH * 0.49);
+      ctx.scale(sc, sc);
+      ctx.font = "800 172px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = fg;
+      ctx.textAlign = "center";
+      ctx.fillText("ANALOG", 0, -82);
+      ctx.fillText("SOUL.", 0, 96);
+      ctx.restore();
+
+      // Bottom rule
+      ctx.fillStyle = sub;
+      ctx.fillRect(padX + 34, padY + innerH - 72, innerW - 68, 4);
+      ctx.font = "700 22px 'SF Mono', 'Menlo', monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("WARM GLASS  ·  MAGNETIC TAPE  ·  REAL OPTICS", SW * 0.5, padY + innerH - 36);
+
+    } else if (t < T_BAR8) {
+      // Card 2: DIGITAL SPEED. (P31 Emerald Green + Vector Perspective Speed Grid)
+      const lt = t - T_BAR7_3;
+      const flash = lt < 0.09;
+      const pal = EMERALD;
+      ctx.fillStyle = flash ? pal.bar : pal.bg;
+      ctx.fillRect(0, 0, SW, SH);
+
+      const fg = flash ? pal.bg : pal.core;
+      const sub = flash ? pal.bg : pal.main;
+
+      // Retro 1989 wireframe speed perspective rays from center
+      if (!flash) {
+        ctx.strokeStyle = "rgba(61,255,154,0.22)";
+        ctx.lineWidth = 2;
+        for (let k = 0; k < 24; k++) {
+          const a = (k / 24) * Math.PI * 2 + lt * 0.35;
+          ctx.beginPath();
+          ctx.moveTo(SW * 0.5 + Math.cos(a) * 190, SH * 0.5 + Math.sin(a) * 130);
+          ctx.lineTo(SW * 0.5 + Math.cos(a) * 900, SH * 0.5 + Math.sin(a) * 650);
+          ctx.stroke();
+        }
+      }
+
+      drawDoubleBox(padX, padY, innerW, innerH, sub, 3.2);
+      ctx.font = "700 22px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = sub;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText("02 // PHOSPHOR P31", padX + 34, padY + 46);
+      ctx.textAlign = "right";
+      ctx.fillText("60.00 FPS · DETERMINISTIC", padX + innerW - 34, padY + 46);
+
+      const sc = 0.94 + 0.06 * easeOutExpo(lt / 0.22);
+      ctx.save();
+      ctx.translate(SW * 0.5, SH * 0.49);
+      ctx.scale(sc, sc);
+      ctx.font = "800 172px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = fg;
+      ctx.textAlign = "center";
+      ctx.fillText("DIGITAL", 0, -82);
+      ctx.fillText("SPEED.", 0, 96);
+      ctx.restore();
+
+      ctx.fillStyle = sub;
+      ctx.fillRect(padX + 34, padY + innerH - 72, innerW - 68, 4);
+      ctx.font = "700 22px 'SF Mono', 'Menlo', monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("WEBGL2 SHADERS  ·  EXACT BEAT LOCK  ·  ZERO DRIFT", SW * 0.5, padY + innerH - 36);
+
+    } else if (t < T_BAR8_3) {
+      // Card 3: Dual-Split Phosphor Card (Top Amber ZERO CLOUD. / Bottom Emerald 100% LOCAL.)
+      const lt = t - T_BAR8;
+      // Top half Amber
+      ctx.fillStyle = AMBER.bg;
+      ctx.fillRect(0, 0, SW, SH * 0.5);
+      // Bottom half Emerald
+      ctx.fillStyle = EMERALD.bg;
+      ctx.fillRect(0, SH * 0.5, SW, SH * 0.5);
+
+      // Bright horizontal split divider
+      ctx.fillStyle = "#FFF4D2";
+      ctx.fillRect(padX, SH * 0.5 - 3, innerW, 6);
+
+      drawSingleBox(padX, padY, innerW, SH * 0.5 - padY - 12, AMBER.main, 2.8);
+      drawSingleBox(padX, SH * 0.5 + 12, innerW, SH * 0.5 - padY - 12, EMERALD.main, 2.8);
+
+      const slide = (1 - easeOutExpo(lt / 0.26)) * 60;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      ctx.font = "800 132px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = AMBER.core;
+      ctx.fillText("ZERO CLOUD.", SW * 0.5 - slide, SH * 0.28);
+      ctx.font = "700 22px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = AMBER.main;
+      ctx.fillText("NO RENDER FARMS  ·  NO VIDEO CREDITS", SW * 0.5, SH * 0.405);
+
+      ctx.font = "800 132px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = EMERALD.core;
+      ctx.fillText("100% LOCAL.", SW * 0.5 + slide, SH * 0.72);
+      ctx.font = "700 22px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = EMERALD.main;
+      ctx.fillText("PURE SILICON  ·  APPLE METAL WEBGL2", SW * 0.5, SH * 0.845);
+
+    } else {
+      // Rapid 1/2-beat escalating year strobe into Section C! (1989 -> 1999 -> 2019 -> 2026)
+      const lt = t - T_BAR8_3;
+      const step = Math.min(3, Math.floor(lt / 0.254));
+      const years = ["1989", "1999", "2019", "2026"];
+      const subs = ["TOKYO SYSTEMS", "TRINITRON ERA", "NEURAL DAWN", "AGENT OS LIVE"];
+      const isInv = (step % 2 === 1);
+      const pal = (step === 2) ? EMERALD : AMBER;
+
+      ctx.fillStyle = isInv ? pal.bar : pal.bg;
+      ctx.fillRect(0, 0, SW, SH);
+
+      const fg = isInv ? pal.bg : pal.core;
+      const border = isInv ? pal.bg : pal.main;
+      drawDoubleBox(padX, padY, innerW, innerH, border, 3.6);
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "800 280px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = fg;
+      ctx.fillText(years[step], SW * 0.5, SH * 0.46);
+
+      ctx.font = "700 32px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = border;
+      ctx.fillText(`>>>  ${subs[step]}  <<<`, SW * 0.5, SH * 0.74);
+    }
+  }
+
+  // =========================================================================
+  // ACT 5 (16.793s - 20.000s, SECTION C PEAK): TERMINAL 89 AMBER LOCKUP
+  // =========================================================================
+  function renderAct5(t, beat) {
+    const pal = AMBER;
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, SW, SH);
+
+    const lt = Math.max(0, t - T_BAR9);
+    const padX = 88, padY = 74;
+    const innerW = SW - padX * 2, innerH = SH - padY * 2;
+
+    drawDoubleBox(padX, padY, innerW, innerH, pal.main, 2.4);
+
+    // Top micro metadata
+    ctx.font = "700 20px 'SF Mono', 'Menlo', monospace";
+    ctx.fillStyle = pal.mid;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("PVM-89A // PHOSPHOR P3", padX + 34, padY + 44);
+    ctx.textAlign = "right";
+    ctx.font = "600 20px 'Hiragino Kaku Gothic ProN', 'SF Mono', monospace";
+    ctx.fillText("東京システムズ · 起動完了", padX + innerW - 34, padY + 44);
+
+    // Centered Hero Cassette Emblem (spinning gracefully on the chorus groove!)
+    const entry = easeOutExpo(lt / 0.42);
+    drawCassette(SW * 0.5, padY + 258, 0.86 * (0.94 + 0.06 * entry), t * 3.4, pal, beat.pulse, "TERMINAL 89  ·  AGENT OS  ·  TOKYO");
+
+    // Iconic Brand Lockup Title
+    ctx.textAlign = "center";
+    ctx.font = "800 124px 'SF Mono', 'Menlo', monospace";
+    ctx.fillStyle = pal.core;
+    ctx.fillText("TERMINAL 89", SW * 0.5, padY + 516);
+
+    // Subtitle rule + slogan
+    ctx.fillStyle = pal.mid;
+    ctx.fillRect(SW * 0.5 - 390, padY + 592, 780, 2);
+    ctx.font = "700 26px 'SF Mono', 'Menlo', monospace";
+    ctx.fillStyle = pal.hi;
+    ctx.fillText("CASSETTE-FUTURISM AGENT OS  ·  1989", SW * 0.5, padY + 642);
+
+    // Glowing READY prompt with blinking solid amber block cursor
+    const blink = Math.floor(t * 4.5) % 2 === 0;
+    ctx.font = "700 32px 'SF Mono', 'Menlo', monospace";
+    ctx.fillStyle = pal.main;
+    ctx.fillText(blink ? "> SYSTEM READY █" : "> SYSTEM READY  ", SW * 0.5, padY + 736);
+  }
+
+  function drawScreen2D(t, beat) {
+    if (t < T_BAR3) {
+      renderAct1(t, beat);
+    } else if (t < T_BAR5) {
+      renderAct2(t, beat);
+    } else if (t < T_BAR7) {
+      renderAct3(t, beat);
+    } else if (t < T_BAR9) {
+      renderAct4(t, beat);
+    } else {
+      renderAct5(t, beat);
+    }
+  }
+
+  // =========================================================================
+  // 3. WEBGL2 PHYSICAL CURVED CRT TUBE + BEZEL LIGHT-BOUNCE SHADER
+  // =========================================================================
+  const glCanvas = document.getElementById("gl");
+  const gl = glCanvas.getContext("webgl2", {
+    antialias: false, alpha: false, preserveDrawingBuffer: true
+  });
+  if (!gl) throw new Error("WebGL2 unavailable");
+
+  const VERT_SRC = `#version 300 es
+  in vec2 aPos;
+  out vec2 vUv;
+  void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+  }`;
+
+  // NOTE: Zero GLSL reserved words (no active, sample, input, output, filter)
+  const FRAG_SRC = `#version 300 es
+  precision highp float;
+
+  in vec2 vUv;
+  out vec4 fragColor;
+
+  uniform sampler2D u_bezelTex;
+  uniform sampler2D u_screenTex;
+  uniform vec4 u_tubeRect;    // x0, y0, x1, y1 in top-down UV
+  uniform float u_time;
+  uniform float u_beatPulse;
+  uniform float u_pwrOn;      // 0..1 vertical beam open
+  uniform float u_pwrOff;     // 0..1 collapse progress (0=normal, 1=off)
+  uniform float u_degauss;    // 0..1 degauss coil wave intensity
+  uniform float u_vhsJitter;  // brief horizontal sync glitch on manifesto impacts
+  uniform vec3 u_bounceCol;   // phosphor color spilling onto inner plastic bezel
+  uniform float u_ledOn;      // physical power LED glow 0..1
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  float sdfRoundBox(vec2 p, vec2 b, float r) {
+    vec2 q = abs(p) - b + vec2(r);
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+  }
+
+  // Physical spherical CRT barrel distortion calibrated for tight PVM overscan inside curved bezel
+  vec2 barrelDistort(vec2 uv, float k) {
+    vec2 c = (uv * 2.0 - 1.0) * 0.905;
+    float r2 = dot(c, c);
+    vec2 d = c * (1.0 + k * r2 + k * 0.30 * r2 * r2);
+    return d * 0.5 + 0.5;
+  }
+
+  // Fetch phosphor screen with optional convergence & degauss shift
+  vec3 sampleTube(vec2 suv, float degaussAmt, float cornerDist) {
+    vec2 p = suv;
+
+    // Brief analog horizontal tracking micro-glitch on manifesto beat cuts
+    if (u_vhsJitter > 0.001) {
+      float band = sin(p.y * 55.0 + u_time * 90.0);
+      p.x += band * 0.008 * u_vhsJitter;
+    }
+
+    // Degauss radial electromagnetic wave distortion
+    vec2 dgShiftR = vec2(0.0);
+    vec2 dgShiftB = vec2(0.0);
+    if (degaussAmt > 0.001) {
+      vec2 dc = p - 0.5;
+      float dist = length(dc);
+      float wave = sin(dist * 26.0 - (1.0 - degaussAmt) * 18.0) * degaussAmt;
+      p += normalize(dc + vec2(1e-4)) * wave * 0.022;
+      float ang = u_time * 28.0;
+      dgShiftR = vec2(cos(ang), sin(ang)) * degaussAmt * 0.015;
+      dgShiftB = -dgShiftR * 1.15;
+    }
+
+    // Physical corner RGB convergence fringe (subtle 0.0018 max at far corners)
+    vec2 caDir = (p - 0.5) * (0.0022 * cornerDist);
+    vec2 uvR = p + caDir + dgShiftR;
+    vec2 uvG = p;
+    vec2 uvB = p - caDir + dgShiftB;
+
+    float r = texture(u_screenTex, uvR).r;
+    float g = texture(u_screenTex, uvG).g;
+    float b = texture(u_screenTex, uvB).b;
+    vec3 col = vec3(r, g, b);
+
+    // Mask out-of-bounds UV after barrel/collapse
+    float inR = step(0.0, uvR.x) * step(uvR.x, 1.0) * step(0.0, uvR.y) * step(uvR.y, 1.0);
+    float inG = step(0.0, uvG.x) * step(uvG.x, 1.0) * step(0.0, uvG.y) * step(uvG.y, 1.0);
+    float inB = step(0.0, uvB.x) * step(uvB.x, 1.0) * step(0.0, uvB.y) * step(uvB.y, 1.0);
+    col *= vec3(inR, inG, inB);
+    return col;
+  }
+
+  void main() {
+    // Top-down screen UV (matches Canvas 2D Y=0 at top)
+    vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+    vec3 bezel = texture(u_bezelTex, uv).rgb;
+
+    // Physical Power LED dynamic glow on bottom-right chin (matches px, chinY+25 in bezel)
+    vec2 ledPos = vec2((1920.0 * u_tubeRect.z + 10.0 - 22.0) / 1920.0, (1080.0 * u_tubeRect.w + 36.0 + 25.0) / 1080.0);
+    vec2 ledDelta = (uv - ledPos) * vec2(1920.0 / 1080.0, 1.0);
+    float ledD = length(ledDelta);
+    vec3 ledCore = vec3(1.0, 0.42, 0.08) * smoothstep(0.0052, 0.0012, ledD) * 1.4 * u_ledOn;
+    vec3 ledHalo = vec3(1.0, 0.35, 0.05) * exp(-ledD * 85.0) * 0.42 * u_ledOn;
+    bezel += ledCore + ledHalo;
+
+    // Local UV inside CRT glass aperture
+    vec2 tubeSize = u_tubeRect.zw - u_tubeRect.xy;
+    vec2 tuv = (uv - u_tubeRect.xy) / tubeSize;
+
+    // Rounded glass aperture mask in aspect-corrected coordinates
+    vec2 centered = (tuv - 0.5) * vec2(1.43, 1.0);
+    float glassDist = sdfRoundBox(centered, vec2(0.715, 0.50), 0.048);
+
+    // Physical phosphor bounce light onto the recessed dark plastic bezel lip!
+    float bounceMask = smoothstep(0.095, 0.0, max(glassDist, 0.0)) * smoothstep(-0.005, 0.012, glassDist);
+    float activeEnergy = u_pwrOn * (1.0 - smoothstep(0.0, 0.55, u_pwrOff));
+    bezel += u_bounceCol * bounceMask * (0.16 + 0.04 * u_beatPulse) * activeEnergy;
+
+    if (glassDist > 0.003) {
+      // Subtle film micro-grain on chassis
+      float gN = (hash12(gl_FragCoord.xy + fract(u_time * 12.0)) - 0.5) * 0.014;
+      fragColor = vec4(bezel + gN, 1.0);
+      return;
+    }
+
+    // Inside curved CRT glass!
+    vec2 bUv = barrelDistort(tuv, 0.088);
+    float cornerDist = length((tuv - 0.5) * 2.0);
+
+    // Dark curved smoked leaded CRT glass base (visible when unlit / power off)
+    vec3 glassBase = vec3(0.018, 0.020, 0.019) * (1.0 - 0.32 * cornerDist * cornerDist);
+
+    // Calculate CRT beam deflection scale for Power-On & Power-Off
+    float beamX = 1.0;
+    float beamY = 1.0;
+    float beamBoost = 1.0;
+    float starDot = 0.0;
+    float scanFlash = 0.0;
+
+    // Power-on ignition (0.00 - 0.512s)
+    if (u_pwrOn < 0.999) {
+      float p = u_pwrOn;
+      // 0..0.12 dark, 0.12..0.38 horizontal white line bloom, 0.38..1.0 vertical expand
+      float horizOpen = smoothstep(0.06, 0.32, p);
+      float vertOpen = smoothstep(0.28, 0.96, p);
+      beamX = max(0.001, horizOpen);
+      beamY = max(0.004, vertOpen * vertOpen);
+      beamBoost = 1.0 + (1.0 - vertOpen) * 2.2 * horizOpen;
+      // Intense white horizontal ignition line right as beam sweeps open
+      float lineGlow = exp(-abs(bUv.y - 0.5) * mix(160.0, 18.0, vertOpen)) * horizOpen * (1.0 - vertOpen);
+      scanFlash = lineGlow * 1.45;
+    }
+
+    // Power-off physical collapse (19.25 - 20.00s)
+    if (u_pwrOff > 0.001) {
+      float po = u_pwrOff;
+      // Phase 1 (0.00 -> 0.30): vertical collapse into blinding horizontal razor beam
+      float vCol = 1.0 - smoothstep(0.0, 0.30, po);
+      // Phase 2 (0.28 -> 0.58): horizontal collapse into glowing center dot
+      float hCol = 1.0 - smoothstep(0.28, 0.58, po);
+      beamY = max(0.003, vCol * vCol);
+      beamX = max(0.006, hCol * hCol);
+      beamBoost = 1.0 + (1.0 - vCol) * 2.6 * hCol;
+
+      // Bright horizontal razor beam glow during Phase 1->2
+      float hMask = smoothstep(0.5 * hCol + 0.02, 0.5 * hCol - 0.02, abs(bUv.x - 0.5));
+      float razor = exp(-abs(bUv.y - 0.5) * 190.0) * hMask * smoothstep(0.05, 0.25, po) * (1.0 - smoothstep(0.45, 0.62, po));
+      scanFlash += razor * 2.4;
+
+      // Central cathode phosphor star dot lingering with amber afterglow (0.45 -> 1.00)
+      vec2 dc = (bUv - 0.5) * vec2(1.43, 1.0);
+      float dCenter = length(dc);
+      float dotOn = smoothstep(0.38, 0.56, po);
+      float dotDecay = exp(-max(0.0, po - 0.56) * 5.2);
+      starDot = (exp(-dCenter * 58.0) * 2.2 + exp(-dCenter * 14.0) * 0.55) * dotOn * dotDecay;
+    }
+
+    // Map barrel UV through beam deflection scaling
+    vec2 deflUv = (bUv - 0.5) / vec2(beamX, beamY) + 0.5;
+    float inBeam = step(0.0, deflUv.x) * step(deflUv.x, 1.0) * step(0.0, deflUv.y) * step(deflUv.y, 1.0);
+    if (u_pwrOn < 0.06 || u_pwrOff > 0.56) inBeam = 0.0;
+
+    vec3 screenCol = vec3(0.0);
+    if (inBeam > 0.5) {
+      screenCol = sampleTube(deflUv, u_degauss, cornerDist);
+
+      // Physical 13-tap Phosphor Glass Halation Bloom (tight + wide leaded glass scatter)
+      vec3 bloom = vec3(0.0);
+      vec2 texel = vec2(1.0 / 1440.0, 1.0 / 1008.0);
+      float r1 = 3.2;
+      float r2 = 9.5;
+      for (int i = 0; i < 8; i++) {
+        float ang = float(i) * 0.78539816;
+        vec2 dir = vec2(cos(ang), sin(ang));
+        bloom += texture(u_screenTex, clamp(deflUv + dir * texel * r1, 0.0, 1.0)).rgb * 0.075;
+        bloom += texture(u_screenTex, clamp(deflUv + dir * texel * r2, 0.0, 1.0)).rgb * 0.048;
+      }
+      screenCol += bloom * (0.72 + 0.14 * u_beatPulse);
+
+      // Fine calibrated horizontal scanlines (280 visible phosphor lines across tube — crisp, zero moire!)
+      float scanPhase = bUv.y * 280.0 * 6.2831853;
+      float scan = 0.87 + 0.13 * sin(scanPhase);
+
+      // Delicate Sony Trinitron vertical aperture-grille RGB micro-phosphor mask
+      float subX = mod(gl_FragCoord.x, 3.0);
+      vec3 triad = (subX < 1.0) ? vec3(1.06, 0.96, 0.96)
+                 : (subX < 2.0) ? vec3(0.96, 1.06, 0.96)
+                                : vec3(0.96, 0.96, 1.06);
+      screenCol *= scan * mix(vec3(1.0), triad, 0.45);
+
+      // Subtle analog 60Hz high-voltage beam breathing
+      float flicker = 0.985 + 0.015 * sin(u_time * 37.7 + bUv.y * 6.0);
+      screenCol *= flicker * beamBoost;
+    }
+
+    // Add ignition/collapse white-hot beam flash + central afterglow star dot
+    vec3 flashCol = mix(u_bounceCol, vec3(1.0, 0.98, 0.92), 0.72) * scanFlash;
+    vec3 dotCol = mix(vec3(1.0, 0.68, 0.16), vec3(1.0, 0.98, 0.92), clamp(starDot * 0.55, 0.0, 1.0)) * starDot;
+
+    vec3 col = glassBase + screenCol + flashCol + dotCol;
+
+    // Curved glass corner vignette & deep physical bezel shadow lip
+    float vig = 1.0 - 0.24 * smoothstep(0.55, 1.38, cornerDist);
+    float innerShadow = smoothstep(-0.022, 0.0, glassDist);
+    col *= vig * (1.0 - 0.52 * innerShadow);
+
+    // Subtle convex glass overhead studio strip reflection (gives real physical 3D glass depth!)
+    vec2 reflP = tuv - vec2(0.28, 0.18);
+    float reflDiag = exp(-pow(reflP.x * 1.1 + reflP.y * 1.45, 2.0) * 18.0) * smoothstep(0.65, 0.0, length(reflP));
+    float topRimSheen = smoothstep(0.22, 0.0, tuv.y) * smoothstep(0.65, 0.0, abs(tuv.x - 0.5)) * 0.032;
+    col += vec3(0.92, 0.90, 0.86) * (reflDiag * 0.048 + topRimSheen);
+
+    // Crisp anti-aliased edge blend into molded bezel
+    float edgeMask = smoothstep(0.002, -0.004, glassDist);
+    vec3 finalCol = mix(bezel, col, edgeMask);
+
+    // Gentle photographic film micro-grain
+    float grain = (hash12(gl_FragCoord.xy + floor(u_time * 24.0) * 17.3) - 0.5) * 0.015;
+    finalCol = clamp(finalCol + grain, 0.0, 1.0);
+
+    fragColor = vec4(finalCol, 1.0);
+  }`;
+
+  function compileShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      throw new Error("Shader compile error: " + gl.getShaderInfoLog(s));
+    }
+    return s;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VERT_SRC));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FRAG_SRC));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    throw new Error("Program link error: " + gl.getProgramInfoLog(prog));
+  }
+  gl.useProgram(prog);
+
+  // Fullscreen 6-vertex VBO (ANGLE/Metal safe — NEVER VBO-less gl_VertexID)
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+    -1, -1,  1, -1, -1,  1,
+    -1,  1,  1, -1,  1,  1
+  ]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, "aPos");
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  function createTex(unit, img) {
+    const tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    return tex;
+  }
+
+  const bezelTex = createTex(0, bezelCanvas);
+  const screenTex = createTex(1, screenCanvas);
+
+  const U = {
+    bezelTex: gl.getUniformLocation(prog, "u_bezelTex"),
+    screenTex: gl.getUniformLocation(prog, "u_screenTex"),
+    tubeRect: gl.getUniformLocation(prog, "u_tubeRect"),
+    time: gl.getUniformLocation(prog, "u_time"),
+    beatPulse: gl.getUniformLocation(prog, "u_beatPulse"),
+    pwrOn: gl.getUniformLocation(prog, "u_pwrOn"),
+    pwrOff: gl.getUniformLocation(prog, "u_pwrOff"),
+    degauss: gl.getUniformLocation(prog, "u_degauss"),
+    vhsJitter: gl.getUniformLocation(prog, "u_vhsJitter"),
+    bounceCol: gl.getUniformLocation(prog, "u_bounceCol"),
+    ledOn: gl.getUniformLocation(prog, "u_ledOn")
+  };
+
+  gl.uniform1i(U.bezelTex, 0);
+  gl.uniform1i(U.screenTex, 1);
+  gl.uniform4f(U.tubeRect, TUBE.x0, TUBE.y0, TUBE.x1, TUBE.y1);
+
+  function renderFrame(frameIdx) {
+    const t = clamp(frameIdx / FPS, 0, TOTAL_FRAMES / FPS);
+    const beat = getBeatInfo(t);
+
+    // 1. Render crisp 2D phosphor content
+    drawScreen2D(t, beat);
+
+    // Upload screenCanvas to WebGL2 texture unit 1
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, screenTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, screenCanvas);
+
+    // 2. Compute physical CRT shader uniforms
+    const pwrOn = clamp(t / T_BAR1, 0, 1);
+    const pwrOff = t >= T_PWROFF ? clamp((t - T_PWROFF) / (20.0 - T_PWROFF), 0, 1) : 0.0;
+
+    // Degauss coil wave right at Bar 5 Beat 1 (8.659s -> 9.48s)
+    const dgT = t - T_BAR5;
+    const degauss = (dgT >= 0 && dgT < 0.85) ? Math.exp(-dgT * 4.2) : 0.0;
+
+    // Brief analog horizontal tracking jitter on manifesto beat hits
+    let vhsJitter = 0.0;
+    for (const hitT of [T_BAR7, T_BAR7_3, T_BAR8, T_BAR8_3, T_BAR9]) {
+      const dt = t - hitT;
+      if (dt >= 0 && dt < 0.12) vhsJitter = Math.max(vhsJitter, 1.0 - dt / 0.12);
+    }
+
+    // Phosphor bezel light-bounce color (Amber vs Emerald)
+    const isEmerald = (t >= T_BAR5 && t < T_BAR7) || (t >= T_BAR7_3 && t < T_BAR8) || (t >= T_BAR8_3 + 0.508 && t < T_BAR8_3 + 0.762);
+    const isSplit = (t >= T_BAR8 && t < T_BAR8_3);
+    let br = 1.0, bg = 0.65, bb = 0.05;
+    if (isEmerald) { br = 0.18; bg = 1.0; bb = 0.58; }
+    else if (isSplit) { br = 0.65; bg = 0.85; bb = 0.35; }
+
+    // Physical Power LED on chin (on from 0.02s until 19.25s switch-off)
+    const ledOn = (t < 0.02) ? 0.0 : (t >= T_PWROFF ? Math.exp(-(t - T_PWROFF) * 14.0) : 1.0);
+
+    gl.viewport(0, 0, W, H);
+    gl.uniform1f(U.time, t);
+    gl.uniform1f(U.beatPulse, beat.pulse);
+    gl.uniform1f(U.pwrOn, pwrOn);
+    gl.uniform1f(U.pwrOff, pwrOff);
+    gl.uniform1f(U.degauss, degauss);
+    gl.uniform1f(U.vhsJitter, vhsJitter);
+    gl.uniform3f(U.bounceCol, br, bg, bb);
+    gl.uniform1f(U.ledOn, ledOn);
+
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  // Expose deterministic frame hook for parallel CDP capture
+  window.setFrame = function(frameIdx) {
+    renderFrame(frameIdx);
+  };
+
+  // Interactive preview playback when opened directly in browser
+  const params = new URLSearchParams(location.search);
+  if (!params.get("capture")) {
+    let f = 0;
+    function loop() {
+      renderFrame(f % TOTAL_FRAMES);
+      f++;
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  } else {
+    renderFrame(0);
+  }
+})();
+</script>
+</body>
+</html>

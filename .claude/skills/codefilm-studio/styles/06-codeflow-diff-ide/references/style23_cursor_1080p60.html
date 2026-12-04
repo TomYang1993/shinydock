@@ -1,0 +1,1268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Cursor — Kinetic Codeflow & Multi-File Diff Launch Film (1080p60)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #09090B; }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  'use strict';
+  const W = 1920, H = 1080, FPS = 60;
+  const TOTAL_FRAMES = 2436; // 40.60s @ 60fps exact
+  const DUR = TOTAL_FRAMES / FPS;
+
+  // Offscreen high-DPI 2D stage rendered cleanly into WebGL2 dark-studio optical compositor
+  const stage = document.createElement('canvas');
+  stage.width = W; stage.height = H;
+  const ctx = stage.getContext('2d', { alpha: false });
+
+  // =========================================================================
+  // WEBGL2 DARK-STUDIO GRAPHITE COMPOSITOR (Subtle Overhead Strip-Light Sheen,
+  // Selective Highlight Bloom for Diff/Cube Glows, Zero Code Blur, 35mm Micro-Grain)
+  // =========================================================================
+  const glCanvas = document.getElementById('gl');
+  const gl = glCanvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
+
+  const vsSrc = `#version 300 es
+  in vec2 a_pos;
+  out vec2 v_uv;
+  void main() {
+    v_uv = a_pos * 0.5 + 0.5;
+    v_uv.y = 1.0 - v_uv.y;
+    gl_Position = vec4(a_pos, 0.0, 1.0);
+  }`;
+
+  const fsSrc = `#version 300 es
+  precision highp float;
+  in vec2 v_uv;
+  out vec4 outColor;
+  uniform sampler2D u_tex;
+  uniform float u_time;
+  uniform float u_bloom;
+  uniform float u_lightMode;
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  void main() {
+    vec2 px = 1.0 / vec2(1920.0, 1080.0);
+    vec3 col = texture(u_tex, v_uv).rgb;
+
+    // Selective bright-pass micro-bloom (keeps monospace code 100% razor sharp!)
+    if (u_bloom > 0.001) {
+      vec3 glow = vec3(0.0);
+      vec2 offs[8] = vec2[8](
+        vec2( 2.0,  0.0), vec2(-2.0,  0.0), vec2( 0.0,  2.0), vec2( 0.0, -2.0),
+        vec2( 4.5,  4.5), vec2(-4.5,  4.5), vec2( 4.5, -4.5), vec2(-4.5, -4.5)
+      );
+      for (int i = 0; i < 8; i++) {
+        vec3 s = texture(u_tex, v_uv + offs[i] * px).rgb;
+        float lum = dot(s, vec3(0.299, 0.587, 0.114));
+        float sat = max(max(s.r, s.g), s.b) - min(min(s.r, s.g), s.b);
+        float w = smoothstep(0.62, 0.98, lum) * 0.45 + smoothstep(0.32, 0.85, sat) * 0.55;
+        glow += s * w;
+      }
+      col += (glow / 8.0) * u_bloom;
+    }
+
+    // Subtle overhead studio strip-light grazing sheen on dark obsidian frames
+    float sheen = exp(-pow((v_uv.y - 0.16) * 2.6, 2.0)) * exp(-pow((v_uv.x - (0.5 + 0.18 * sin(u_time * 0.35))) * 1.4, 2.0));
+    col += vec3(0.022, 0.024, 0.030) * sheen * (1.0 - u_lightMode);
+
+    // Gentle optical edge vignette
+    vec2 d = v_uv - 0.5;
+    float vig = 1.0 - dot(d, d) * (0.28 * (1.0 - u_lightMode * 0.65));
+    col *= vig;
+
+    // Ultra-fine 35mm darkroom micro-grain (eliminates 8-bit dark banding)
+    float grain = (hash12(gl_FragCoord.xy + floor(u_time * 24.0) * 19.7) - 0.5) * 0.014;
+    col += grain;
+
+    outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const quad = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a_pos');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  const uTime = gl.getUniformLocation(prog, 'u_time');
+  const uBloom = gl.getUniformLocation(prog, 'u_bloom');
+  const uLightMode = gl.getUniformLocation(prog, 'u_lightMode');
+
+  // =========================================================================
+  // PALETTE & TYPOGRAPHY (Authentic Cursor Dark Graphite + Disciplined Diff Hues)
+  // =========================================================================
+  const SANS = '"SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif';
+  const MONO = '"JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas, monospace';
+
+  const C_BG      = '#09090B';
+  const C_WIN     = '#111114';
+  const C_SIDE    = '#0D0D10';
+  const C_PANEL   = '#16161B';
+  const C_BORDER  = '#26262E';
+  const C_TEXT    = '#F4F4F6';
+  const C_SUB     = '#9B9BA8';
+  const C_DIM     = '#5A5A68';
+
+  const C_CYAN    = '#38BDF8';
+  const C_GREEN   = '#22C55E';
+  const C_GREEN_B = 'rgba(34, 197, 94, 0.16)';
+  const C_RED     = '#F43F5E';
+  const C_RED_B   = 'rgba(244, 63, 94, 0.16)';
+  const C_AMBER   = '#F59E0B';
+  const C_VIOLET  = '#A78BFA';
+
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const easeOutExpo = t => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * clamp(t, 0, 1)));
+  const easeOutCubic = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+  const easeInOutCubic = t => { t = clamp(t, 0, 1); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+  const easeOutBack = t => { t = clamp(t, 0, 1); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+
+  function roundRect(x, y, w, h, r) {
+    const rr = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+  function resetShadow() { ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0; }
+
+  // =========================================================================
+  // AUTHENTIC SCULPTED 3D ISOMETRIC CURSOR HEXAGONAL CUBE EMBLEM
+  // (Official Cursor signature faceted cube with bright directional cursor-arrow facet!)
+  // =========================================================================
+  function drawCursorCube(cx, cy, size, rot = 0, darkOnLight = false) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    const r = size * 0.5;
+    const pts = [];
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI / 2 + i * (Math.PI / 3);
+      pts.push([Math.cos(a) * r, Math.sin(a) * r]);
+    }
+    const c = [0, 0];
+
+    // 3 isometric outer faces (Left, Bottom-Right, Top)
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(pts[5][0], pts[5][1]); ctx.lineTo(pts[4][0], pts[4][1]); ctx.lineTo(pts[3][0], pts[3][1]); ctx.closePath();
+    ctx.fillStyle = darkOnLight ? '#18181B' : '#26262C'; ctx.fill();
+
+    // Right-bottom face
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(pts[1][0], pts[1][1]); ctx.lineTo(pts[2][0], pts[2][1]); ctx.lineTo(pts[3][0], pts[3][1]); ctx.closePath();
+    ctx.fillStyle = darkOnLight ? '#3F3F46' : '#3F3F48'; ctx.fill();
+
+    // Top face
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(pts[5][0], pts[5][1]); ctx.lineTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[1][0], pts[1][1]); ctx.closePath();
+    ctx.fillStyle = darkOnLight ? '#52525B' : '#5E5E6A'; ctx.fill();
+
+    // Iconic bright Cursor directional triangle facet pointing right-up inside the hexagon!
+    ctx.beginPath();
+    ctx.moveTo(pts[5][0] * 0.96, pts[5][1] * 0.96);
+    ctx.lineTo(pts[1][0] * 0.96, pts[1][1] * 0.96);
+    ctx.lineTo(pts[3][0] * 0.96, pts[3][1] * 0.96);
+    ctx.lineTo(0, 0);
+    ctx.closePath();
+    const grad = ctx.createLinearGradient(pts[5][0], pts[5][1], pts[1][0], pts[3][1]);
+    grad.addColorStop(0, '#FFFFFF');
+    grad.addColorStop(1, darkOnLight ? '#E4E4E7' : '#D4D4DC');
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Crisp outer hex hairline rim
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < 6; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+    ctx.strokeStyle = darkOnLight ? 'rgba(9,9,11,0.5)' : 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = Math.max(1.5, size * 0.018);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Authentic macOS Dark-Mode Cursor Pointer + Click Ripple
+  function drawClickRipple(x, y, age, col = C_CYAN) {
+    if (age < 0 || age > 0.42) return;
+    const u = age / 0.42;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, lerp(6, 46, easeOutCubic(u)), 0, Math.PI * 2);
+    ctx.strokeStyle = col; ctx.lineWidth = lerp(3.2, 0.8, u);
+    ctx.globalAlpha = 1 - u; ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPointer(x, y, dip = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    const sc = 1 - dip * 0.14;
+    ctx.scale(sc, sc);
+    ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 5;
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(0, 31); ctx.lineTo(8.5, 23.5); ctx.lineTo(14.5, 35.5);
+    ctx.lineTo(19, 33); ctx.lineTo(13, 21.5); ctx.lineTo(23.5, 21.5); ctx.closePath();
+    ctx.fillStyle = '#09090B'; ctx.fill();
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.stroke();
+    resetShadow();
+    ctx.restore();
+  }
+
+  // Syntax-colored token row drawer (zero clipping, crisp JetBrains/SF Mono!)
+  function drawTokens(x, y, tokens, fontSize = 22, alpha = 1) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = `500 ${fontSize}px ${MONO}`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    let cx = x;
+    for (const [txt, col] of tokens) {
+      ctx.fillStyle = col;
+      ctx.fillText(txt, cx, y);
+      cx += ctx.measureText(txt).width;
+    }
+    ctx.restore();
+  }
+
+  // Subtle dark engineering blueprint grid background
+  function drawObsidianBackdrop(t) {
+    ctx.fillStyle = C_BG; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(255,255,255,0.032)'; ctx.lineWidth = 1;
+    const step = 48;
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+    for (let y = 0; y <= H; y += step) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+    ctx.stroke();
+  }
+
+  // Authentic Cursor IDE Window Chrome Frame
+  function drawCursorWindow(x, y, w, h, activeFile, files, drawEditorBody, rightAgentWidth = 0) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.65)'; ctx.shadowBlur = 54; ctx.shadowOffsetY = 24;
+    roundRect(x, y, w, h, 18);
+    ctx.fillStyle = C_WIN; ctx.fill();
+    resetShadow();
+
+    ctx.save();
+    roundRect(x, y, w, h, 18); ctx.clip();
+
+    // Titlebar (44px)
+    ctx.fillStyle = '#141418'; ctx.fillRect(x, y, w, 44);
+    ctx.fillStyle = C_BORDER; ctx.fillRect(x, y + 44, w, 1);
+    // Traffic lights
+    const dots = ['#FF5F56', '#FFBD2E', '#27C93F'];
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath(); ctx.arc(x + 24 + i * 20, y + 22, 6, 0, Math.PI * 2);
+      ctx.fillStyle = dots[i]; ctx.fill();
+    }
+    // Center command breadcrumb pill
+    roundRect(x + w * 0.5 - 190, y + 8, 380, 28, 7);
+    ctx.fillStyle = '#1C1C22'; ctx.fill();
+    ctx.strokeStyle = '#2B2B35'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = C_SUB; ctx.font = `500 13px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(`cursor-app  —  ${activeFile}`, x + w * 0.5, y + 22);
+
+    // Mini Cursor badge top-right
+    drawCursorCube(x + w - 28, y + 22, 20, 0, false);
+
+    // Left Explorer Sidebar (292px — generous clearance for diff badges!)
+    const sbW = 292;
+    ctx.fillStyle = C_SIDE; ctx.fillRect(x, y + 45, sbW, h - 45);
+    ctx.fillStyle = C_BORDER; ctx.fillRect(x + sbW, y + 45, 1, h - 45);
+
+    ctx.fillStyle = C_DIM; ctx.font = `700 11px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('EXPLORER · ACME-API', x + 20, y + 72);
+
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i], fy = y + 106 + i * 36;
+      const act = f.name === activeFile;
+      if (act) {
+        roundRect(x + 10, fy - 14, sbW - 20, 28, 6);
+        ctx.fillStyle = '#1E1E26'; ctx.fill();
+      }
+      ctx.fillStyle = f.dot || C_CYAN;
+      ctx.beginPath(); ctx.arc(x + 22, fy, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = act ? C_TEXT : C_SUB;
+      ctx.font = `${act ? 600 : 500} 13px ${MONO}`;
+      ctx.fillText(f.name, x + 34, fy);
+      if (f.badge) {
+        ctx.fillStyle = f.badgeCol || C_GREEN;
+        ctx.font = `700 12px ${MONO}`; ctx.textAlign = 'right';
+        ctx.fillText(f.badge, x + sbW - 16, fy);
+        ctx.textAlign = 'left';
+      }
+    }
+
+    // Main Editor Area
+    const ex = x + sbW + 1, ey = y + 45;
+    const ew = w - sbW - 1 - rightAgentWidth, eh = h - 45;
+    if (drawEditorBody) drawEditorBody(ex, ey, ew, eh, x + w - rightAgentWidth);
+
+    // Crisp outer window border
+    roundRect(x + 0.5, y + 0.5, w - 1, h - 1, 18);
+    ctx.strokeStyle = '#2E2E38'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT TIMING TABLE (Locked strictly to Suno 127.4 BPM sections!)
+  // =========================================================================
+  const S1 = 0.00,  S2 = 3.77,  S3 = 7.55,  S4 = 11.32, S5 = 13.20;
+  const S6 = 15.08, S7 = 19.60, S8 = 23.36, S9 = 26.20, S10 = 29.50;
+  const S11 = 30.25, S12 = 32.15, S13 = 35.00, S14 = 37.80;
+
+  const STD_FILES = [
+    { name: 'src/route.ts',        dot: C_CYAN },
+    { name: 'auth/middleware.ts',  dot: C_AMBER },
+    { name: 'api/checkout.ts',     dot: C_GREEN },
+    { name: 'webhooks/stripe.ts',  dot: C_VIOLET },
+    { name: 'hooks/useBilling.ts', dot: C_CYAN },
+    { name: 'tests/billing.spec',  dot: C_GREEN }
+  ];
+
+  // =========================================================================
+  // SHOT 1 (0.00 - 3.77s): OBSIDIAN IGNITION + 3D CUBE + LIVE TYPING!
+  // =========================================================================
+  function renderShot1Intro(t) {
+    drawObsidianBackdrop(t);
+    const p = easeOutExpo(clamp(t / 0.85, 0, 1));
+    drawCursorCube(W * 0.5, 340, lerp(110, 168, p), lerp(-0.35, 0, p), false);
+
+    const headline = 'Build software faster.';
+    const typed = Math.floor(clamp((t - 0.62) / 1.75, 0, 1) * headline.length);
+    const shown = headline.slice(0, typed);
+    ctx.font = `800 104px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = C_TEXT;
+    ctx.fillText(shown, W * 0.5, 560);
+
+    // Luminous vertical cyan IDE caret
+    if (typed < headline.length || Math.floor(t * 4) % 2 === 0) {
+      const tw = ctx.measureText(shown).width;
+      ctx.fillStyle = C_CYAN;
+      roundRect(W * 0.5 + tw * 0.5 + 10, 510, 6, 98, 3); ctx.fill();
+    }
+
+    // Crisp monochrome pill bar below
+    const bp = easeOutCubic(clamp((t - 2.35) / 0.60, 0, 1));
+    ctx.save(); ctx.globalAlpha = bp;
+    roundRect(W * 0.5 - 260, 668, 520, 48, 24);
+    ctx.fillStyle = '#16161C'; ctx.fill();
+    ctx.strokeStyle = '#2F2F3B'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = C_SUB; ctx.font = `600 16px ${MONO}`;
+    ctx.fillText('TAB  ·  ⌘K INLINE  ·  AGENT COMPOSER', W * 0.5, 693);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 2 (3.77 - 7.55s): MACRO CURSOR TAB MULTI-LINE GHOST AUTOCOMPLETE!
+  // =========================================================================
+  function renderShot2CursorTab(t) {
+    const lt = t - S2; // 0 -> 3.78s
+    drawObsidianBackdrop(t);
+    const ghostAlpha = smoothstep(0.95, 1.30, lt);
+    const accepted = lt >= 1.88; // exact 5.65s!
+    const accP = easeOutExpo(clamp((lt - 1.88) / 0.38, 0, 1));
+
+    const zoom = lerp(1.06, 1.0, easeOutExpo(clamp(lt / 0.7, 0, 1)));
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5); ctx.scale(zoom, zoom); ctx.translate(-W * 0.5, -H * 0.5);
+
+    drawCursorWindow(120, 82, 1680, 916, 'src/route.ts', STD_FILES, (ex, ey, ew, eh) => {
+      // Editor Tab bar
+      ctx.fillStyle = '#111114'; ctx.fillRect(ex, ey, ew, 44);
+      ctx.fillStyle = '#1A1A21'; ctx.fillRect(ex, ey, 210, 44);
+      ctx.fillStyle = C_CYAN; ctx.fillRect(ex, ey, 210, 2.5);
+      ctx.fillStyle = C_TEXT; ctx.font = `600 15px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('TS  src/route.ts', ex + 22, ey + 23);
+      ctx.fillStyle = C_BORDER; ctx.fillRect(ex, ey + 44, ew, 1);
+
+      // Code lines (large macro 24px monospace for cinema readability!)
+      const lx = ex + 84, ly0 = ey + 104, lh = 52;
+      const baseLines = [
+        [['import ', C_VIOLET], ['{ NextResponse } ', C_TEXT], ['from ', C_VIOLET], ["'next/server'", C_GREEN]],
+        [['import ', C_VIOLET], ['{ verifyToken, rateLimit } ', C_TEXT], ['from ', C_VIOLET], ["'@/lib/auth'", C_GREEN]],
+        [],
+        [['export async function ', C_VIOLET], ['POST', C_CYAN], ['(req: Request) {', C_TEXT]],
+        [['  const ', C_VIOLET], ['user ', C_TEXT], ['= await ', C_VIOLET], ['verifyToken', C_CYAN], ['(req.headers)', C_TEXT]]
+      ];
+      for (let i = 0; i < baseLines.length; i++) {
+        ctx.fillStyle = C_DIM; ctx.font = `500 18px ${MONO}`; ctx.textAlign = 'right';
+        ctx.fillText(String(i + 1), ex + 56, ly0 + i * lh);
+        if (baseLines[i].length) drawTokens(lx, ly0 + i * lh, baseLines[i], 24);
+      }
+
+      // Line 6: developer types "  if (!"
+      const l6y = ly0 + 5 * lh;
+      ctx.fillStyle = C_DIM; ctx.font = `500 18px ${MONO}`; ctx.textAlign = 'right';
+      ctx.fillText('6', ex + 56, l6y);
+      const typed6 = '  if (!'.slice(0, Math.floor(clamp((lt - 0.25) / 0.58, 0, 1) * 7));
+      drawTokens(lx, l6y, [[typed6, C_VIOLET]], 24);
+
+      // Multi-line Cursor Tab Ghost Prediction -> snaps into crisp solid syntax code on Tab!
+      const ghostLines = [
+        [['  if (!', C_VIOLET], ['user', C_TEXT], [') return ', C_VIOLET], ['NextResponse', C_AMBER], ['.json({ error: ', C_TEXT], ["'Unauthorized'", C_GREEN], [' }, { status: ', C_TEXT], ['401', C_AMBER], [' })', C_TEXT]],
+        [['  const ', C_VIOLET], ['quota ', C_TEXT], ['= await ', C_VIOLET], ['rateLimit', C_CYAN], ['(user.id, { window: ', C_TEXT], ["'60s'", C_GREEN], [', max: ', C_TEXT], ['120', C_AMBER], [' })', C_TEXT]],
+        [['  if (!', C_VIOLET], ['quota.ok', C_TEXT], [') return ', C_VIOLET], ['NextResponse', C_AMBER], ['.json({ retryAfter: ', C_TEXT], ['quota.reset', C_TEXT], [' }, { status: ', C_TEXT], ['429', C_AMBER], [' })', C_TEXT]],
+        [['  return ', C_VIOLET], ['NextResponse', C_AMBER], ['.json({ ok: ', C_TEXT], ['true', C_CYAN], [', userId: ', C_TEXT], ['user.id', C_TEXT], [' })', C_TEXT]],
+        [['}', C_TEXT]]
+      ];
+
+      if (ghostAlpha > 0.01) {
+        // Flash highlight when Tab is pressed!
+        if (accepted) {
+          const flash = Math.max(0, 1 - accP) * 0.22;
+          ctx.fillStyle = `rgba(56, 189, 248, ${flash})`;
+          roundRect(ex + 68, l6y - 24, ew - 110, 5 * lh, 10); ctx.fill();
+        }
+        for (let g = 0; g < ghostLines.length; g++) {
+          const gy = l6y + g * lh;
+          ctx.fillStyle = accepted ? C_DIM : 'rgba(90,90,104,0.45)';
+          ctx.font = `500 18px ${MONO}`; ctx.textAlign = 'right';
+          ctx.fillText(String(6 + g), ex + 56, gy);
+          if (accepted) {
+            drawTokens(lx, gy, ghostLines[g], 24, 1.0);
+          } else {
+            // Pure dim italic-feel ghost completion text
+            const plain = ghostLines[g].map(p => p[0]).join('');
+            ctx.fillStyle = `rgba(148, 163, 184, ${0.46 * ghostAlpha})`;
+            ctx.font = `500 24px ${MONO}`; ctx.textAlign = 'left';
+            ctx.fillText(plain, lx, gy);
+          }
+        }
+      }
+
+      // Floating Tactile "Tab ⇥ Accept 5 lines" Pill (presses physically at lt = 1.88s!)
+      const pillX = ex + ew - 330, pillY = ey + eh - 116;
+      const pressDip = (lt >= 1.82 && lt < 2.02) ? Math.sin(((lt - 1.82) / 0.20) * Math.PI) : 0;
+      ctx.save();
+      ctx.translate(pillX + 135, pillY + 32 + pressDip * 4);
+      ctx.scale(1 - pressDip * 0.05, 1 - pressDip * 0.05);
+      roundRect(-135, -32, 270, 64, 14);
+      ctx.fillStyle = accepted ? '#0F2A1E' : '#181820'; ctx.fill();
+      ctx.strokeStyle = accepted ? C_GREEN : C_CYAN; ctx.lineWidth = 2.2; ctx.stroke();
+      ctx.fillStyle = accepted ? C_GREEN : C_TEXT;
+      ctx.font = `700 20px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(accepted ? '✓  ACCEPTED · 5 LINES' : '⇥  TAB  ·  PREDICT', 0, 1);
+      ctx.restore();
+
+      // Next-Edit Jump Indicator after accept!
+      if (accepted && lt > 2.25) {
+        const jp = easeOutBack(clamp((lt - 2.25) / 0.35, 0, 1));
+        ctx.save(); ctx.globalAlpha = jp;
+        roundRect(lx, l6y + 5 * lh + 22, 410, 44, 10);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.14)'; ctx.fill();
+        ctx.strokeStyle = C_CYAN; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.fillStyle = C_CYAN; ctx.font = `700 17px ${MONO}`; ctx.textAlign = 'left';
+        ctx.fillText('↳  Tab to jump to next edit (line 42)', lx + 18, l6y + 5 * lh + 45);
+        ctx.restore();
+      }
+    });
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 3 (7.55 - 11.32s — GROOVE LIFT #1): ⌘K INLINE PROMPT & LIVE DIFF!
+  // =========================================================================
+  function renderShot3CmdK(t) {
+    const lt = t - S3; // 0 -> 3.77s
+    drawObsidianBackdrop(t);
+    const accepted = lt >= 2.80; // 10.35s exact!
+    const clickAge = lt - 2.80;
+    const dip = (clickAge >= -0.05 && clickAge < 0.14) ? Math.sin(((clickAge + 0.05) / 0.19) * Math.PI) : 0;
+
+    drawCursorWindow(120, 82, 1680, 916, 'auth/middleware.ts', STD_FILES, (ex, ey, ew, eh) => {
+      ctx.fillStyle = '#111114'; ctx.fillRect(ex, ey, ew, 44);
+      ctx.fillStyle = '#1A1A21'; ctx.fillRect(ex, ey, 250, 44);
+      ctx.fillStyle = C_AMBER; ctx.fillRect(ex, ey, 250, 2.5);
+      ctx.fillStyle = C_TEXT; ctx.font = `600 15px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('TS  auth/middleware.ts', ex + 22, ey + 23);
+      ctx.fillStyle = C_BORDER; ctx.fillRect(ex, ey + 44, ew, 1);
+
+      // Floating ⌘K Inline Glass Command Bar
+      const px = ex + 74, py = ey + 78, pw = ew - 148, ph = 114;
+      const kp = easeOutBack(clamp((lt - 0.18) / 0.35, 0, 1));
+      ctx.save();
+      ctx.translate(px + pw * 0.5, py + ph * 0.5); ctx.scale(kp, kp); ctx.translate(-(px + pw * 0.5), -(py + ph * 0.5));
+      ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 32; ctx.shadowOffsetY = 14;
+      roundRect(px, py, pw, ph, 14);
+      ctx.fillStyle = '#18181F'; ctx.fill();
+      ctx.strokeStyle = accepted ? C_GREEN : '#3B3B4A'; ctx.lineWidth = 2; ctx.stroke();
+      resetShadow();
+
+      // ⌘K badge + live prompt typing
+      roundRect(px + 20, py + 22, 62, 32, 8); ctx.fillStyle = '#272733'; ctx.fill();
+      ctx.fillStyle = C_CYAN; ctx.font = `700 15px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText('⌘K', px + 51, py + 39);
+
+      const promptStr = 'Add Redis sliding-window rate limiter with Retry-After headers';
+      const pTyped = Math.floor(clamp((lt - 0.42) / 1.05, 0, 1) * promptStr.length);
+      ctx.fillStyle = C_TEXT; ctx.font = `500 21px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText(promptStr.slice(0, pTyped), px + 100, py + 39);
+
+      // Action bar inside ⌘K card
+      ctx.fillStyle = C_SUB; ctx.font = `600 14px ${MONO}`;
+      ctx.fillText('claude-sonnet-4  ·  +5 -2 lines', px + 24, py + 86);
+
+      // Accept button target
+      const btnX = px + pw - 210, btnY = py + 66, btnW = 190, btnH = 36;
+      roundRect(btnX, btnY, btnW, btnH, 9);
+      ctx.fillStyle = accepted ? C_GREEN : '#16A34A'; ctx.fill();
+      ctx.fillStyle = '#052E16'; ctx.font = `800 15px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText(accepted ? '✓  APPLIED' : 'Accept  ⌘⏎', btnX + btnW * 0.5, btnY + 19);
+      ctx.restore();
+
+      // Inline Unified Diff Hunks streaming directly below ⌘K!
+      const dy0 = py + ph + 44, lh = 52;
+      const diffRows = [
+        { kind: 'ctx', ln: '18', txt: 'export async function guard(req: Request, ip: string) {' },
+        { kind: 'del', ln: '19', txt: '-  const hits = memoryCache.get(ip) ?? 0;' },
+        { kind: 'del', ln: '20', txt: '-  if (hits > 100) throw new Error("Limit");' },
+        { kind: 'add', ln: '19', txt: '+  const key = `rl:${ip}:${Math.floor(Date.now() / 60000)}`;' },
+        { kind: 'add', ln: '20', txt: '+  const hits = await redis.incr(key);' },
+        { kind: 'add', ln: '21', txt: '+  if (hits === 1) await redis.expire(key, 60);' },
+        { kind: 'add', ln: '22', txt: '+  if (hits > 120) return retryResponse(429, { "Retry-After": "60" });' },
+        { kind: 'add', ln: '23', txt: '+  return { allowed: true, remaining: 120 - hits };' },
+        { kind: 'ctx', ln: '24', txt: '}' }
+      ];
+
+      const visibleAdds = Math.floor(clamp((lt - 1.50) / 0.85, 0, 1) * 5);
+      let rowIdx = 0;
+      for (const r of diffRows) {
+        if (accepted && r.kind === 'del') continue;
+        if (!accepted && r.kind === 'add' && rowIdx - 3 >= visibleAdds) continue;
+        const ry = dy0 + rowIdx * lh;
+        if (!accepted && r.kind === 'del') {
+          ctx.fillStyle = C_RED_B; ctx.fillRect(px, ry - 22, pw, lh - 4);
+          ctx.fillStyle = C_RED; ctx.fillRect(px, ry - 22, 4, lh - 4);
+        } else if (!accepted && r.kind === 'add') {
+          ctx.fillStyle = C_GREEN_B; ctx.fillRect(px, ry - 22, pw, lh - 4);
+          ctx.fillStyle = C_GREEN; ctx.fillRect(px, ry - 22, 4, lh - 4);
+        } else if (accepted && r.kind === 'add') {
+          const fade = Math.max(0, 1 - (lt - 2.80) * 1.4) * 0.24;
+          if (fade > 0.01) { ctx.fillStyle = `rgba(34,197,94,${fade})`; ctx.fillRect(px, ry - 22, pw, lh - 4); }
+        }
+        ctx.fillStyle = C_DIM; ctx.font = `500 17px ${MONO}`; ctx.textAlign = 'right';
+        ctx.fillText(r.ln, px + 42, ry);
+        ctx.fillStyle = (!accepted && r.kind === 'del') ? '#FDA4AF' : ((!accepted && r.kind === 'add') ? '#86EFAC' : C_TEXT);
+        ctx.font = `500 22px ${MONO}`; ctx.textAlign = 'left';
+        const showTxt = accepted && r.kind === 'add' ? ' ' + r.txt.slice(1) : r.txt;
+        ctx.fillText(showTxt, px + 60, ry);
+        rowIdx++;
+      }
+
+      // Causal Cursor glides onto "Accept ⌘⏎" and clicks cleanly at lt = 2.80s!
+      const cm = easeInOutCubic(clamp((lt - 2.05) / 0.72, 0, 1));
+      const tx = px + pw - 115, ty = py + 84;
+      drawClickRipple(tx, ty, clickAge, C_GREEN);
+      if (lt >= 1.95) drawPointer(lerp(px + pw - 360, tx, cm), lerp(py + 320, ty, cm), dip);
+    });
+  }
+
+  // =========================================================================
+  // SHOT 4 (11.32 - 13.20s): EDITORIAL MONOSPACE INTERSTITIAL!
+  // =========================================================================
+  function renderShot4Interstitial(t) {
+    const lt = t - S4;
+    drawObsidianBackdrop(t);
+    const p = easeOutExpo(clamp(lt / 0.55, 0, 1));
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5 + lerp(28, 0, p));
+    ctx.fillStyle = C_TEXT; ctx.font = `800 96px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('Code at the speed', 0, -56);
+    ctx.fillStyle = C_CYAN;
+    ctx.fillText('of thought.', 0, 56);
+
+    roundRect(-245, 146, 490, 44, 22);
+    ctx.fillStyle = '#181820'; ctx.fill();
+    ctx.strokeStyle = '#30303E'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = C_SUB; ctx.font = `700 15px ${MONO}`;
+    ctx.fillText('MULTI-FILE COMPOSER  ·  ZERO CONTEXT LOSS', 0, 169);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 5 (13.20 - 15.08s): COMPOSER AGENT PROMPT IGNITION!
+  // =========================================================================
+  function renderShot5AgentPrompt(t) {
+    const lt = t - S5; // 0 -> 1.88s
+    drawObsidianBackdrop(t);
+    const clickAge = lt - 1.50; // 14.70s!
+    const dip = (clickAge >= -0.05 && clickAge < 0.14) ? Math.sin(((clickAge + 0.05) / 0.19) * Math.PI) : 0;
+
+    // Centered macro Composer Agent card
+    const cw = 1220, ch = 560, cx = (W - cw) * 0.5, cy = (H - ch) * 0.5;
+    const sp = easeOutBack(clamp(lt / 0.42, 0, 1));
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5); ctx.scale(lerp(0.92, 1.0, sp), lerp(0.92, 1.0, sp)); ctx.translate(-W * 0.5, -H * 0.5);
+    ctx.shadowColor = 'rgba(0,0,0,0.65)'; ctx.shadowBlur = 50; ctx.shadowOffsetY = 22;
+    roundRect(cx, cy, cw, ch, 22);
+    ctx.fillStyle = '#131318'; ctx.fill();
+    ctx.strokeStyle = '#2F2F3C'; ctx.lineWidth = 2; ctx.stroke();
+    resetShadow();
+
+    // Header
+    drawCursorCube(cx + 46, cy + 48, 34, 0, false);
+    ctx.fillStyle = C_TEXT; ctx.font = `800 26px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Cursor Agent', cx + 78, cy + 48);
+    roundRect(cx + 266, cy + 32, 108, 30, 8); ctx.fillStyle = 'rgba(56,189,248,0.16)'; ctx.fill();
+    ctx.fillStyle = C_CYAN; ctx.font = `700 14px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText('AGENT · ⌘I', cx + 320, cy + 48);
+
+    // Context File Pills (@checkout.ts @stripe.ts @useBilling.ts)
+    const pills = ['@api/checkout.ts', '@webhooks/stripe.ts', '@hooks/useBilling.ts', '@schema.prisma'];
+    let px = cx + 36;
+    for (const pl of pills) {
+      ctx.font = `600 16px ${MONO}`;
+      const pw = ctx.measureText(pl).width + 28;
+      roundRect(px, cy + 102, pw, 36, 8);
+      ctx.fillStyle = '#1D1D26'; ctx.fill();
+      ctx.strokeStyle = '#333344'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = C_CYAN; ctx.textAlign = 'left';
+      ctx.fillText(pl, px + 14, cy + 121);
+      px += pw + 14;
+    }
+
+    // Prompt typing cleanly across 2 lines (zero clipping!)
+    const l1 = 'Migrate billing checkout to Stripe v4 across API, webhook,';
+    const l2 = 'and React hook — preserve idempotency and run full test suite.';
+    const totalChars = l1.length + l2.length;
+    const typed = Math.floor(clamp((lt - 0.15) / 1.05, 0, 1) * totalChars);
+    ctx.fillStyle = C_TEXT; ctx.font = `600 34px ${SANS}`; ctx.textAlign = 'left';
+    ctx.fillText(l1.slice(0, Math.min(typed, l1.length)), cx + 38, cy + 216);
+    if (typed > l1.length) {
+      ctx.fillText(l2.slice(0, typed - l1.length), cx + 38, cy + 268);
+    }
+
+    // Bottom status + Run Agent CTA
+    ctx.fillStyle = C_BORDER; ctx.fillRect(cx + 28, cy + ch - 110, cw - 56, 1.5);
+    ctx.fillStyle = C_SUB; ctx.font = `600 17px ${MONO}`;
+    ctx.fillText('Model: Claude Sonnet 4 · Auto-run terminal: ON · 4 files attached', cx + 38, cy + ch - 56);
+
+    const bx = cx + cw - 252, by = cy + ch - 82, bw = 216, bh = 52;
+    roundRect(bx, by, bw, bh, 12);
+    ctx.fillStyle = lt >= 1.50 ? C_GREEN : '#F4F4F6'; ctx.fill();
+    ctx.fillStyle = '#09090B'; ctx.font = `800 18px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText(lt >= 1.50 ? '⚡ RUNNING...' : 'Run Agent  ↵', bx + bw * 0.5, by + 27);
+    ctx.restore();
+
+    const cm = easeInOutCubic(clamp((lt - 0.85) / 0.62, 0, 1));
+    const tx = bx + bw * 0.5, ty = by + bh * 0.5;
+    drawClickRipple(tx, ty, clickAge, C_CYAN);
+    if (lt >= 0.78) drawPointer(lerp(cx + cw - 420, tx, cm), lerp(cy + 340, ty, cm), dip);
+  }
+
+  // =========================================================================
+  // SHOT 6 (15.08 - 19.60s — MAIN GROOVE!): MULTI-FILE 3-PANE DIFF SYMPHONY!
+  // =========================================================================
+  function renderShot6MultiFileDiff(t) {
+    const lt = t - S6; // 0 -> 4.52s
+    drawObsidianBackdrop(t);
+    const accepted = lt >= 3.37; // 18.45s exact!
+    const clickAge = lt - 3.37;
+    const dip = (clickAge >= -0.05 && clickAge < 0.14) ? Math.sin(((clickAge + 0.05) / 0.19) * Math.PI) : 0;
+
+    const modFiles = [
+      { name: 'api/checkout.ts',     dot: C_GREEN,  badge: '+42 -18', badgeCol: C_GREEN },
+      { name: 'webhooks/stripe.ts',  dot: C_VIOLET, badge: '+29 -7',  badgeCol: C_GREEN },
+      { name: 'hooks/useBilling.ts', dot: C_CYAN,   badge: '+31 -11', badgeCol: C_GREEN },
+      { name: 'schema.prisma',       dot: C_AMBER,  badge: '+6 -2',   badgeCol: C_GREEN },
+      { name: 'tests/billing.spec',  dot: C_GREEN,  badge: '+54',     badgeCol: C_GREEN }
+    ];
+
+    drawCursorWindow(64, 62, 1792, 956, 'api/checkout.ts', modFiles, (ex, ey, ew, eh) => {
+      // Top Multi-File Agent Review Bar
+      ctx.fillStyle = '#15151B'; ctx.fillRect(ex, ey, ew, 62);
+      ctx.fillStyle = C_BORDER; ctx.fillRect(ex, ey + 62, ew, 1);
+      ctx.fillStyle = C_TEXT; ctx.font = `700 18px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('Agent Review  ·  3 parallel file diffs ready', ex + 26, ey + 31);
+
+      roundRect(ex + 430, ey + 17, 134, 28, 7); ctx.fillStyle = C_GREEN_B; ctx.fill();
+      ctx.fillStyle = C_GREEN; ctx.font = `700 14px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText('+102  -36', ex + 497, ey + 31);
+
+      // Accept All button
+      const btnX = ex + ew - 252, btnY = ey + 13, btnW = 226, btnH = 36;
+      roundRect(btnX, btnY, btnW, btnH, 9);
+      ctx.fillStyle = accepted ? '#15803D' : C_GREEN; ctx.fill();
+      ctx.fillStyle = accepted ? '#DCFCE7' : '#052E16';
+      ctx.font = `800 15px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText(accepted ? '✓  ALL 3 ACCEPTED' : 'Accept All  ⌘⇧⏎', btnX + btnW * 0.5, btnY + 19);
+
+      // 3 Side-by-Side Diff Columns streaming live!
+      const pad = 22, gap = 18;
+      const colW = (ew - pad * 2 - gap * 2) / 3;
+      const colY = ey + 82, colH = eh - 106;
+
+      const panes = [
+        {
+          file: 'api/checkout.ts', stat: '+42 -18', col: C_GREEN, delay: 0.05,
+          lines: [
+            ['ctx', 'export async function createSession(id) {'],
+            ['del', '- const s = await stripe.v3.sessions({'],
+            ['del', '-   amount: cart.total'],
+            ['add', '+ const s = await stripe.v4.checkout({'],
+            ['add', '+   customer: id,'],
+            ['add', '+   idempotencyKey: hash(id, cart.v),'],
+            ['add', '+   automaticTax: { enabled: true },'],
+            ['add', '+   currency: "usd"'],
+            ['add', '+ });'],
+            ['ctx', '  return NextResponse.json({ url: s.url });'],
+            ['ctx', '}']
+          ]
+        },
+        {
+          file: 'webhooks/stripe.ts', stat: '+29 -7', col: C_VIOLET, delay: 0.35,
+          lines: [
+            ['ctx', 'export async function onWebhook(raw, sig) {'],
+            ['del', '- const ev = JSON.parse(raw);'],
+            ['add', '+ const ev = stripe.webhooks.verify('],
+            ['add', '+   raw, sig, env.STRIPE_WH_SECRET'],
+            ['add', '+ );'],
+            ['add', '+ if (ev.type === "checkout.completed") {'],
+            ['add', '+   await db.invoices.markPaid(ev.id);'],
+            ['add', '+   await queue.emit("billing.sync");'],
+            ['add', '+ }'],
+            ['ctx', '  return { received: true };'],
+            ['ctx', '}']
+          ]
+        },
+        {
+          file: 'hooks/useBilling.ts', stat: '+31 -11', col: C_CYAN, delay: 0.65,
+          lines: [
+            ['ctx', 'export function useBilling(orgId: string) {'],
+            ['del', '- const [busy, setBusy] = useState(false);'],
+            ['add', '+ const mut = useMutation({'],
+            ['add', '+   mutationFn: () => post("/checkout"),'],
+            ['add', '+   retry: 2,'],
+            ['add', '+   onSuccess: ({ url }) => {'],
+            ['add', '+     window.location.assign(url);'],
+            ['add', '+   }'],
+            ['add', '+ });'],
+            ['ctx', '  return { start: mut.mutate, ...mut };'],
+            ['ctx', '}']
+          ]
+        }
+      ];
+
+      for (let i = 0; i < 3; i++) {
+        const pn = panes[i];
+        const px = ex + pad + i * (colW + gap);
+        const ep = easeOutExpo(clamp((lt - pn.delay) / 0.50, 0, 1));
+        ctx.save();
+        ctx.globalAlpha = ep;
+        ctx.translate(0, lerp(28, 0, ep));
+        roundRect(px, colY, colW, colH, 12);
+        ctx.fillStyle = '#0E0E12'; ctx.fill();
+        ctx.strokeStyle = accepted ? 'rgba(34,197,94,0.55)' : C_BORDER; ctx.lineWidth = 1.6; ctx.stroke();
+
+        // Card header
+        ctx.fillStyle = '#17171E'; roundRect(px + 1, colY + 1, colW - 2, 42, 11); ctx.fill();
+        ctx.fillStyle = pn.col; ctx.beginPath(); ctx.arc(px + 20, colY + 22, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = C_TEXT; ctx.font = `700 14px ${MONO}`; ctx.textAlign = 'left';
+        ctx.fillText(pn.file, px + 34, colY + 22);
+        ctx.fillStyle = C_GREEN; ctx.textAlign = 'right';
+        ctx.fillText(accepted ? '✓ CLEAN' : pn.stat, px + colW - 16, colY + 22);
+
+        // Diff lines inside card (strictly clipped inside card bounds!)
+        ctx.save();
+        roundRect(px + 2, colY + 46, colW - 4, colH - 52, 8); ctx.clip();
+        const showCount = Math.floor(clamp((lt - pn.delay - 0.15) / 1.45, 0, 1) * pn.lines.length);
+        let ry = colY + 74;
+        for (let k = 0; k < Math.min(showCount + 2, pn.lines.length); k++) {
+          const [kind, txt] = pn.lines[k];
+          if (accepted && kind === 'del') continue;
+          if (!accepted && kind === 'del') {
+            ctx.fillStyle = C_RED_B; ctx.fillRect(px + 4, ry - 18, colW - 8, 36);
+            ctx.fillStyle = C_RED; ctx.fillRect(px + 4, ry - 18, 3, 36);
+          } else if (!accepted && kind === 'add') {
+            ctx.fillStyle = C_GREEN_B; ctx.fillRect(px + 4, ry - 18, colW - 8, 36);
+            ctx.fillStyle = C_GREEN; ctx.fillRect(px + 4, ry - 18, 3, 36);
+          }
+          ctx.fillStyle = (!accepted && kind === 'del') ? '#FDA4AF' : ((!accepted && kind === 'add') ? '#86EFAC' : '#D4D4DC');
+          ctx.font = `500 15px ${MONO}`; ctx.textAlign = 'left';
+          ctx.fillText(accepted && kind === 'add' ? ' ' + txt.slice(1) : txt, px + 16, ry);
+          ry += 44;
+        }
+        ctx.restore();
+        ctx.restore();
+      }
+
+      // Causal cursor glides up and clicks "Accept All ⌘⇧⏎" at lt = 3.37s!
+      const cm = easeInOutCubic(clamp((lt - 2.55) / 0.78, 0, 1));
+      const tx = btnX + btnW * 0.5, ty = btnY + btnH * 0.5;
+      drawClickRipple(tx, ty, clickAge, C_GREEN);
+      if (lt >= 2.45) drawPointer(lerp(ex + ew * 0.52, tx, cm), lerp(ey + eh * 0.58, ty, cm), dip);
+    });
+  }
+
+  // =========================================================================
+  // SHOT 7 (19.60 - 23.36s): LIVE INTEGRATED TERMINAL & PARALLEL TEST RUNNER!
+  // =========================================================================
+  function renderShot7Terminal(t) {
+    const lt = t - S7; // 0 -> 3.76s
+    drawObsidianBackdrop(t);
+
+    drawCursorWindow(120, 82, 1680, 916, 'tests/billing.spec', STD_FILES, (ex, ey, ew, eh) => {
+      // Top quiet code preview (top 260px)
+      ctx.fillStyle = '#0F0F13'; ctx.fillRect(ex, ey, ew, 250);
+      drawTokens(ex + 42, ey + 56, [['describe(', C_CYAN], ["'Stripe v4 Billing Pipeline'", C_GREEN], [', () => {', C_TEXT]], 21);
+      drawTokens(ex + 42, ey + 102, [['  it(', C_CYAN], ["'enforces sliding-window idempotency & signature verification'", C_GREEN], [', async () => {', C_TEXT]], 21);
+      drawTokens(ex + 42, ey + 148, [['    const ', C_VIOLET], ['res ', C_TEXT], ['= await ', C_VIOLET], ['checkout', C_CYAN], ['({ orgId: ', C_TEXT], ["'acme'", C_GREEN], [', plan: ', C_TEXT], ["'enterprise'", C_GREEN], [' })', C_TEXT]], 21);
+      drawTokens(ex + 42, ey + 194, [['    expect(', C_CYAN], ['res.status', C_TEXT], [').toBe(', C_TEXT], ['200', C_AMBER], [')', C_TEXT]], 21);
+
+      // Slide-up Integrated Terminal Panel (bottom 620px)
+      const slide = easeOutExpo(clamp(lt / 0.45, 0, 1));
+      const ty0 = ey + lerp(eh, 248, slide);
+      ctx.fillStyle = '#0A0A0D'; ctx.fillRect(ex, ty0, ew, eh - (ty0 - ey));
+      ctx.fillStyle = C_CYAN; ctx.fillRect(ex, ty0, ew, 2);
+
+      // Terminal tab header
+      ctx.fillStyle = '#14141A'; ctx.fillRect(ex, ty0 + 2, ew, 44);
+      ctx.fillStyle = C_TEXT; ctx.font = `700 14px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('TERMINAL   ·   zsh   ·   AGENT AUTO-VERIFY', ex + 28, ty0 + 25);
+      ctx.fillStyle = C_GREEN; ctx.textAlign = 'right';
+      ctx.fillText('VITEST v3.2  ·  4 WORKERS', ex + ew - 28, ty0 + 25);
+
+      const cx = ex + 36, cy0 = ty0 + 84;
+      ctx.textAlign = 'left';
+      drawTokens(cx, cy0, [['❯ ', C_CYAN], ['pnpm test --run --reporter=verbose', C_TEXT]], 22);
+
+      const suites = [
+        { name: 'auth/middleware.spec.ts',   tests: 38, ms: '94ms',  doneAt: 1.55 },
+        { name: 'api/checkout.spec.ts',      tests: 44, ms: '118ms', doneAt: 1.89 },
+        { name: 'webhooks/stripe.spec.ts',   tests: 32, ms: '102ms', doneAt: 2.23 },
+        { name: 'hooks/useBilling.spec.ts',  tests: 28, ms: '104ms', doneAt: 2.57 }
+      ];
+
+      let totalPassed = 0;
+      for (let i = 0; i < 4; i++) {
+        const s = suites[i], ry = cy0 + 66 + i * 74;
+        const progP = clamp((lt - 0.55) / (s.doneAt - 0.55), 0, 1);
+        const isDone = lt >= s.doneAt;
+        totalPassed += Math.round(s.tests * progP);
+
+        roundRect(cx, ry - 22, ew - 72, 54, 10);
+        ctx.fillStyle = isDone ? 'rgba(34,197,94,0.09)' : '#14141B'; ctx.fill();
+        ctx.strokeStyle = isDone ? 'rgba(34,197,94,0.45)' : '#252530'; ctx.lineWidth = 1.4; ctx.stroke();
+
+        ctx.fillStyle = isDone ? C_GREEN : C_CYAN;
+        ctx.font = `800 18px ${MONO}`;
+        ctx.fillText(isDone ? '✓ PASS' : '◌ RUN ', cx + 22, ry + 5);
+
+        ctx.fillStyle = C_TEXT; ctx.font = `600 20px ${MONO}`;
+        ctx.fillText(s.name, cx + 128, ry + 5);
+
+        // Live crisp progress bar
+        const barX = cx + 560, barW = 420;
+        roundRect(barX, ry - 2, barW, 12, 6); ctx.fillStyle = '#22222C'; ctx.fill();
+        roundRect(barX, ry - 2, barW * progP, 12, 6); ctx.fillStyle = isDone ? C_GREEN : C_CYAN; ctx.fill();
+
+        ctx.fillStyle = isDone ? C_GREEN : C_SUB; ctx.font = `700 17px ${MONO}`; ctx.textAlign = 'right';
+        ctx.fillText(`${Math.round(s.tests * progP)}/${s.tests}  (${s.ms})`, cx + ew - 96, ry + 5);
+        ctx.textAlign = 'left';
+      }
+
+      // Grand Summary Green Banner once all 4 suites pass!
+      const allDone = lt >= 2.57;
+      const sumY = cy0 + 388;
+      roundRect(cx, sumY, ew - 72, 86, 14);
+      ctx.fillStyle = allDone ? '#0A2817' : '#14141A'; ctx.fill();
+      ctx.strokeStyle = allDone ? C_GREEN : C_BORDER; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = allDone ? C_GREEN : C_SUB;
+      ctx.font = `800 26px ${MONO}`;
+      ctx.fillText(
+        allDone ? '✓  142 passed (142)  ·  0 failed  ·  418ms  ·  READY TO SHIP' : `◌  Running test suites...  ${totalPassed} / 142 passed`,
+        cx + 30, sumY + 44
+      );
+    });
+  }
+
+  // =========================================================================
+  // SHOT 8 (23.36 - 26.20s): @CODEBASE SEMANTIC CONTEXT GRAPH!
+  // =========================================================================
+  function renderShot8CodebaseGraph(t) {
+    const lt = t - S8;
+    drawObsidianBackdrop(t);
+    const zp = easeOutExpo(clamp(lt / 0.85, 0, 1));
+    const sc = lerp(1.18, 0.98, zp);
+
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.52); ctx.scale(sc, sc); ctx.translate(-W * 0.5, -H * 0.52);
+
+    const nodes = [
+      { x: 170,  y: 190, w: 460, h: 170, title: 'schema.prisma',       sub: 'Models · Invoice · Org',       acc: C_AMBER },
+      { x: 1290, y: 190, w: 460, h: 170, title: 'api/checkout.ts',     sub: 'Stripe v4 · Idempotency',      acc: C_GREEN },
+      { x: 170,  y: 700, w: 460, h: 170, title: 'webhooks/stripe.ts',  sub: 'HMAC Verify · Queue Emit',     acc: C_VIOLET },
+      { x: 1290, y: 700, w: 460, h: 170, title: 'hooks/useBilling.ts', sub: 'Optimistic UI · Retry x2',     acc: C_CYAN }
+    ];
+
+    // Orthogonal precision circuit traces + glowing data pulses converging to hub!
+    const hubX = W * 0.5, hubY = 530;
+    for (let i = 0; i < 4; i++) {
+      const n = nodes[i];
+      const sx = i % 2 === 0 ? n.x + n.w : n.x;
+      const sy = n.y + n.h * 0.5;
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(hubX, sy); ctx.lineTo(hubX, hubY); ctx.stroke();
+
+      // Traveling glowing telemetry packet along trace
+      const u = (lt * 0.85 + i * 0.25) % 1;
+      const px = u < 0.65 ? lerp(sx, hubX, u / 0.65) : hubX;
+      const py = u < 0.65 ? sy : lerp(sy, hubY, (u - 0.65) / 0.35);
+      ctx.fillStyle = n.acc;
+      ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill();
+    }
+
+    for (let i = 0; i < 4; i++) {
+      const n = nodes[i];
+      roundRect(n.x, n.y, n.w, n.h, 16);
+      ctx.fillStyle = '#13131A'; ctx.fill();
+      ctx.strokeStyle = '#2E2E3B'; ctx.lineWidth = 2; ctx.stroke();
+      roundRect(n.x + 24, n.y + 24, 12, 12, 6); ctx.fillStyle = n.acc; ctx.fill();
+      ctx.fillStyle = C_TEXT; ctx.font = `700 26px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(n.title, n.x + 48, n.y + 30);
+      ctx.fillStyle = C_SUB; ctx.font = `500 19px ${SANS}`;
+      ctx.fillText(n.sub, n.x + 24, n.y + 92);
+      ctx.fillStyle = n.acc; ctx.font = `700 14px ${MONO}`;
+      ctx.fillText('● INDEXED · AST SYNCED', n.x + 24, n.y + 136);
+    }
+
+    // Center Semantic Hub
+    roundRect(hubX - 185, hubY - 96, 370, 192, 24);
+    ctx.fillStyle = '#16161F'; ctx.fill();
+    ctx.strokeStyle = C_CYAN; ctx.lineWidth = 2.5; ctx.stroke();
+    drawCursorCube(hubX, hubY - 26, 72, lt * 0.4, false);
+    ctx.fillStyle = C_TEXT; ctx.font = `800 20px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText('@Codebase Context', hubX, hubY + 40);
+    ctx.fillStyle = C_CYAN; ctx.font = `600 14px ${MONO}`;
+    ctx.fillText('48.2K TOKENS · 12MS RETRIEVAL', hubX, hubY + 68);
+    ctx.restore();
+
+    ctx.fillStyle = C_SUB; ctx.font = `700 18px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText('FULL REPOSITORY INTELLIGENCE  ·  ZERO BLIND EDITS', W * 0.5, 84);
+  }
+
+  // =========================================================================
+  // SHOT 9 (26.20 - 29.50s): PARALLEL BACKGROUND AGENTS (3 ISOLATED WORKTREES!)
+  // =========================================================================
+  function renderShot9ParallelAgents(t) {
+    const lt = t - S9; // 0 -> 3.30s
+    drawObsidianBackdrop(t);
+    const merged = lt >= 2.25; // 28.45s exact!
+    const clickAge = lt - 2.25;
+    const dip = (clickAge >= -0.05 && clickAge < 0.14) ? Math.sin(((clickAge + 0.05) / 0.19) * Math.PI) : 0;
+
+    // Header
+    ctx.fillStyle = C_TEXT; ctx.font = `800 54px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Parallel Background Agents', 130, 134);
+    ctx.fillStyle = C_SUB; ctx.font = `600 20px ${MONO}`;
+    ctx.fillText('3 ISOLATED GIT WORKTREES  ·  AUTONOMOUS PR PIPELINE', 130, 186);
+
+    const btnX = 1480, btnY = 114, btnW = 310, btnH = 58;
+    roundRect(btnX, btnY, btnW, btnH, 12);
+    ctx.fillStyle = merged ? '#15803D' : C_GREEN; ctx.fill();
+    ctx.fillStyle = merged ? '#DCFCE7' : '#052E16';
+    ctx.font = `800 19px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText(merged ? '✓  3 PRs MERGED' : 'Merge All Ready  ↵', btnX + btnW * 0.5, btnY + 30);
+
+    const cards = [
+      { id: 'AGENT 01', pr: 'PR #412 · Auth Rate Limit', branch: 'wt/auth-redis',  diff: '+98 -24', col: C_CYAN,   steps: ['Edit middleware.ts', 'Add Redis mock', '38/38 tests passed'] },
+      { id: 'AGENT 02', pr: 'PR #413 · Stripe v4 Sync',  branch: 'wt/stripe-v4',   diff: '+162 -38',col: C_GREEN,  steps: ['Migrate checkout API', 'Verify webhook HMAC', '142/142 tests passed'] },
+      { id: 'AGENT 03', pr: 'PR #414 · Query Perf -48%', branch: 'wt/pg-indexes',  diff: '+44 -19', col: C_VIOLET, steps: ['Add composite index', 'Benchmark p99 18ms', 'Zero regressions'] }
+    ];
+    const cw = 524, ch = 640, gap = 44;
+    for (let i = 0; i < 3; i++) {
+      const c = cards[i], cx = 130 + i * (cw + gap), cy = 264;
+      const ep = easeOutExpo(clamp((lt - i * 0.14) / 0.48, 0, 1));
+      ctx.save(); ctx.globalAlpha = ep; ctx.translate(0, lerp(36, 0, ep));
+      roundRect(cx, cy, cw, ch, 20);
+      ctx.fillStyle = '#121218'; ctx.fill();
+      ctx.strokeStyle = merged ? C_GREEN : '#2D2D3A'; ctx.lineWidth = merged ? 2.4 : 1.8; ctx.stroke();
+
+      roundRect(cx + 28, cy + 28, 128, 32, 8); ctx.fillStyle = '#1D1D27'; ctx.fill();
+      ctx.fillStyle = c.col; ctx.font = `800 14px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText(c.id, cx + 92, cy + 45);
+
+      roundRect(cx + cw - 156, cy + 28, 128, 32, 8);
+      ctx.fillStyle = merged ? 'rgba(34,197,94,0.22)' : 'rgba(56,189,248,0.16)'; ctx.fill();
+      ctx.fillStyle = merged ? C_GREEN : C_CYAN;
+      ctx.fillText(merged ? 'MERGED ✓' : 'READY ✓', cx + cw - 92, cy + 45);
+
+      ctx.fillStyle = C_TEXT; ctx.font = `800 28px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText(c.pr, cx + 28, cy + 114);
+      ctx.fillStyle = C_SUB; ctx.font = `600 17px ${MONO}`;
+      ctx.fillText(`⎇  ${c.branch}   ·   ${c.diff}`, cx + 28, cy + 160);
+
+      ctx.fillStyle = C_BORDER; ctx.fillRect(cx + 28, cy + 196, cw - 56, 1.5);
+
+      for (let k = 0; k < 3; k++) {
+        const sy = cy + 250 + k * 84;
+        const done = lt > 0.35 + i * 0.15 + k * 0.35;
+        roundRect(cx + 28, sy - 24, cw - 56, 60, 12);
+        ctx.fillStyle = '#181822'; ctx.fill();
+        ctx.fillStyle = done ? C_GREEN : C_DIM; ctx.font = `800 18px ${MONO}`;
+        ctx.fillText(done ? '✓' : '◌', cx + 48, sy + 6);
+        ctx.fillStyle = done ? C_TEXT : C_SUB; ctx.font = `600 20px ${SANS}`;
+        ctx.fillText(c.steps[k], cx + 82, sy + 6);
+      }
+
+      // Bottom completion bar
+      const bp = clamp((lt - i * 0.12) / 1.45, 0, 1);
+      roundRect(cx + 28, cy + ch - 78, cw - 56, 12, 6); ctx.fillStyle = '#22222C'; ctx.fill();
+      roundRect(cx + 28, cy + ch - 78, (cw - 56) * bp, 12, 6); ctx.fillStyle = merged ? C_GREEN : c.col; ctx.fill();
+      ctx.fillStyle = C_SUB; ctx.font = `600 15px ${MONO}`;
+      ctx.fillText(merged ? 'Merged cleanly into main' : 'CI Checks: 100% green', cx + 28, cy + ch - 38);
+      ctx.restore();
+    }
+
+    const cm = easeInOutCubic(clamp((lt - 1.45) / 0.78, 0, 1));
+    const tx = btnX + btnW * 0.5, ty = btnY + btnH * 0.5;
+    drawClickRipple(tx, ty, clickAge, C_GREEN);
+    if (lt >= 1.35) drawPointer(lerp(1160, tx, cm), lerp(440, ty, cm), dip);
+  }
+
+  // =========================================================================
+  // SHOT 10 (29.50 - 30.25s — BREATH DIP -18.1 dB): STARK IVORY POLARITY FLIP!
+  // =========================================================================
+  function renderShot10Breath(t) {
+    const lt = t - S10;
+    ctx.fillStyle = '#F4F4F6'; ctx.fillRect(0, 0, W, H);
+    const sc = 1 + 0.05 * Math.sin(lt * 5.0);
+    drawCursorCube(W * 0.5, H * 0.45, 168 * sc, lt * 0.25, true);
+    ctx.fillStyle = '#18181B'; ctx.font = `700 22px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('ZERO FRICTION.  FULL CONTROL.', W * 0.5, H * 0.67);
+  }
+
+  // =========================================================================
+  // SHOT 11 (30.25 - 32.15s — PEAK HIT!): 4-BEAT DEVELOPER VERB STROBE!
+  // =========================================================================
+  function renderShot11Strobe(t) {
+    const lt = t - S11;
+    const idx = Math.min(3, Math.floor(lt / 0.475));
+    const beats = [
+      { word: 'TAB.',  sub: 'PREDICT NEXT EDIT',     bg: '#09090B', fg: '#F4F4F6', acc: C_CYAN },
+      { word: 'EDIT.', sub: 'MULTI-FILE COMPOSER',   bg: '#F4F4F6', fg: '#09090B', acc: C_GREEN },
+      { word: 'TEST.', sub: 'AUTONOMOUS TERMINAL',   bg: '#09090B', fg: '#F4F4F6', acc: C_AMBER },
+      { word: 'SHIP.', sub: 'PARALLEL PR WORKTREES', bg: '#F4F4F6', fg: '#09090B', acc: C_VIOLET }
+    ];
+    const b = beats[idx];
+    const bt = lt - idx * 0.475;
+    const sc = lerp(1.12, 1.0, easeOutExpo(clamp(bt / 0.16, 0, 1)));
+
+    ctx.fillStyle = b.bg; ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.48); ctx.scale(sc, sc);
+    ctx.fillStyle = b.fg; ctx.font = `900 228px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(b.word, 0, 0);
+    roundRect(-180, 134, 360, 10, 5); ctx.fillStyle = b.acc; ctx.fill();
+    ctx.fillStyle = b.fg; ctx.globalAlpha = 0.62;
+    ctx.font = `700 22px ${MONO}`;
+    ctx.fillText(b.sub, 0, 184);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 12 (32.15 - 35.00s): HYPER-VELOCITY CODEFLOW CASCADE!
+  // =========================================================================
+  function renderShot12Cascade(t) {
+    const lt = t - S12;
+    drawObsidianBackdrop(t);
+
+    const snippets = [
+      { file: 'checkout.ts',  acc: C_GREEN,  code: '+ await stripe.v4.checkout({ idempotencyKey })' },
+      { file: 'auth.ts',      acc: C_CYAN,   code: '+ const quota = await redis.slidingWindow(ip, 120)' },
+      { file: 'worker.rs',    acc: C_AMBER,  code: '+ pub async fn dispatch(batch: Vec<Job>) -> Result<()>' },
+      { file: 'schema.sql',   acc: C_VIOLET, code: '+ CREATE INDEX CONCURRENTLY idx_org_created ON events' },
+      { file: 'vitest.out',   acc: C_GREEN,  code: '✓ 142 passed (142) · 0 failed · 418ms' },
+      { file: 'useBilling.ts',acc: C_CYAN,   code: '+ onSuccess: ({ url }) => window.location.assign(url)' }
+    ];
+
+    for (let i = 0; i < 6; i++) {
+      const s = snippets[i];
+      const y = 138 + i * 158;
+      const dir = i % 2 === 0 ? 1 : -1;
+      const x = W * 0.5 - 560 + dir * Math.sin(lt * 1.4 + i * 0.8) * 90 + dir * (lt - 1.4) * 55;
+      ctx.save();
+      if (i === 2 || i === 3) ctx.globalAlpha = 0.52;
+      roundRect(x, y, 1120, 118, 16);
+      ctx.fillStyle = '#13131A'; ctx.fill();
+      ctx.strokeStyle = '#2B2B38'; ctx.lineWidth = 1.8; ctx.stroke();
+      ctx.fillStyle = s.acc; roundRect(x, y, 7, 118, 4); ctx.fill();
+
+      roundRect(x + 28, y + 20, 180, 28, 7); ctx.fillStyle = '#1E1E28'; ctx.fill();
+      ctx.fillStyle = s.acc; ctx.font = `700 14px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(s.file, x + 118, y + 34);
+
+      ctx.fillStyle = C_TEXT; ctx.font = `600 24px ${MONO}`; ctx.textAlign = 'left';
+      ctx.fillText(s.code, x + 28, y + 80);
+      ctx.restore();
+    }
+
+    // Center bold floating pill title
+    ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 48;
+    roundRect(W * 0.5 - 380, H * 0.5 - 64, 760, 128, 22);
+    ctx.fillStyle = 'rgba(9,9,11,0.94)'; ctx.fill();
+    ctx.strokeStyle = C_CYAN; ctx.lineWidth = 2.2; ctx.stroke();
+    resetShadow();
+    ctx.fillStyle = C_TEXT; ctx.font = `800 52px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('Every diff. In flow.', W * 0.5, H * 0.5);
+  }
+
+  // =========================================================================
+  // SHOT 13 (35.00 - 37.80s — ABSOLUTE PEAK -14.0 dB): HERO 3D CUBE ASSEMBLY!
+  // =========================================================================
+  function renderShot13HeroCube(t) {
+    const lt = t - S13;
+    drawObsidianBackdrop(t);
+    const p = easeOutExpo(clamp(lt / 1.15, 0, 1));
+
+    // Orbiting luminous emerald/cyan/violet diff shards converging cleanly into the 3D Cursor Cube!
+    const shardCols = [C_CYAN, C_GREEN, C_VIOLET, C_AMBER];
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2 + lt * 0.55;
+      const dist = lerp(740, 155, p) + Math.sin(lt * 4 + i) * 14 * (1 - p);
+      const sx = W * 0.5 + Math.cos(ang) * dist;
+      const sy = H * 0.48 + Math.sin(ang) * dist * 0.62;
+      ctx.save();
+      ctx.translate(sx, sy); ctx.rotate(ang);
+      ctx.globalAlpha = clamp((1.15 - p) * 1.4, 0, 0.85);
+      roundRect(-34, -9, 68, 18, 5);
+      ctx.fillStyle = shardCols[i % 4]; ctx.fill();
+      ctx.restore();
+    }
+
+    // Subtle radial halo behind sculpted isometric Cursor Cube
+    const rad = ctx.createRadialGradient(W * 0.5, H * 0.48, 20, W * 0.5, H * 0.48, 360);
+    rad.addColorStop(0, 'rgba(56,189,248,0.22)');
+    rad.addColorStop(0.5, 'rgba(34,197,94,0.08)');
+    rad.addColorStop(1, 'rgba(9,9,11,0)');
+    ctx.fillStyle = rad; ctx.fillRect(0, 0, W, H);
+
+    drawCursorCube(W * 0.5, H * 0.48, lerp(140, 290, p), lerp(-0.55, 0.0, p) + Math.sin(lt * 1.8) * 0.03, false);
+
+    ctx.fillStyle = C_SUB; ctx.font = `700 20px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.globalAlpha = smoothstep(0.6, 1.3, lt);
+    ctx.fillText('ENGINEERED FOR HIGH-VELOCITY TEAMS', W * 0.5, 815);
+    ctx.globalAlpha = 1;
+  }
+
+  // =========================================================================
+  // SHOT 14 (37.80 - 40.60s — WARM CADENCE FADE): AUTHENTIC CURSOR FINALE!
+  // =========================================================================
+  function renderShot14Finale(t) {
+    const lt = t - S14;
+    drawObsidianBackdrop(t);
+    const p = easeOutExpo(clamp(lt / 0.70, 0, 1));
+    const fadeOut = 1 - smoothstep(2.15, 2.75, lt);
+
+    ctx.save();
+    ctx.globalAlpha = fadeOut;
+    drawCursorCube(W * 0.5, 316, 178 * lerp(0.92, 1.0, p), 0, false);
+
+    ctx.fillStyle = C_TEXT; ctx.font = `800 132px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('Cursor', W * 0.5, 514);
+
+    ctx.fillStyle = C_SUB; ctx.font = `500 34px ${SANS}`;
+    ctx.fillText('The AI Code Editor.', W * 0.5, 606);
+
+    const pills = ['CURSOR TAB', '⌘K INLINE', 'AGENT', 'TERMINAL'];
+    const pw = 196, gap = 22;
+    const startX = W * 0.5 - (4 * pw + 3 * gap) * 0.5;
+    for (let i = 0; i < 4; i++) {
+      const px = startX + i * (pw + gap);
+      roundRect(px, 692, pw, 48, 24);
+      ctx.fillStyle = '#14141A'; ctx.fill();
+      ctx.strokeStyle = '#323240'; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = C_TEXT; ctx.font = `700 15px ${MONO}`;
+      ctx.fillText(pills[i], px + pw * 0.5, 717);
+    }
+
+    ctx.fillStyle = C_DIM; ctx.font = `600 16px ${MONO}`;
+    ctx.fillText('CURSOR.COM  ·  BUILT FOR SPEED  ·  1080P · 60FPS', W * 0.5, 846);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // MASTER FRAME ROUTER + WEBGL2 COMPOSITE PASS
+  // =========================================================================
+  function renderFrame(frameIdx) {
+    const f = clamp(Math.round(frameIdx), 0, TOTAL_FRAMES - 1);
+    const t = f / FPS;
+    let bloom = 0.24;
+    let lightMode = 0.0;
+
+    if      (t < S2)  renderShot1Intro(t);
+    else if (t < S3)  renderShot2CursorTab(t);
+    else if (t < S4)  renderShot3CmdK(t);
+    else if (t < S5)  renderShot4Interstitial(t);
+    else if (t < S6)  renderShot5AgentPrompt(t);
+    else if (t < S7)  renderShot6MultiFileDiff(t);
+    else if (t < S8)  renderShot7Terminal(t);
+    else if (t < S9)  renderShot8CodebaseGraph(t);
+    else if (t < S10) renderShot9ParallelAgents(t);
+    else if (t < S11) { renderShot10Breath(t); lightMode = 1.0; bloom = 0.0; }
+    else if (t < S12) {
+      renderShot11Strobe(t);
+      const bi = Math.min(3, Math.floor((t - S11) / 0.475));
+      lightMode = (bi % 2 === 1) ? 1.0 : 0.0;
+      bloom = lightMode > 0.5 ? 0.0 : 0.28;
+    }
+    else if (t < S13) { renderShot12Cascade(t); bloom = 0.30; }
+    else if (t < S14) { renderShot13HeroCube(t); bloom = 0.40; }
+    else              { renderShot14Finale(t); bloom = 0.22; }
+
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, stage);
+    gl.uniform1f(uTime, t);
+    gl.uniform1f(uBloom, bloom);
+    gl.uniform1f(uLightMode, lightMode);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  window.setFrame = window.renderFrame = window.__RENDER_FRAME = renderFrame;
+  window.TOTAL_FRAMES = TOTAL_FRAMES;
+
+  renderFrame(0);
+  if (!new URLSearchParams(location.search).get('capture')) {
+    let f = 0;
+    const tick = () => { renderFrame(f); f = (f + 1) % TOTAL_FRAMES; requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  }
+})();
+</script>
+</body>
+</html>

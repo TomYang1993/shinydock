@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>Grok Bot × @cgnot996 (铁柱AGI) — 杭州千人纪录 & bot.fmcat.top 生态宣传片 (38.78s · 1080p60)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background: #000000;
+  }
+  canvas#gl { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script src="./assets_inline.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  // Exact sync to 01-Rick-Claude-Studio-Grok未来已来.mp4 original audio (38.78s · 120.0 BPM · 0.70s beat offset!)
+  const W = 1920, H = 1080, FPS = 60.0, TOTAL_FRAMES = 2327;
+
+  // Exact 120 BPM cut points aligned to original video soundtrack!
+  const T_TAG    = 1.70;  // #GrokBot + rising trajectory arc
+  const T_ORBIT  = 2.70;  // JWST Starfield + Main-Bot & 6 Mini-Bot Teammates
+  const T_MODE   = 3.70;  // Dark Matte Pill Switcher: 01 任务 | 02 调整 | 03 例程 | 04 团队
+  const T_GRID   = 4.70;  // 16x8 Matrix Grid Filling -> Giant "1,100+ 人" World Record Slam (5.90s!)
+  const T_CHAT   = 7.70;  // Live Bilingual Grok Bot Chat & Think UI (Verifying Hangzhou World Record!)
+  const T_SPEC   = 10.70; // Stark Pure-White Technical Ecosystem Spec Sheet (bot.fmcat.top + Open Source!)
+  const T_AMB    = 12.70; // Ambassador Spotlight: 铁柱AGI · @cgnot996 (SpaceXSI Build 大使 · Real X Avatar!)
+  const T_MOSAIC = 15.20; // 4x4 Real Hangzhou Meetup Photo + Ecosystem Mosaic Wall (2026.11.29 Stamp!)
+  const T_TIME   = 18.70; // 8.00s Signature Diagonal Ascending Timeline (Guide -> Cases -> OSS -> 1,100+ Hangzhou!)
+  const T_MISS   = 26.70; // JWST Deep Space Mission Statement
+  const T_WORDS  = 28.70; // Edge-to-Edge Giant Kinetic Word Slams (Grok Bot / 1,100+ / CHINESE X)
+  const T_BANNER = 31.70; // Split Monumental Bilingual Banner over REAL 1,100+ Hangzhou Group Banner Photo!
+  const T_FINALE = 35.20; // Quiet Resonant JWST Starfield Lockup (35.20 -> 38.78s!)
+
+  const SANS = '"SF Pro Display", "PingFang SC", -apple-system, "Helvetica Neue", sans-serif';
+  const COND = '"DIN Condensed", "Helvetica Neue", "PingFang SC", sans-serif';
+  const MONO = '"SF Mono", "Menlo", monospace';
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function smoothstep(a, b, x) {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+  function easeOutCubic(x) { const t = clamp(x, 0, 1); return 1 - Math.pow(1 - t, 3); }
+  function easeOutExpo(x) { const t = clamp(x, 0, 1); return t >= 1 ? 1 : 1 - Math.pow(2, -10 * t); }
+  function easeOutBack(x) { const t = clamp(x, 0, 1) - 1; const c = 1.65; return 1 + (c + 1) * t * t * t + c * t * t; }
+
+  // Preload all 10 inlined real photos & X avatar (zero CORS taint!)
+  const IMGS = {};
+  const assetsReady = (async () => {
+    const srcMap = window.GROK_ASSETS || {};
+    await Promise.all(Object.keys(srcMap).map((k) => new Promise((resolve) => {
+      const img = new Image();
+      img.onload = async () => {
+        try { await img.decode(); } catch (_) {}
+        IMGS[k] = img;
+        resolve();
+      };
+      img.onerror = () => resolve();
+      img.src = srcMap[k];
+    })));
+  })();
+
+  // =========================================================================
+  // 1. 2D BILINGUAL CINEMA & REAL-PHOTO COMPOSITING CANVAS (1920 x 1080)
+  // =========================================================================
+  const uiCanvas = document.createElement('canvas');
+  uiCanvas.width = W; uiCanvas.height = H;
+  const ctx = uiCanvas.getContext('2d');
+
+  function roundRect(x, y, w, h, r) {
+    const rr = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  // Draw cover-fitted photo inside rectangle (x, y, w, h) with optional slow Ken-Burns zoom & focusY!
+  function drawCoverPhoto(img, x, y, w, h, zoom = 1.0, focusY = 0.5, dimAlpha = 0.0) {
+    if (!img) return;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    const ir = img.width / img.height;
+    const tr = w / h;
+    let dw, dh;
+    if (ir > tr) { dh = h * zoom; dw = dh * ir; }
+    else         { dw = w * zoom; dh = dw / ir; }
+    const dx = x + (w - dw) * 0.5;
+    const dy = y + (h - dh) * focusY;
+    ctx.drawImage(img, dx, dy, dw, dh);
+    if (dimAlpha > 0.001) {
+      ctx.fillStyle = `rgba(4, 6, 12, ${dimAlpha})`;
+      ctx.fillRect(x, y, w, h);
+    }
+    ctx.restore();
+  }
+
+  // Iconic Grok Blackhole Slash-Ring Emblem (Ø)
+  function drawGrokRing(cx, cy, r, col = '#FFFFFF') {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = r * 0.23;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.78, -0.55, Math.PI * 1.62);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.96, r * 0.94);
+    ctx.lineTo(r * 1.04, -r * 1.04);
+    ctx.lineWidth = r * 0.20;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Authentic Grok Bot Character Avatar (exact geometry from bot.fmcat.top & Hangzhou banner!)
+  function drawGrokBotChar(cx, cy, r, opts = {}) {
+    const fill = opts.fill ?? '#FFFFFF';
+    const eyeCol = opts.eyeCol ?? '#0A0A0C';
+    const shape = opts.shape ?? 'circle';
+    const lookX = opts.lookX ?? 0.34;
+    const lookY = opts.lookY ?? -0.18;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.fillStyle = fill;
+
+    if (shape === 'circle') {
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    } else if (shape === 'squircle') {
+      roundRect(-r * 0.92, -r * 0.92, r * 1.84, r * 1.84, r * 0.48); ctx.fill();
+    } else if (shape === 'hex') {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 - Math.PI / 6;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath(); ctx.fill();
+    } else if (shape === 'tri') {
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.05); ctx.lineTo(r * 0.98, r * 0.78); ctx.lineTo(-r * 0.98, r * 0.78);
+      ctx.closePath(); ctx.lineJoin = 'round'; ctx.lineWidth = r * 0.28; ctx.strokeStyle = fill; ctx.stroke(); ctx.fill();
+    } else if (shape === 'pill') {
+      roundRect(-r * 1.05, -r * 0.62, r * 2.1, r * 1.24, r * 0.62); ctx.fill();
+    } else if (shape === 'drop') {
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.15);
+      ctx.bezierCurveTo(r * 0.95, -r * 0.1, r * 0.95, r * 0.95, 0, r * 0.95);
+      ctx.bezierCurveTo(-r * 0.95, r * 0.95, -r * 0.95, -r * 0.1, 0, -r * 1.15);
+      ctx.fill();
+    } else if (shape === 'cloud') {
+      ctx.beginPath();
+      ctx.arc(-r * 0.36, 0, r * 0.62, 0, Math.PI * 2);
+      ctx.arc(r * 0.36, 0, r * 0.62, 0, Math.PI * 2);
+      ctx.arc(0, -r * 0.34, r * 0.64, 0, Math.PI * 2);
+      ctx.arc(0, r * 0.24, r * 0.60, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = eyeCol;
+    const ex1 = r * (lookX - 0.14), ey1 = r * (lookY + 0.04);
+    const ex2 = r * (lookX + 0.22), ey2 = r * (lookY - 0.06);
+    const ew = r * 0.095, eh = r * 0.21;
+    ctx.save(); ctx.translate(ex1, ey1); ctx.rotate(-0.26); roundRect(-ew, -eh, ew * 2, eh * 2, ew); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.translate(ex2, ey2); ctx.rotate(-0.18); roundRect(-ew * 0.88, -eh, ew * 1.76, eh * 2, ew * 0.88); ctx.fill(); ctx.restore();
+    ctx.restore();
+  }
+
+  const MINI_BOTS = [
+    { shape: 'squircle', col: '#2D8CFF', label: '代码运维' },
+    { shape: 'drop',     col: '#F59E0B', label: '情报采集' },
+    { shape: 'cloud',    col: '#EC4899', label: '内容创作' },
+    { shape: 'hex',      col: '#22C55E', label: '微信直控' },
+    { shape: 'pill',     col: '#8B5CF6', label: '定时例程' },
+    { shape: 'tri',      col: '#EAB308', label: '跨境电商' }
+  ];
+
+  // =========================================================================
+  // SHOT 1 (0.00 - 1.70s): REAL HANGZHOU 1,100+ AERIAL + GROUP PHOTO + "Ø Grok Bot"!
+  // (1:1 Original Row 1 Col 1-2 SpaceX Rocket + Ø Grok Opening!)
+  // =========================================================================
+  function renderShot1Opening(t) {
+    const secondCut = t >= 0.85;
+    const img = secondCut ? IMGS.p_group_banner : IMGS.p_aerial_stage;
+    const lt = secondCut ? (t - 0.85) : t;
+    drawCoverPhoto(img, 0, 0, W, H, lerp(1.04, 1.12, lt / 0.85), secondCut ? 0.56 : 0.45, 0.54);
+
+    // Subtle cinema vignette band behind title
+    const vg = ctx.createRadialGradient(W * 0.5, H * 0.48, 80, W * 0.5, H * 0.5, W * 0.65);
+    vg.addColorStop(0.0, 'rgba(0,0,0,0.38)');
+    vg.addColorStop(1.0, 'rgba(0,0,0,0.68)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.49);
+    const sc = lerp(0.94, 1.02, clamp(t / 1.70, 0, 1));
+    ctx.scale(sc, sc);
+    drawGrokRing(-255, 0, 62, '#FFFFFF');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `800 126px ${SANS}`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Grok Bot', -160, 4);
+
+    ctx.font = `700 26px ${MONO}`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255,255,255,0.86)';
+    ctx.fillText('HANGZHOU 1,100+ WORLD RECORD  ×  @CGNOT996', 0, 114);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 2 (1.70 - 2.70s): #GrokBot + RISING TRAJECTORY ARC (Original Row 1 Col 3!)
+  // =========================================================================
+  function renderShot2Hashtag(t) {
+    const lt = t - T_TAG;
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+
+    const hiW = 290 * easeOutExpo(clamp(lt / 0.42, 0, 1));
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(W * 0.5 - 238, H * 0.44 - 58, hiW, 116);
+
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `800 118px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('#GrokBot', W * 0.5, H * 0.44);
+
+    const arcP = easeOutCubic(clamp(lt / 0.85, 0, 1));
+    const xEnd = lerp(120, 1460, arcP);
+    const yEnd = lerp(1030, 815, Math.pow(arcP, 1.35));
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(0, 1050); ctx.quadraticCurveTo(xEnd * 0.55, 995, xEnd, yEnd); ctx.stroke();
+    ctx.beginPath(); ctx.arc(xEnd, yEnd, 11, 0, Math.PI * 2); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+  }
+
+  // =========================================================================
+  // SHOT 3 (2.70 - 3.70s): JWST STARFIELD + GROK BOT & 6 MINI-BOT TEAMMATES!
+  // =========================================================================
+  function renderShot3Constellation(t) {
+    const lt = t - T_ORBIT;
+    const pop = easeOutBack(clamp(lt / 0.52, 0, 1));
+
+    drawGrokBotChar(W * 0.5, H * 0.47, 94 * pop, { fill: '#FFFFFF', eyeCol: '#0A0A0C', lookX: 0.30, lookY: -0.15 });
+    for (let i = 0; i < MINI_BOTS.length; i++) {
+      const a = (i / MINI_BOTS.length) * Math.PI * 2 - 0.5 + lt * 0.45;
+      const rx = 435 * easeOutExpo(clamp((lt - i * 0.04) / 0.52, 0, 1));
+      const ry = 230 * easeOutExpo(clamp((lt - i * 0.04) / 0.52, 0, 1));
+      const bx = W * 0.5 + Math.cos(a) * rx, by = H * 0.47 + Math.sin(a) * ry;
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(W * 0.5, H * 0.47); ctx.lineTo(bx, by); ctx.stroke();
+      drawGrokBotChar(bx, by, 34 * pop, { fill: MINI_BOTS[i].col, eyeCol: '#FFFFFF', shape: MINI_BOTS[i].shape });
+      ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.font = `600 22px ${SANS}`; ctx.textAlign = 'center';
+      ctx.fillText(MINI_BOTS[i].label, bx, by + 58);
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = `600 26px ${SANS}`; ctx.textAlign = 'center';
+    ctx.fillText('配有一台云电脑的专属 Bot  ·  多角色全天候协同', W * 0.5, H - 102);
+  }
+
+  // =========================================================================
+  // SHOT 4 (3.70 - 4.70s): DARK MATTE MODE SWITCHER PILL (Original Row 2 Col 1!)
+  // =========================================================================
+  function renderShot4ModeSwitcher(t) {
+    const lt = t - T_MODE;
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+
+    const pw = 1120, ph = 290, px = (W - pw) * 0.5, py = (H - ph) * 0.5;
+    roundRect(px, py, pw, ph, 46);
+    ctx.fillStyle = '#141416'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 2; ctx.stroke();
+
+    drawGrokRing(px + 68, py + 78, 22, '#FFFFFF');
+    ctx.fillStyle = 'rgba(255,255,255,0.90)'; ctx.font = `500 32px ${SANS}`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('从跑通第一个任务，到多 Bot 团队日常自动化…', px + 116, py + 80);
+
+    const modes = ['01 任务', '02 调整', '03 例程', '04 团队'];
+    const activeIdx = Math.min(3, Math.floor(lt / 0.24));
+    for (let i = 0; i < 4; i++) {
+      const mx = px + 140 + i * 215, my = py + 210;
+      const isAct = i === activeIdx;
+      if (isAct) { roundRect(mx - 86, my - 34, 172, 68, 34); ctx.fillStyle = '#FFFFFF'; ctx.fill(); }
+      ctx.fillStyle = isAct ? '#0A0A0C' : 'rgba(255,255,255,0.52)';
+      ctx.font = `${isAct ? 700 : 500} 30px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(modes[i], mx, my);
+    }
+
+    ctx.beginPath(); ctx.arc(px + pw - 68, py + 210, 32, 0, Math.PI * 2);
+    ctx.fillStyle = activeIdx === 3 ? '#FFFFFF' : '#26262A'; ctx.fill();
+    ctx.strokeStyle = activeIdx === 3 ? '#000000' : '#FFFFFF'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(px + pw - 68, py + 222); ctx.lineTo(px + pw - 68, py + 198);
+    ctx.moveTo(px + pw - 78, py + 208); ctx.lineTo(px + pw - 68, py + 198); ctx.lineTo(px + pw - 58, py + 208);
+    ctx.stroke();
+  }
+
+  // =========================================================================
+  // SHOT 5 (4.70 - 7.70s): 16x8 MATRIX FILL -> GIANT "1,100+ 人" WORLD RECORD SLAM!
+  // (1:1 Original Row 2 Col 2-3 "122 天" Colossus Slam!)
+  // =========================================================================
+  function renderShot5RecordSlam(t) {
+    const lt = t - T_GRID;
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+
+    const cols = 16, rows = 8, cell = 76, gap = 10;
+    const gw = cols * cell + (cols - 1) * gap, gh = rows * cell + (rows - 1) * gap;
+    const gx = (W - gw) * 0.5, gy = (H - gh) * 0.5;
+
+    const slam = lt >= 1.20; // Exact slam on 5.90s!
+    const litCount = slam ? 0 : Math.floor(clamp(lt / 1.10, 0, 1) * 112);
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const idx = r * cols + c;
+        const x = gx + c * (cell + gap), y = gy + r * (cell + gap);
+        const lit = !slam && idx < litCount;
+        roundRect(x, y, cell, cell, 8);
+        ctx.fillStyle = lit ? '#FFFFFF' : (slam ? 'rgba(255,255,255,0.045)' : 'rgba(255,255,255,0.03)');
+        ctx.fill();
+        ctx.strokeStyle = lit ? '#FFFFFF' : 'rgba(255,255,255,0.10)';
+        ctx.lineWidth = 1.5; ctx.stroke();
+      }
+    }
+
+    if (slam) {
+      const p = easeOutExpo(clamp((lt - 1.20) / 0.28, 0, 1));
+      ctx.save();
+      ctx.translate(W * 0.5, H * 0.45);
+      ctx.scale(lerp(1.16, 1.0, p), lerp(1.16, 1.0, p));
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `900 320px ${COND}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('1,100+', -52, 0);
+      ctx.font = `800 108px ${SANS}`;
+      ctx.textAlign = 'left';
+      ctx.fillText('人', 318, 66);
+      ctx.restore();
+
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 36px ${SANS}`; ctx.textAlign = 'center';
+      ctx.fillText('2026.11.29 · 杭州 · 创造全球最大 Grok Bot Meetup 纪录', W * 0.5, H * 0.74);
+      ctx.fillStyle = 'rgba(255,255,255,0.58)'; ctx.font = `600 24px ${MONO}`;
+      ctx.fillText('报名 1,500 人  ·  现场座位 900 个  ·  实到 1,100+ 人（全球第一）', W * 0.5, H * 0.81);
+    }
+  }
+
+  // =========================================================================
+  // SHOT 6 (7.70 - 10.70s): LIVE BILINGUAL GROK BOT CHAT & THINK UI!
+  // (1:1 Original Row 2 Col 4 — Verifying the Hangzhou World Record!)
+  // =========================================================================
+  function renderShot6Chat(t) {
+    const lt = t - T_CHAT;
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+
+    const pUser = easeOutExpo(clamp(lt / 0.35, 0, 1));
+    ctx.save(); ctx.globalAlpha = pUser;
+    const ubW = 1080, ubH = 88, ubX = W - 150 - ubW, ubY = 166;
+    roundRect(ubX, ubY, ubW, ubH, 44);
+    ctx.fillStyle = '#1E1E22'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `500 32px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('帮我核查一下，今天杭州场 1,100+ 人是不是全球最大 Grok Bot 聚会？', ubX + ubW * 0.5, ubY + ubH * 0.5);
+    ctx.restore();
+
+    if (lt > 0.36) {
+      const lx = 200, ly = 336;
+      drawGrokRing(lx + 20, ly, 17, '#FFFFFF');
+      ctx.fillStyle = 'rgba(255,255,255,0.72)'; ctx.font = `600 28px ${SANS}`;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('Think', lx + 58, ly);
+
+      const railH = 188 * easeOutCubic(clamp((lt - 0.42) / 0.85, 0, 1));
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(lx + 62, ly + 42); ctx.lineTo(lx + 62, ly + 42 + railH); ctx.stroke();
+
+      const thoughts = [
+        { t0: 0.48, txt: '正在交叉检索 SpaceXSI 与全球各地 Grok Bot Meetup 实到数据…' },
+        { t0: 0.88, txt: '杭州首章新所站：报名 1,500 人 · 座位 900 个 · 实际到场 1,100+ 人' },
+        { t0: 1.28, txt: '筹办大使：铁柱AGI (@cgnot996) × 韭二 (@li9292) · 排名：全球第一！' }
+      ];
+      ctx.font = `400 29px ${SANS}`;
+      for (let i = 0; i < thoughts.length; i++) {
+        const a = smoothstep(thoughts[i].t0, thoughts[i].t0 + 0.25, lt);
+        if (a <= 0.01) continue;
+        ctx.save(); ctx.globalAlpha = a;
+        ctx.fillStyle = 'rgba(255,255,255,0.52)';
+        ctx.fillText(thoughts[i].txt, lx + 86, ly + 66 + i * 58);
+        ctx.restore();
+      }
+    }
+
+    if (lt > 1.65) {
+      const a = smoothstep(1.65, 2.00, lt);
+      ctx.save(); ctx.globalAlpha = a;
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 54px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText('已核实：杭州创造全球纪录！', 200, 675);
+      ctx.fillText('中国 Grok Bot 社区与 Chinese X，燃爆现场。', 200, 756);
+
+      const tags = ['✓ 全球规模第一', '✓ SpaceXSI 社区 Build 大使', '✓ bot.fmcat.top'];
+      for (let i = 0; i < 3; i++) {
+        const tx = 200 + i * 320;
+        roundRect(tx, 835, 294, 48, 24);
+        ctx.fillStyle = '#18181B'; ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.fillStyle = '#FFFFFF'; ctx.font = `600 20px ${SANS}`; ctx.textAlign = 'center';
+        ctx.fillText(tags[i], tx + 147, 860);
+      }
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // SHOT 7 (10.70 - 12.70s): STARK PURE-WHITE ECOSYSTEM SPEC SHEET!
+  // (1:1 Original Row 3 Col 2 "Model Specifications" Contrast Cut!)
+  // =========================================================================
+  function renderShot7WhiteSpec(t) {
+    const lt = t - T_SPEC;
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+
+    const sc = lerp(1.0, 1.04, easeOutCubic(lt / 2.0));
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5); ctx.scale(sc, sc); ctx.translate(-W * 0.5, -H * 0.5);
+
+    ctx.fillStyle = '#111111'; ctx.font = `800 84px ${SANS}`; ctx.textAlign = 'left';
+    ctx.fillText('Ecosystem Specifications', 160, 195);
+
+    ctx.fillStyle = '#52525B'; ctx.font = `500 34px ${SANS}`;
+    ctx.fillText('Grok Bot 社区全栈开源生态 · SpaceXSI Build 大使 铁柱AGI (@cgnot996)：', 160, 290);
+
+    roundRect(160, 358, 1340, 96, 16);
+    ctx.fillStyle = '#F4F4F5'; ctx.fill();
+    ctx.strokeStyle = '#111111'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.fillStyle = '#111111'; ctx.font = `700 36px ${SANS}`;
+    ctx.fillText('•   新手指南站点：bot.fmcat.top  (25 章实战 · 7 语种 · 开源免费)', 196, 408);
+
+    const specs = [
+      '•   桌面工作台：grok-app  (★ 1,565 · Tauri 2 本地 GUI · 项目与自动化)',
+      '•   精选生态库：awesome-grok-bot  (★ 527 · 双语 Grok Bot 资源导航大全)',
+      '•   多账号网关：grok-go  (★ 175 · 面向 Codex 的本地 API + MCP 网关)',
+      '•   全端触达工具：grok-bot-anywhere (★ 83) · clipper (★ 74) · cli · esp32-sdk'
+    ];
+    ctx.fillStyle = '#18181B'; ctx.font = `600 34px ${SANS}`;
+    for (let i = 0; i < specs.length; i++) {
+      const a = smoothstep(0.15 + i * 0.14, 0.45 + i * 0.14, lt);
+      ctx.save(); ctx.globalAlpha = a;
+      ctx.fillText(specs[i], 196, 536 + i * 102);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 8 (12.70 - 15.20s): AMBASSADOR HERO SPOTLIGHT — 铁柱AGI · @cgnot996!
+  // =========================================================================
+  function renderShot8Ambassador(t) {
+    const lt = t - T_AMB;
+    const p = easeOutExpo(clamp(lt / 0.55, 0, 1));
+
+    // Subtle dark-graded real Hangzhou waterfront aerial background behind glass card!
+    drawCoverPhoto(IMGS.p_waterfront, 0, 0, W, H, lerp(1.02, 1.09, lt / 2.5), 0.5, 0.78);
+
+    const cw = 1420, ch = 660, cx = (W - cw) * 0.5, cy = (H - ch) * 0.5;
+    ctx.save();
+    ctx.translate(0, lerp(30, 0, p));
+    ctx.globalAlpha = smoothstep(0.0, 0.25, lt);
+
+    roundRect(cx, cy, cw, ch, 32);
+    ctx.fillStyle = 'rgba(12, 12, 16, 0.90)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.24)'; ctx.lineWidth = 2; ctx.stroke();
+
+    // Real @cgnot996 X Avatar (coder with coffee!) + Grok Bot companion badge
+    const ax = cx + 225, ay = cy + 255, ar = 128;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(ax, ay, ar, 0, Math.PI * 2); ctx.clip();
+    if (IMGS.avatar) ctx.drawImage(IMGS.avatar, ax - ar, ay - ar, ar * 2, ar * 2);
+    ctx.restore();
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(ax, ay, ar + 3, 0, Math.PI * 2); ctx.stroke();
+    drawGrokBotChar(ax + 92, ay + 92, 34, { fill: '#FFFFFF', eyeCol: '#0A0A0C' });
+
+    const tx = cx + 412;
+    roundRect(tx, cy + 96, 560, 44, 22);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    ctx.fillStyle = '#000000'; ctx.font = `800 18px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('SpaceXSI 社区 Build 大使  ｜  WayToBot 联合发起人', tx + 280, cy + 119);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `800 84px ${SANS}`;
+    ctx.fillText('铁柱AGI', tx, cy + 216);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.70)'; ctx.font = `600 34px ${MONO}`;
+    ctx.fillText('x.com/cgnot996   ·   bot.fmcat.top', tx, cy + 298);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.font = `500 29px ${SANS}`;
+    ctx.fillText('联合筹办 1,100+ 杭州全球纪录场 · 开源 Grok App 与插件生态作者', tx, cy + 372);
+
+    const stats = [
+      { n: '1,100+', l: '杭州全球纪录实到人数' },
+      { n: '2,400+', l: 'GITHUB 开源生态 STARS' },
+      { n: '25 章 · 7 语种', l: 'BOT.FMCAT.TOP 指南' }
+    ];
+    for (let i = 0; i < 3; i++) {
+      const sx = cx + 85 + i * 425, sy = cy + 492;
+      roundRect(sx, sy, 395, 110, 18);
+      ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `800 42px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText(stats[i].n, sx + 28, sy + 44);
+      ctx.fillStyle = 'rgba(255,255,255,0.56)'; ctx.font = `600 16px ${MONO}`;
+      ctx.fillText(stats[i].l, sx + 28, sy + 84);
+    }
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 9 (15.20 - 18.70s): 4x4 REAL HANGZHOU MEETUP PHOTO + ECOSYSTEM MOSAIC WALL!
+  // (1:1 Original Row 3 Col 4 "2026.02.02 xAI joins SpaceX" Photo Wall!)
+  // =========================================================================
+  function renderShot9Mosaic(t) {
+    const lt = t - T_MOSAIC;
+    ctx.fillStyle = '#040406'; ctx.fillRect(0, 0, W, H);
+
+    // Interleave ALL 9 real Hangzhou Meetup photos + 7 crisp dark-tech ecosystem tiles (photos under bottom-left scrim!)
+    const wall = [
+      { img: 'p_aerial_stage' },
+      { title: 'grok-app',          tag: '★ 1,565 · Tauri 2 GUI', col: '#2D8CFF' },
+      { img: 'p_group_banner' },
+      { title: 'grok-bot-clipper',  tag: '★ 74 · 浏览器采集',     col: '#F59E0B' },
+      { img: 'p_crowd_left' },
+      { img: 'p_wide_stage' },
+      { title: 'awesome-grok-bot',  tag: '★ 527 · 双语生态导航',  col: '#FFFFFF' },
+      { img: 'p_side_screen' },
+      { title: 'grok-go',           tag: '★ 175 · API + MCP',     col: '#22C55E' },
+      { img: 'p_queue' },
+      { img: 'p_stage_close' },
+      { title: 'grok-bot-anywhere', tag: '★ 83 · 桌面 + 微信',    col: '#EC4899' },
+      { img: 'p_lake_aerial' },
+      { img: 'p_waterfront' },
+      { title: 'grok-bot-cli / sdk',tag: '多账号 CLI & ESP32',    col: '#8B5CF6' },
+      { title: 'bot.fmcat.top',     tag: '25 章 · 7 语种实战',    col: '#22C55E' }
+    ];
+
+    const cols = 4, rows = 4, tw = W / cols, th = H / rows;
+    const hiIdx = Math.floor(lt * 4.5) % 16;
+
+    for (let i = 0; i < 16; i++) {
+      const r = Math.floor(i / cols), c = i % cols;
+      const x = c * tw, y = r * th;
+      const item = wall[i];
+      if (item.img && IMGS[item.img]) {
+        drawCoverPhoto(IMGS[item.img], x + 3, y + 3, tw - 6, th - 6, 1.05 + Math.sin(lt + i) * 0.03, 0.5, 0.16);
+      } else {
+        const isHi = i === hiIdx || i === (hiIdx + 6) % 16;
+        ctx.fillStyle = isHi ? '#181820' : '#0B0B10';
+        ctx.fillRect(x + 3, y + 3, tw - 6, th - 6);
+        ctx.beginPath(); ctx.arc(x + 34, y + 54, 8, 0, Math.PI * 2);
+        ctx.fillStyle = item.col; ctx.fill();
+        ctx.fillStyle = '#FFFFFF'; ctx.font = `700 32px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText(item.title, x + 56, y + 55);
+        ctx.fillStyle = 'rgba(255,255,255,0.58)'; ctx.font = `500 21px ${MONO}`;
+        ctx.fillText(item.tag, x + 34, y + 112);
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 1.5;
+      ctx.strokeRect(x + 3, y + 3, tw - 6, th - 6);
+    }
+
+    // Cinema dark gradient scrim bottom-left (exact original Row 3 Col 4 look!)
+    const sg = ctx.createLinearGradient(0, H * 0.36, 0, H);
+    sg.addColorStop(0.0, 'rgba(0,0,0,0.0)');
+    sg.addColorStop(0.45, 'rgba(0,0,0,0.72)');
+    sg.addColorStop(1.0, 'rgba(0,0,0,0.95)');
+    ctx.fillStyle = sg; ctx.fillRect(0, H * 0.36, W, H * 0.64);
+
+    const stP = easeOutExpo(clamp(lt / 0.55, 0, 1));
+    ctx.save(); ctx.translate(0, lerp(36, 0, stP));
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `900 118px ${SANS}`; ctx.textAlign = 'left';
+    ctx.fillText('2026.11.29', 88, H - 224);
+    ctx.font = `700 48px ${SANS}`;
+    ctx.fillText('Hangzhou World Record · 1,100+ Builders', 92, H - 134);
+    ctx.fillStyle = 'rgba(255,255,255,0.80)'; ctx.font = `600 32px ${SANS}`;
+    ctx.fillText('全球规模最大 Grok Bot 线下聚会  ·  中国社区创造历史', 92, H - 76);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 10 (18.70 - 26.70s): 8.00s SIGNATURE DIAGONAL ASCENDING TIMELINE RAIL!
+  // (1:1 Original Rows 4-5 "Grok · 2023 -> 2026"!)
+  // =========================================================================
+  function renderShot10Timeline(t) {
+    const lt = t - T_TIME;
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.52)'; ctx.font = `600 20px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('Grok Bot 生态全景  ·  bot.fmcat.top  ·  @cgnot996', 72, 62);
+
+    const milestones = [
+      { date: 'GUIDE',      tag: '25 章指南', title: 'bot.fmcat.top',   sub: '7 语种中文社区指南 · 云电脑零门槛上手' },
+      { date: 'WORKFLOWS',  tag: '6 大场景',  title: '一人公司自动化',  sub: '5 Bot 自媒体 · 电商做图 · 微信直控 X' },
+      { date: 'OPEN SOURCE',tag: '2,400+ ★',  title: 'grok-app & 工具链',sub: 'Tauri 桌面台 · Clipper · Anywhere · CLI' },
+      { date: '2026.11.29', tag: '全球第一',  title: '杭州 1,100+ 纪录', sub: '全球规模最大 Grok Bot Meetup 线下盛会', heroWhite: true, photo: 'p_group_banner' }
+    ];
+
+    const activeFloat = clamp(lt / 2.0, 0, 3.0);
+    const activeIdx = Math.min(3, Math.floor(lt / 2.0));
+    const spacingX = 720, slopeY = -148;
+    const focusWorldX = activeFloat * spacingX;
+    const focusWorldY = activeFloat * slopeY;
+    const toScreen = (wx, wy) => [W * 0.5 + (wx - focusWorldX), H * 0.63 + (wy - focusWorldY)];
+
+    const [lx0, ly0] = toScreen(-900, -900 * (slopeY / spacingX));
+    const [lx1, ly1] = toScreen(3400, 3400 * (slopeY / spacingX));
+    ctx.strokeStyle = 'rgba(255,255,255,0.68)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(lx0, ly0); ctx.lineTo(lx1, ly1); ctx.stroke();
+
+    for (let i = 0; i < 4; i++) {
+      const wx = i * spacingX, wy = i * slopeY;
+      const [sx, sy] = toScreen(wx, wy);
+      const dist = Math.abs(i - activeFloat);
+      const isAct = i === activeIdx;
+      const alpha = clamp(1.0 - dist * 0.58, 0.16, 1.0);
+      const scale = lerp(1.0, 0.80, clamp(dist, 0, 1));
+
+      ctx.save(); ctx.globalAlpha = alpha;
+      ctx.beginPath(); ctx.arc(sx, sy, isAct ? 10 : 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF'; ctx.fill();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `800 ${isAct ? 64 : 42}px ${COND}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.fillText(milestones[i].date, sx + 55, sy + 28);
+
+      const cw = 540, ch = milestones[i].photo ? 286 : 224;
+      ctx.translate(sx, sy - (milestones[i].photo ? 196 : 165));
+      ctx.scale(scale, scale);
+
+      const whiteCard = milestones[i].heroWhite && isAct;
+      roundRect(-cw * 0.5, -ch * 0.5, cw, ch, 22);
+      ctx.fillStyle = whiteCard ? '#FFFFFF' : '#121216'; ctx.fill();
+      ctx.strokeStyle = whiteCard ? '#FFFFFF' : (isAct ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.18)');
+      ctx.lineWidth = isAct ? 2.5 : 1.5; ctx.stroke();
+
+      if (milestones[i].photo && IMGS[milestones[i].photo]) {
+        // Real Hangzhou 1,100+ thumbnail strip inside hero milestone card!
+        ctx.save();
+        roundRect(-cw * 0.5 + 16, -ch * 0.5 + 16, cw - 32, 124, 14);
+        ctx.clip();
+        drawCoverPhoto(IMGS[milestones[i].photo], -cw * 0.5 + 16, -ch * 0.5 + 16, cw - 32, 124, 1.05, 0.58, 0.05);
+        ctx.restore();
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = whiteCard ? '#0A0A0C' : '#FFFFFF';
+        ctx.font = `800 44px ${SANS}`;
+        ctx.fillText(milestones[i].title, -cw * 0.5 + 28, 36);
+        ctx.fillStyle = whiteCard ? '#3F3F46' : 'rgba(255,255,255,0.68)';
+        ctx.font = `500 22px ${SANS}`;
+        ctx.fillText(milestones[i].sub, -cw * 0.5 + 28, 92);
+      } else {
+        roundRect(-cw * 0.5 + 28, -ch * 0.5 + 26, 140, 34, 17);
+        ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fill();
+        ctx.fillStyle = '#FFFFFF'; ctx.font = `700 16px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(milestones[i].tag, -cw * 0.5 + 98, -ch * 0.5 + 43);
+
+        drawGrokBotChar(cw * 0.5 - 48, -ch * 0.5 + 46, 20, { fill: MINI_BOTS[i].col, eyeCol: '#FFFFFF', shape: MINI_BOTS[i].shape });
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#FFFFFF'; ctx.font = `800 44px ${SANS}`;
+        ctx.fillText(milestones[i].title, -cw * 0.5 + 28, 8);
+        ctx.fillStyle = 'rgba(255,255,255,0.62)'; ctx.font = `500 22px ${SANS}`;
+        ctx.fillText(milestones[i].sub, -cw * 0.5 + 28, 66);
+      }
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // SHOTS 11 - 14 (26.70 - 38.78s): MISSION -> GIANT WORDS -> REAL GROUP BANNER -> FINALE!
+  // =========================================================================
+  function renderShot11Mission(t) {
+    const lt = t - T_MISS;
+    const sc = lerp(0.95, 1.04, easeOutCubic(lt / 2.0));
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5); ctx.scale(sc, sc);
+    ctx.globalAlpha = smoothstep(0.0, 0.30, lt);
+    ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `700 74px ${SANS}`;
+    ctx.fillText('Build with China’s', 0, -56);
+    ctx.fillText('Grok Bot Community.', 0, 32);
+    ctx.fillStyle = 'rgba(255,255,255,0.84)'; ctx.font = `600 34px ${SANS}`;
+    ctx.fillText('让每个人的云电脑，都拥有一支全天候 AI 团队', 0, 128);
+    ctx.restore();
+  }
+
+  function renderShot12GiantWords(t) {
+    const lt = t - T_WORDS;
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (lt < 1.00) {
+      ctx.font = `800 390px ${SANS}`;
+      ctx.fillText('Grok Bot', W * 0.5, H * 0.51);
+    } else if (lt < 2.00) {
+      ctx.font = `900 360px ${COND}`;
+      ctx.fillText('1,100+', W * 0.5, H * 0.51);
+    } else {
+      ctx.font = `900 198px ${SANS}`;
+      ctx.fillText('CHINESE X IS 牛逼', W * 0.5, H * 0.51);
+    }
+  }
+
+  function renderShot13SplitBanner(t) {
+    // 31.70 - 35.20s: Monumental Top Bilingual Headline + REAL 1,100+ HANGZHOU GROUP BANNER PHOTO!
+    // (1:1 Original Row 6 Col 2-3 "UNDERSTAND THE UNIVERSE" over Starship!)
+    const lt = t - T_BANNER;
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `900 102px ${COND}`;
+    ctx.fillText('BUILD THE FUTURE TOGETHER', W * 0.5, 168);
+    ctx.font = `600 42px ${SANS}`;
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.fillText('杭州 1,100+ 人共同见证 · 从 bot.fmcat.top 开启你的 Grok Bot', W * 0.5, 260);
+
+    // Bottom real photograph frame with sleek curved top edge & slow Ken Burns push-in!
+    const py = 352;
+    const ph = H - py;
+    ctx.save();
+    roundRect(56, py, W - 112, ph + 40, 32);
+    ctx.clip();
+    drawCoverPhoto(IMGS.p_group_banner, 56, py, W - 112, ph, lerp(1.01, 1.08, lt / 3.5), 0.94, 0.08);
+    // Subtle dark gradient along very top of photo
+    const tg = ctx.createLinearGradient(0, py, 0, py + 110);
+    tg.addColorStop(0.0, 'rgba(0,0,0,0.45)'); tg.addColorStop(1.0, 'rgba(0,0,0,0.0)');
+    ctx.fillStyle = tg; ctx.fillRect(56, py, W - 112, 110);
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.32)'; ctx.lineWidth = 2;
+    roundRect(56, py, W - 112, ph + 40, 32); ctx.stroke();
+  }
+
+  function renderShot14Finale(t) {
+    // 35.20 - 38.78s: Quiet Resonant JWST Starfield Lockup (1:1 Original Row 6 Col 4!)
+    const lt = t - T_FINALE;
+    const fadeOut = 1.0 - smoothstep(3.15, 3.58, lt);
+
+    ctx.save(); ctx.globalAlpha = smoothstep(0.0, 0.35, lt) * fadeOut;
+
+    drawGrokRing(W * 0.5 - 245, 402, 58, '#FFFFFF');
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `800 116px ${SANS}`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Grok Bot', W * 0.5 - 155, 406);
+
+    // Co-branded Ambassador & Guide Pill right beneath!
+    const py = 554;
+    roundRect(W * 0.5 - 410, py - 44, 820, 88, 44);
+    ctx.fillStyle = 'rgba(14, 14, 18, 0.88)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.30)'; ctx.lineWidth = 1.8; ctx.stroke();
+
+    const ax = W * 0.5 - 362, ar = 30;
+    ctx.save(); ctx.beginPath(); ctx.arc(ax, py, ar, 0, Math.PI * 2); ctx.clip();
+    if (IMGS.avatar) ctx.drawImage(IMGS.avatar, ax - ar, py - ar, ar * 2, ar * 2);
+    ctx.restore();
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(ax, py, ar, 0, Math.PI * 2); ctx.stroke();
+
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 32px ${SANS}`; ctx.textAlign = 'left';
+    ctx.fillText('铁柱AGI  ·  @cgnot996', W * 0.5 - 314, py + 1);
+    ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fillText('|', W * 0.5 + 48, py);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 30px ${MONO}`;
+    ctx.fillText('bot.fmcat.top', W * 0.5 + 88, py + 1);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255,255,255,0.78)'; ctx.font = `600 24px ${SANS}`;
+    ctx.fillText('SpaceXSI 社区 Build 大使  ·  WayToBot 联合发起人  ·  github.com/RongleCat', W * 0.5, 678);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.42)'; ctx.font = `500 17px ${SANS}`;
+    ctx.fillText('致敬 2026.11.29 杭州 1,100+ 人全球纪录 · 特别鸣谢 @li9292 · 首章新所 · 全体志愿者 · 非 xAI 官方作品', W * 0.5, 1022);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 2. WEBGL2 JWST 6-POINT DIFFRACTION STARFIELD + SUBTLE FILM GRAIN POST-PASS
+  // =========================================================================
+  const glCanvas = document.getElementById('gl');
+  const gl = glCanvas.getContext('webgl2', {
+    antialias: false, alpha: false, preserveDrawingBuffer: true
+  });
+  if (!gl) throw new Error('WebGL2 unavailable');
+
+  const VERT_SRC = `#version 300 es
+  in vec2 aPos;
+  out vec2 vUv;
+  void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+  }`;
+
+  const FRAG_SRC = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  out vec4 fragColor;
+  uniform sampler2D u_tex;
+  uniform vec2 u_res;
+  uniform float u_time;
+  uniform float u_starVis;
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  float jwstStar(vec2 p, vec2 c, float size) {
+    vec2 d = p - c;
+    float r = length(d);
+    float core = exp(-r * (48.0 / size));
+    float s1 = exp(-abs(d.y) * (240.0 / size)) * exp(-abs(d.x) * (6.5 / size));
+    vec2 d2 = mat2(0.5, -0.866, 0.866, 0.5) * d;
+    float s2 = exp(-abs(d2.y) * (240.0 / size)) * exp(-abs(d2.x) * (6.5 / size));
+    vec2 d3 = mat2(0.5, 0.866, -0.866, 0.5) * d;
+    float s3 = exp(-abs(d3.y) * (240.0 / size)) * exp(-abs(d3.x) * (6.5 / size));
+    return core + (s1 + s2 + s3) * 0.55;
+  }
+
+  vec3 jwstField(vec2 uv, float t) {
+    vec2 p = (uv - 0.5) * vec2(1.777, 1.0);
+    p *= (1.0 - t * 0.004);
+    vec3 col = vec3(0.008, 0.009, 0.014);
+    float neb1 = exp(-dot(p - vec2(-0.35, 0.15), p - vec2(-0.35, 0.15)) * 2.2);
+    float neb2 = exp(-dot(p - vec2(0.42, -0.22), p - vec2(0.42, -0.22)) * 2.5);
+    col += vec3(0.08, 0.055, 0.035) * neb1 + vec3(0.03, 0.05, 0.09) * neb2;
+    col += vec3(0.95, 0.96, 1.00) * jwstStar(p, vec2(-0.18, 0.24), 0.72);
+    col += vec3(1.00, 0.88, 0.72) * jwstStar(p, vec2(0.56, -0.18), 0.48);
+    col += vec3(0.84, 0.92, 1.00) * jwstStar(p, vec2(-0.62, -0.28), 0.40);
+    col += vec3(1.00, 0.94, 0.86) * jwstStar(p, vec2(0.30, 0.34), 0.34);
+
+    vec2 grid = floor(p * 34.0);
+    vec2 f = fract(p * 34.0) - 0.5;
+    float h = hash12(grid);
+    if (h > 0.74) {
+      vec2 off = vec2(hash12(grid + 11.3), hash12(grid + 27.9)) - 0.5;
+      float d = length(f - off * 0.65);
+      float tw = 0.65 + 0.35 * sin(t * (2.0 + h * 4.0) + h * 60.0);
+      vec3 sCol = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.84, 0.62), hash12(grid + 5.1));
+      col += sCol * exp(-d * 26.0) * tw * 0.85;
+    }
+    return col;
+  }
+
+  void main() {
+    vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+    vec3 bg = u_starVis > 0.01 ? jwstField(vUv, u_time) * u_starVis : vec3(0.0);
+    vec4 fg = texture(u_tex, uv);
+    vec3 col = mix(bg, fg.rgb, fg.a);
+
+    float qTime = floor(u_time * 12.0);
+    float luma = dot(col, vec3(0.299, 0.587, 0.114));
+    float grain = (hash12(floor(gl_FragCoord.xy * 0.5) + vec2(qTime * 17.3, qTime * 29.1)) - 0.5) * mix(0.012, 0.005, luma);
+    col += grain;
+
+    fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('GLSL: ' + gl.getShaderInfoLog(s));
+    return s;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT_SRC));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG_SRC));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('Link: ' + gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, uiCanvas);
+
+  const U = {
+    tex:     gl.getUniformLocation(prog, 'u_tex'),
+    res:     gl.getUniformLocation(prog, 'u_res'),
+    time:    gl.getUniformLocation(prog, 'u_time'),
+    starVis: gl.getUniformLocation(prog, 'u_starVis')
+  };
+  gl.uniform1i(U.tex, 0);
+
+  function renderFrame(frameIdx) {
+    const t = clamp(frameIdx / FPS, 0, TOTAL_FRAMES / FPS);
+    ctx.clearRect(0, 0, W, H);
+
+    let starVis = 0.0;
+    if (t < T_TAG)         { renderShot1Opening(t); }
+    else if (t < T_ORBIT)  { renderShot2Hashtag(t); }
+    else if (t < T_MODE)   { starVis = 1.0; renderShot3Constellation(t); }
+    else if (t < T_GRID)   { renderShot4ModeSwitcher(t); }
+    else if (t < T_CHAT)   { renderShot5RecordSlam(t); }
+    else if (t < T_SPEC)   { renderShot6Chat(t); }
+    else if (t < T_AMB)    { renderShot7WhiteSpec(t); }
+    else if (t < T_MOSAIC) { renderShot8Ambassador(t); }
+    else if (t < T_TIME)   { renderShot9Mosaic(t); }
+    else if (t < T_MISS)   { renderShot10Timeline(t); }
+    else if (t < T_WORDS)  { starVis = 1.0; renderShot11Mission(t); }
+    else if (t < T_BANNER) { renderShot12GiantWords(t); }
+    else if (t < T_FINALE) { renderShot13SplitBanner(t); }
+    else                   { starVis = 1.0; renderShot14Finale(t); }
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, uiCanvas);
+
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(prog);
+    gl.uniform2f(U.res, W, H);
+    gl.uniform1f(U.time, t);
+    gl.uniform1f(U.starVis, starVis);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  window.setFrame = async function(frameIdx) {
+    await assetsReady;
+    renderFrame(frameIdx);
+  };
+
+  const params = new URLSearchParams(location.search);
+  if (!params.get('capture')) {
+    assetsReady.then(() => {
+      let f = 0;
+      function loop() {
+        renderFrame(f % TOTAL_FRAMES);
+        f++;
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    });
+  } else {
+    assetsReady.then(() => renderFrame(0));
+  }
+})();
+</script>
+</body>
+</html>

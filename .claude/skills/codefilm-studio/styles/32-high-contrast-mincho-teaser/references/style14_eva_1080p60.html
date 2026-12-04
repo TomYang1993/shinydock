@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<title>Style 14 — EVA / Anno High-Contrast Ultra-Bold Mincho Teaser: 零号計画 (1080p60)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background: #000000;
+  }
+  canvas#gl { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  'use strict';
+
+  const W = 1920, H = 1080, FPS = 60.0, TOTAL_FRAMES = 1410; // 23.50s @ 142.1 BPM Track B exact!
+
+  // Exact musical milestones aligned to user's Track B recording (T_START = 1.203s)
+  const T_ACT2  = 3.80;  // MAGI 3-Core Voting Conflict (4.65 LOGIC, 5.50 ETHICS, 6.35 HUMAN DENIED!)
+  const T_ACT3  = 7.20;  // Section B: NERV EMERGENCY stripes + 5-min Internal Battery + 400% Sync + Flash Cuts
+  const T_ACT4  = 12.30; // Section C: WebGL2 Hexagonal Barrier Breach + Monumental Mincho Barrage
+  const T_WHITE = 19.00; // Exact 19.00s orchestral peak: BLINDING PURE-WHITE TITLE CARD!
+  const T_BLACK = 21.40; // Exact 21.40s final orchestral slam -> silence: PURE BLACK RELEASE CARD!
+
+  const MINCHO = '"Toppan Bunkyu Midashi Mincho Extrabold", "凸版文久見出し明朝 Extrabold", "Toppan Bunkyu Midashi Mincho", "Hiragino Mincho ProN", "Songti SC", serif';
+  const SANS   = '"Helvetica Neue", "Arial Narrow", "DIN Condensed", sans-serif';
+  const MONO   = '"SF Mono", "Menlo", monospace';
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function smoothstep(a, b, x) {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  // =========================================================================
+  // 1. 2D STUDIO KHARA TYPOGRAPHY & MAGI / NERV TACTICAL CANVAS (1920 x 1080)
+  // =========================================================================
+  const sceneCanvas = document.createElement('canvas');
+  sceneCanvas.width = W; sceneCanvas.height = H;
+  const ctx = sceneCanvas.getContext('2d');
+
+  // Authentic Hideaki Anno Condensed Extrabold Mincho renderer (scaleX = 0.74, razor sharp!)
+  function drawMincho(text, cx, cy, size, color, opts = {}) {
+    const sx = opts.scaleX ?? 0.74;
+    const align = opts.align ?? 'center';
+    const tracking = opts.tracking ?? -0.04;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(sx, 1.0);
+    ctx.font = `900 ${size}px ${MINCHO}`;
+    ctx.fillStyle = color;
+    ctx.textBaseline = 'middle';
+
+    const chars = Array.from(text);
+    const widths = chars.map(ch => ctx.measureText(ch).width);
+    const stepAdd = size * tracking;
+    const totalW = widths.reduce((a, b) => a + b, 0) + stepAdd * Math.max(0, chars.length - 1);
+
+    let x = 0;
+    if (align === 'center') x = -totalW * 0.5;
+    else if (align === 'right') x = -totalW;
+
+    ctx.textAlign = 'left';
+    for (let i = 0; i < chars.length; i++) {
+      ctx.fillText(chars[i], x, 0);
+      x += widths[i] + stepAdd;
+    }
+    ctx.restore();
+  }
+
+  // Authentic Vertical Japanese Kanji (縦書き)
+  function drawVerticalMincho(text, cx, cy, size, color, sx = 0.80) {
+    const chars = Array.from(text);
+    const step = size * 0.94;
+    const startY = cy - ((chars.length - 1) * step) * 0.5;
+    ctx.save();
+    ctx.font = `900 ${size}px ${MINCHO}`;
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let i = 0; i < chars.length; i++) {
+      ctx.save();
+      ctx.translate(cx, startY + i * step);
+      ctx.scale(sx, 1.0);
+      ctx.fillText(chars[i], 0, 0);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // NERV Diagonal Moving Hazard Warning Stripes
+  function drawHazardBar(y, h, t, colA, colB, label) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, y, W, h);
+    ctx.clip();
+
+    ctx.fillStyle = colB;
+    ctx.fillRect(0, y, W, h);
+
+    const stripeW = 54;
+    const shift = (t * 240) % (stripeW * 2);
+    ctx.fillStyle = colA;
+    for (let x = -H - stripeW * 2; x < W + H; x += stripeW * 2) {
+      ctx.beginPath();
+      ctx.moveTo(x + shift, y);
+      ctx.lineTo(x + stripeW + shift, y);
+      ctx.lineTo(x + stripeW - h + shift, y + h);
+      ctx.lineTo(x - h + shift, y + h);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    if (label) {
+      // Dark center strip sized dynamically for ultra-legible EMERGENCY / 非常事態 stamp
+      ctx.font = `900 ${Math.round(h * 0.54)}px ${SANS}`;
+      const textW = ctx.measureText(label).width;
+      const boxW = Math.max(640, Math.ceil(textW + 96));
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(W * 0.5 - boxW * 0.5, y + 6, boxW, h - 12);
+      ctx.strokeStyle = colA;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(W * 0.5 - boxW * 0.5, y + 6, boxW, h - 12);
+      ctx.fillStyle = colA;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, W * 0.5, y + h * 0.52);
+    }
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // ACT 1 (0.00 - 3.80s): STARK THEATRICAL OPENING (特報 -> 西暦2026 / 限界突破 -> 緊急事態)
+  // =========================================================================
+  function renderAct1(t) {
+    if (t < 1.70) {
+      // Pure pitch black + monumental white condensed 特報!
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, W, H);
+      drawMincho('特報', W * 0.5, H * 0.50, 420, '#FFFFFF', { scaleX: 0.72, tracking: 0.04 });
+
+      ctx.fillStyle = 'rgba(255,255,255,0.52)';
+      ctx.font = `700 18px ${MONO}`;
+      ctx.textAlign = 'left';
+      ctx.fillText('REEL 01  //  PROTOCOL ZERO', 72, 68);
+      ctx.textAlign = 'right';
+      ctx.fillText('2026  //  KHARA ARCHIVE STYLE', W - 72, 68);
+    } else if (t < 2.95) {
+      // Asymmetric monumental Anno title layout
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, W, H);
+
+      drawMincho('西暦2026', 120, 270, 156, '#FFFFFF', { scaleX: 0.78, align: 'left', tracking: -0.02 });
+      ctx.fillStyle = '#E6001A';
+      ctx.fillRect(120, 412, 1680, 6);
+
+      drawMincho('限界突破', W - 120, 685, 310, '#FFFFFF', { scaleX: 0.72, align: 'right', tracking: -0.04 });
+
+      ctx.fillStyle = '#FF9400';
+      ctx.font = `700 22px ${MONO}`;
+      ctx.textAlign = 'left';
+      ctx.fillText('CODE: 000  //  THRESHOLD EXCEEDED', 120, 466);
+    } else {
+      // SHOCK FLASH TO PURE WHITE + giant black 緊急事態!
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, W, H);
+      drawMincho('緊急事態', W * 0.5, H * 0.47, 360, '#000000', { scaleX: 0.72, tracking: -0.04 });
+
+      // Crisp crimson alert stamp underneath
+      const flash = Math.floor(t * 16) % 2 === 0;
+      ctx.fillStyle = flash ? '#D6001C' : '#000000';
+      ctx.fillRect(W * 0.5 - 340, 748, 680, 74);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `900 36px ${SANS}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('EMERGENCY  //  CORE ANOMALY', W * 0.5, 787);
+    }
+  }
+
+  // =========================================================================
+  // ACT 2 (3.80 - 7.20s): MAGI 3-CORE SUPERCOMPUTER SPLIT-VOTE CONFLICT!
+  // =========================================================================
+  function drawMagiNode(pts, fillCol, strokeCol, code, role, statusText, textCol) {
+    ctx.save();
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      if (i === 0) ctx.moveTo(pts[i][0], pts[i][1]);
+      else ctx.lineTo(pts[i][0], pts[i][1]);
+    }
+    ctx.closePath();
+    if (fillCol) {
+      ctx.fillStyle = fillCol;
+      ctx.fill();
+    }
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // Centroid for crisp label placement
+    let cx = 0, cy = 0;
+    for (const p of pts) { cx += p[0]; cy += p[1]; }
+    cx /= pts.length; cy /= pts.length;
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = textCol;
+    ctx.font = `800 22px ${MONO}`;
+    ctx.fillText(code, cx, cy - 52);
+    ctx.font = `700 18px ${MONO}`;
+    ctx.fillText(role, cx, cy - 22);
+
+    if (statusText) {
+      drawMincho(statusText, cx, cy + 36, 76, textCol, { scaleX: 0.78 });
+    }
+    ctx.restore();
+  }
+
+  function renderAct2(t) {
+    const denied = t >= 6.35;
+    const pulseRed = denied && (Math.floor(t * 14) % 2 === 0);
+
+    ctx.fillStyle = '#050406';
+    ctx.fillRect(0, 0, W, H);
+
+    const frameCol = denied ? (pulseRed ? '#FF1830' : '#B80014') : '#FF9400';
+
+    // Authentic NERV MAGI double technical frame
+    ctx.strokeStyle = frameCol;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(48, 44, W - 96, H - 88);
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(58, 54, W - 116, H - 108);
+
+    // Top-left MAGI header
+    ctx.fillStyle = frameCol;
+    ctx.font = `800 26px ${MONO}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('MAGI SYSTEM  //  DECISION PROTOCOL 00', 92, 102);
+
+    ctx.fillStyle = '#F5E8D0';
+    ctx.font = `700 22px ${MONO}`;
+    ctx.fillText('PROPOSAL: INITIATE PROTOCOL ZERO', 92, 144);
+
+    // Top-right 議決 / STATUS box (exact EOE Row 2 Col 5 motif!)
+    ctx.strokeStyle = frameCol;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(W - 430, 74, 342, 108);
+    ctx.fillStyle = denied ? '#E6001A' : 'rgba(255,148,0,0.16)';
+    ctx.fillRect(W - 426, 78, 334, 100);
+    drawMincho(denied ? '否決' : '審議中', W - 259, 128, 66, denied ? '#FFFFFF' : '#FF9400', { scaleX: 0.80 });
+
+    // Central 3-Core MAGI Trapezoid Cluster (MELCHIOR top, BALTHASAR bottom-left, CASPER bottom-right)
+    const c1 = t >= 4.65; // LOGIC ACCEPT
+    const c2 = t >= 5.50; // ETHICS ACCEPT
+    const c3 = t >= 6.35; // HUMAN DENIED!!
+
+    // Center linking hexagon
+    ctx.strokeStyle = frameCol;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(960, 490); ctx.lineTo(1060, 550); ctx.lineTo(1060, 645);
+    ctx.lineTo(960, 705); ctx.lineTo(860, 645); ctx.lineTo(860, 550);
+    ctx.closePath();
+    ctx.stroke();
+
+    ctx.fillStyle = frameCol;
+    ctx.font = `800 32px ${MONO}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('MAGI', 960, 598);
+
+    // Core 1 (Top): MELCHIOR · LOGIC
+    drawMagiNode(
+      [[750, 215], [1170, 215], [1110, 455], [810, 455]],
+      c1 ? '#36E8A4' : 'rgba(255,148,0,0.08)',
+      c1 ? '#36E8A4' : '#FF9400',
+      'MELCHIOR · 01', 'LOGIC CORE',
+      c1 ? '承認' : '計算中',
+      c1 ? '#04140D' : '#FF9400'
+    );
+
+    // Core 2 (Bottom-Left): BALTHASAR · ETHICS
+    drawMagiNode(
+      [[350, 560], [770, 560], [830, 860], [410, 860]],
+      c2 ? '#36E8A4' : 'rgba(255,148,0,0.08)',
+      c2 ? '#36E8A4' : '#FF9400',
+      'BALTHASAR · 02', 'ETHICS CORE',
+      c2 ? '承認' : '待機中',
+      c2 ? '#04140D' : '#FF9400'
+    );
+
+    // Core 3 (Bottom-Right): CASPER · HUMAN -> DENIED!!
+    drawMagiNode(
+      [[1150, 560], [1570, 560], [1510, 860], [1090, 860]],
+      c3 ? '#E8001D' : 'rgba(255,148,0,0.08)',
+      c3 ? '#FF2A40' : '#FF9400',
+      'CASPER · 03', 'HUMAN CORE',
+      c3 ? '否決' : '判定中',
+      c3 ? '#FFFFFF' : '#FF9400'
+    );
+
+    // Bottom status bar
+    ctx.fillStyle = denied ? '#E8001D' : '#FF9400';
+    ctx.fillRect(58, H - 122, W - 116, 56);
+    ctx.fillStyle = denied ? '#FFFFFF' : '#000000';
+    ctx.font = `900 28px ${MONO}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      denied ? 'ALERT // SPLIT VOTE 2:1 — HUMAN CORE OVERRIDE REFUSED' : 'PRIORITY AAA // AWAITING UNANIMOUS MAGI CONSENSUS',
+      W * 0.5, H - 93
+    );
+  }
+
+  // =========================================================================
+  // ACT 3 (7.20 - 12.30s): NERV EMERGENCY COUNTDOWN + 400% SYNC + FLASH CUTS!
+  // =========================================================================
+  function renderAct3(t) {
+    // 3 Authentic Anno High-Contrast Flash-Card Intercuts!
+    if (t >= 8.90 && t < 9.32) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, W, H);
+      drawVerticalMincho('逃げるな', W * 0.5, H * 0.5, 220, '#000000', 0.78);
+      return;
+    }
+    if (t >= 10.60 && t < 11.02) {
+      ctx.fillStyle = '#D6001C';
+      ctx.fillRect(0, 0, W, H);
+      drawMincho('制御不能', W * 0.5, H * 0.5, 380, '#000000', { scaleX: 0.72 });
+      return;
+    }
+    if (t >= 11.45 && t < 11.88) {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, W, H);
+      drawMincho('限界を超えろ', W * 0.5, H * 0.5, 280, '#FFFFFF', { scaleX: 0.72 });
+      return;
+    }
+
+    const lt = t - T_ACT3;
+    const redMode = lt > 2.4;
+    const accent = redMode ? '#FF1E32' : '#FF9400';
+
+    ctx.fillStyle = '#060305';
+    ctx.fillRect(0, 0, W, H);
+
+    // Moving top & bottom NERV EMERGENCY hazard stripes
+    drawHazardBar(0, 86, t, accent, '#0A0507', 'EMERGENCY  //  非常事態');
+    drawHazardBar(H - 86, 86, -t, accent, '#0A0507', 'INTERNAL POWER  //  内部電源');
+
+    // Monumental Internal Battery Countdown (04:59:98 racing down!)
+    const remSec = Math.max(0.01, 299.98 - lt * 58.4);
+    const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
+    const ss = String(Math.floor(remSec % 60)).padStart(2, '0');
+    const cs = String(Math.floor((remSec % 1) * 100)).padStart(2, '0');
+
+    // Left vertical tag 活動限界まで
+    ctx.fillStyle = accent;
+    ctx.fillRect(96, 152, 430, 62);
+    drawMincho('活動限界まで', 311, 183, 46, '#000000', { scaleX: 0.80 });
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `700 22px ${MONO}`;
+    ctx.textAlign = 'right';
+    ctx.fillText('ACTIVE TIME REMAINING  //  INTERNAL', W - 96, 183);
+
+    // Massive tactical LED countdown numerals
+    ctx.save();
+    ctx.translate(W * 0.5, 392);
+    ctx.scale(0.84, 1.0);
+    ctx.font = `900 290px ${MONO}`;
+    ctx.fillStyle = accent;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${mm}:${ss}:${cs}`, 0, 0);
+    ctx.restore();
+
+    // Lower Dual-Channel Sync Ratio Oscilloscope (78% -> 400.0% OVERLOAD!)
+    const syncVal = lerp(78.4, 412.6, smoothstep(0.0, 4.8, lt));
+    const gx = 96, gy = 580, gw = W - 192, gh = 340;
+    ctx.strokeStyle = 'rgba(255,148,0,0.35)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(gx, gy, gw, gh);
+
+    // Grid lines
+    ctx.strokeStyle = 'rgba(255,148,0,0.14)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 6; i++) {
+      ctx.beginPath();
+      ctx.moveTo(gx, gy + (gh / 6) * i);
+      ctx.lineTo(gx + gw, gy + (gh / 6) * i);
+      ctx.stroke();
+    }
+
+    // Dual racing harmonic waveforms
+    const drawWave = (col, freq, amp, ph, lw) => {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      for (let x = 0; x <= gw; x += 6) {
+        const nx = x / gw;
+        const y = gy + gh * 0.5
+          + Math.sin(nx * freq + t * 14.0 + ph) * amp
+          + Math.sin(nx * freq * 2.3 - t * 22.0) * amp * 0.42;
+        if (x === 0) ctx.moveTo(gx + x, y);
+        else ctx.lineTo(gx + x, y);
+      }
+      ctx.stroke();
+    };
+    const wAmp = lerp(45, 132, clamp(lt / 4.5, 0, 1));
+    drawWave('#36E8A4', 18.0, wAmp * 0.72, 0.0, 4);
+    drawWave(accent, 23.0, wAmp, 1.4, 5.5);
+
+    // Sync readout overlay
+    ctx.fillStyle = 'rgba(6,3,5,0.82)';
+    ctx.fillRect(gx + 22, gy + 18, 520, 66);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(gx + 22, gy + 18, 520, 66);
+    ctx.fillStyle = accent;
+    ctx.font = `800 30px ${MONO}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(`SYNC RATIO: ${syncVal.toFixed(1)}% ${syncVal > 200 ? 'OVERLOAD' : ''}`, gx + 42, gy + 53);
+  }
+
+  // =========================================================================
+  // ACT 4 (12.30 - 19.00s): TRANSPARENT MINCHO BARRAGE OVER WEBGL2 HEX BARRIER!
+  // =========================================================================
+  function renderAct4(t) {
+    // Transparent canvas over WebGL2 Hexagonal AT-Field Barrier (except pure flash cuts!)
+    ctx.clearRect(0, 0, W, H);
+
+    if (t < 14.00) {
+      drawMincho('防壁突破', W * 0.5, H * 0.48, 360, '#FFFFFF', { scaleX: 0.72 });
+      ctx.fillStyle = '#FF9400';
+      ctx.font = `800 28px ${MONO}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('BARRIER BREACH  //  400% THRESHOLD', W * 0.5, 760);
+    } else if (t < 15.70) {
+      // Half crimson / half black stark asymmetric card
+      ctx.fillStyle = 'rgba(214, 0, 28, 0.86)';
+      ctx.fillRect(0, 0, W * 0.5, H);
+      drawMincho('最終', W * 0.25, H * 0.50, 340, '#000000', { scaleX: 0.74 });
+      drawMincho('決戦', W * 0.75, H * 0.50, 340, '#FFFFFF', { scaleX: 0.74 });
+    } else if (t < 17.35) {
+      // Glowing Hexagonal field full bleed + massive centered vertical & horizontal lock!
+      drawMincho('零号覚醒', W * 0.5, H * 0.49, 360, '#FFFFFF', { scaleX: 0.72 });
+      ctx.fillStyle = '#FF1E32';
+      ctx.fillRect(W * 0.5 - 380, 725, 760, 62);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `900 32px ${MONO}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('UNIT-00  //  FULL SYNCHRONIZATION', W * 0.5, 757);
+    } else {
+      // 17.35 - 19.00s: Rapid 4-beat countdown barrage (参 -> 弐 -> 壱 -> 起動!)
+      const lt = t - 17.35;
+      const step = Math.min(3, Math.floor(lt / 0.4125));
+      if (step === 0) {
+        ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+        drawMincho('参', W * 0.5, H * 0.5, 480, '#FFFFFF', { scaleX: 0.78 });
+      } else if (step === 1) {
+        ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+        drawMincho('弐', W * 0.5, H * 0.5, 480, '#000000', { scaleX: 0.78 });
+      } else if (step === 2) {
+        ctx.fillStyle = '#D6001C'; ctx.fillRect(0, 0, W, H);
+        drawMincho('壱', W * 0.5, H * 0.5, 480, '#000000', { scaleX: 0.78 });
+      } else {
+        ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+        drawMincho('起動', W * 0.5, H * 0.5, 460, '#FFFFFF', { scaleX: 0.72 });
+      }
+    }
+  }
+
+  // =========================================================================
+  // ACT 5 (19.00 - 23.50s): BLINDING WHITE THEATER TITLE -> FINAL BLACK CARD!
+  // =========================================================================
+  function renderAct5(t) {
+    if (t < T_BLACK) {
+      // 19.00 - 21.40s: BLINDING PURE WHITE FULL-SCREEN THEATRICAL TITLE CARD!
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, W, H);
+
+      drawMincho('零号計画：新世界', W * 0.5, 475, 224, '#000000', { scaleX: 0.72, tracking: -0.04 });
+
+      // Crisp blood-crimson architectural divider line
+      ctx.fillStyle = '#D6001C';
+      ctx.fillRect(W * 0.5 - 460, 616, 920, 4);
+
+      ctx.fillStyle = '#D6001C';
+      ctx.font = `800 32px ${SANS}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('PROTOCOL ZERO  //  YOU CAN (NOT) REVERT.', W * 0.5, 672);
+
+      // Authentic subtle Japanese theater billing strip near bottom
+      ctx.fillStyle = 'rgba(0,0,0,0.62)';
+      ctx.font = `700 18px ${MINCHO}`;
+      ctx.fillText('総監督：ANTIGRAVITY　　制作：PURE CODE STUDIO　　音楽：SUNO PRO V6', W * 0.5, 955);
+    } else {
+      // 21.40 - 23.50s (EXACT FINAL SLAM -> SILENCE): PURE PITCH BLACK RELEASE CARD!
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, W, H);
+
+      const fade = 1.0 - smoothstep(23.10, 23.50, t);
+      ctx.save();
+      ctx.globalAlpha = fade;
+      drawMincho('2026年 緊急公開', W * 0.5, H * 0.49, 88, '#FFFFFF', { scaleX: 0.78, tracking: 0.02 });
+      ctx.fillStyle = 'rgba(255,255,255,0.48)';
+      ctx.font = `600 17px ${MONO}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('PROTOCOL ZERO  //  1080P · 60FPS', W * 0.5, H * 0.58);
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // 2. WEBGL2 HEXAGONAL AT-FIELD BARRIER + 35MM ANIME FILM HALATION POST-PASS
+  // =========================================================================
+  const glCanvas = document.getElementById('gl');
+  const gl = glCanvas.getContext('webgl2', {
+    antialias: false, alpha: false, preserveDrawingBuffer: true
+  });
+  if (!gl) throw new Error('WebGL2 unavailable');
+
+  const VERT_SRC = `#version 300 es
+  in vec2 aPos;
+  out vec2 vUv;
+  void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+  }`;
+
+  const FRAG_SRC = `#version 300 es
+  precision highp float;
+
+  in vec2 vUv;
+  out vec4 fragColor;
+
+  uniform sampler2D u_tex;
+  uniform vec2 u_res;
+  uniform float u_time;
+  uniform float u_hexVis; // 1.0 during Act 4 Hexagonal AT-Field Breach!
+  uniform float u_shake;  // Micro camera impact shake on title slams!
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  // Exact hexagonal grid edge distance (AT-Field honeycomb barrier!)
+  float hexEdge(vec2 p) {
+    p *= 7.5;
+    vec2 r = vec2(1.0, 1.7320508);
+    vec2 h = r * 0.5;
+    vec2 a = mod(p, r) - h;
+    vec2 b = mod(p - h, r) - h;
+    vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+    vec2 av = abs(gv);
+    float d = max(dot(av, normalize(vec2(1.0, 1.7320508))), av.x);
+    return 0.5 - d;
+  }
+
+  // Octagonal AT-Field expanding barrier ring distance
+  float sdOctagon(vec2 p, float rad) {
+    vec2 q = abs(p);
+    return max(max(q.x, q.y), (q.x + q.y) * 0.70710678) - rad;
+  }
+
+  void main() {
+    vec2 shakeOff = vec2(sin(u_time * 95.0), cos(u_time * 112.0)) * u_shake * 0.0045;
+    vec2 uv = clamp(vec2(vUv.x, 1.0 - vUv.y) + shakeOff, 0.001, 0.999);
+    vec2 ndc = (gl_FragCoord.xy - 0.5 * u_res) / (0.5 * u_res.y);
+
+    // 1. Optional Real-Time WebGL2 Hexagonal & Octagonal AT-Field Barrier Background (Act 4)
+    vec3 bg = vec3(0.0);
+    if (u_hexVis > 0.001) {
+      float lt = u_time - 12.30;
+      float zoom = 1.0 - fract(lt * 0.45) * 0.22;
+      float he = hexEdge(ndc * zoom);
+      float hexLine = 1.0 - smoothstep(0.012, 0.045, he);
+
+      // Concentric glowing octagonal AT-Field barrier shockwaves
+      float rings = 0.0;
+      for (int i = 0; i < 4; i++) {
+        float rr = fract(lt * 0.65 + float(i) * 0.25) * 1.65;
+        float od = abs(sdOctagon(ndc, rr));
+        rings += exp(-od * 36.0) * (1.0 - rr / 1.65);
+      }
+      float centerBurst = exp(-length(ndc) * 2.4);
+      vec3 amber = vec3(1.0, 0.48, 0.05);
+      vec3 crims = vec3(0.92, 0.04, 0.14);
+      vec3 fieldCol = mix(crims, amber, smoothstep(0.0, 1.2, rings + centerBurst));
+      bg = (hexLine * 0.34 + rings * 0.95 + centerBurst * 0.38) * fieldCol * u_hexVis;
+      // Subtle deep crimson radial glow
+      bg += vec3(0.28, 0.01, 0.03) * exp(-length(ndc) * 1.4) * u_hexVis;
+    }
+
+    // 2. Sample 2D Typography/HUD Layer with subtle 35mm chromatic gate fringe
+    vec2 px = vec2(1.0 / 1920.0, 1.0 / 1080.0);
+    vec4 fgC = texture(u_tex, uv);
+    float rFringe = texture(u_tex, clamp(uv + vec2(1.2, 0.0) * px, 0.0, 1.0)).r;
+    float bFringe = texture(u_tex, clamp(uv - vec2(1.2, 0.0) * px, 0.0, 1.0)).b;
+    vec3 fgCol = vec3(mix(fgC.r, rFringe, 0.45), fgC.g, mix(fgC.b, bFringe, 0.45));
+
+    vec3 col = mix(bg, fgCol, fgC.a);
+
+    // Subtle celluloid film grain & crisp monitor scanline whisper (keeps pure white cards clean!)
+    float luma = dot(col, vec3(0.299, 0.587, 0.114));
+    float grain = (hash12(gl_FragCoord.xy + vec2(u_time * 63.1, u_time * 41.7)) - 0.5) * mix(0.028, 0.012, luma);
+    col += grain;
+
+    // Gentle theater lens vignette (reduced on pure-white title card)
+    vec2 vd = (vUv - 0.5) * vec2(1.12, 1.04);
+    col *= clamp(1.0 - dot(vd, vd) * mix(0.26, 0.08, smoothstep(0.7, 0.95, luma)), 0.72, 1.0);
+
+    fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('GLSL: ' + gl.getShaderInfoLog(s));
+    return s;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT_SRC));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG_SRC));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('Link: ' + gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sceneCanvas);
+
+  const U = {
+    tex:    gl.getUniformLocation(prog, 'u_tex'),
+    res:    gl.getUniformLocation(prog, 'u_res'),
+    time:   gl.getUniformLocation(prog, 'u_time'),
+    hexVis: gl.getUniformLocation(prog, 'u_hexVis'),
+    shake:  gl.getUniformLocation(prog, 'u_shake')
+  };
+  gl.uniform1i(U.tex, 0);
+
+  const SLAM_TIMES = [0.00, 1.70, 2.95, 6.35, 7.20, 12.30, 14.00, 15.70, 17.35, 19.00, 21.40];
+
+  function renderFrame(frameIdx) {
+    const t = clamp(frameIdx / FPS, 0, TOTAL_FRAMES / FPS);
+    let hexVis = 0.0;
+
+    if (t < T_ACT2) renderAct1(t);
+    else if (t < T_ACT3) renderAct2(t);
+    else if (t < T_ACT4) renderAct3(t);
+    else if (t < T_WHITE) {
+      hexVis = (t < 17.35) ? 1.0 : 0.0;
+      renderAct4(t);
+    } else {
+      renderAct5(t);
+    }
+
+    // Crisp 0.14s micro-impact tremor right on slam cuts!
+    let shake = 0.0;
+    for (const st of SLAM_TIMES) {
+      const dt = t - st;
+      if (dt >= 0 && dt < 0.14) shake = Math.max(shake, Math.exp(-dt * 24.0));
+    }
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, sceneCanvas);
+
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(prog);
+    gl.uniform2f(U.res, W, H);
+    gl.uniform1f(U.time, t);
+    gl.uniform1f(U.hexVis, hexVis);
+    gl.uniform1f(U.shake, shake);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  window.setFrame = function(frameIdx) {
+    renderFrame(frameIdx);
+  };
+
+  const params = new URLSearchParams(location.search);
+  if (!params.get('capture')) {
+    let f = 0;
+    function loop() {
+      renderFrame(f % TOTAL_FRAMES);
+      f++;
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  } else {
+    renderFrame(0);
+  }
+})();
+</script>
+</body>
+</html>

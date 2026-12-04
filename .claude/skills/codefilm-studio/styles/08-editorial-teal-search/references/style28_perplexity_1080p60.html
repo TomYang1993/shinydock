@@ -1,0 +1,1481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Style 28 — Perplexity Editorial Deep-Teal Knowledge & Citation Synthesis Film</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #FBFAF8; }
+  canvas { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; display: block; }
+</style>
+</head>
+<body>
+<canvas id="glCanvas" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  'use strict';
+  const W = 1920, H = 1080, FPS = 60;
+  const TOTAL_FRAMES = 2500; // 41.6667s — exact 21.00 bars @ 121.02 BPM (natural D-major resolution!)
+  const BPM = 121.02;
+  const BEAT = 60.0 / BPM;   // 0.495786s
+  const BAR  = 4.0 * BEAT;   // 1.983143s
+
+  // Verified Perplexity Brand System (Studio Freight x PP Editorial New x Ocean Teal)
+  const C = {
+    paper:       '#FBFAF8', // Warm alabaster editorial paper
+    paperCard:   '#FFFFFF',
+    paperMuted:  '#F3F3EE',
+    teal:        '#20808D', // Signature Perplexity Ocean Teal
+    tealBright:  '#2AA0AF',
+    tealSoft:    '#E6F3F5',
+    tealBorder:  'rgba(32, 128, 141, 0.28)',
+    abyss:       '#13343B', // Perplexity Deep Abyssal Teal (dark statement cards)
+    abyssDeep:   '#0D252B',
+    ink:         '#191A1A',
+    inkBody:     '#2E3436',
+    muted:       '#626C6E',
+    hairline:    'rgba(19, 52, 59, 0.12)',
+    hairlineLt:  'rgba(251, 250, 248, 0.16)',
+    amber:       '#C97A42', // Warm editorial citation quote highlight
+    emerald:     '#1F8A65',
+  };
+
+  const SERIF = '"Didot", "Bodoni 72", "Baskerville", "Georgia", serif';
+  const SANS  = '"Helvetica Neue", "Inter", system-ui, -apple-system, sans-serif';
+  const MONO  = '"SF Mono", Menlo, Monaco, monospace';
+
+  const stage = document.createElement('canvas');
+  stage.width = W; stage.height = H;
+  const ctx = stage.getContext('2d');
+
+  // --- Math & Safe Canvas Primitives ---
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeOutCubic = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+  const easeOutExpo  = t => { const u = clamp(t, 0, 1); return u >= 1 ? 1 : 1 - Math.pow(2, -10 * u); };
+  const easeInOutCubic = t => { const u = clamp(t, 0, 1); return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; };
+  const easeOutBack = t => { const u = clamp(t, 0, 1); const c1 = 1.35, c3 = c1 + 1; return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2); };
+
+  function roundRect(c, x, y, w, h, r) {
+    w = Math.max(0, w); h = Math.max(0, h);
+    r = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  function resetShadow(c) {
+    c.shadowColor = 'transparent';
+    c.shadowBlur = 0;
+    c.shadowOffsetX = 0;
+    c.shadowOffsetY = 0;
+  }
+
+  // Authentic Perplexity Open-Book / Folded-Prism Asterisk Mark (exact symmetric stroke geometry!)
+  function drawPerplexityMark(c, cx, cy, size, color = C.teal, unfold = 1.0, spin = 0) {
+    if (size < 6) return;
+    const r = size * 0.5;
+    const u = clamp(unfold, 0, 1);
+    c.save();
+    c.translate(cx, cy);
+    c.rotate(spin);
+    c.strokeStyle = color;
+    c.lineWidth = Math.max(1.8, size * 0.068);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+
+    const wOuter = r * 0.88 * u;
+    const wInner = r * 0.54 * u;
+    const hTop   = r * 0.92;
+    const hMid   = r * 0.30;
+
+    // Central vertical spine
+    c.beginPath();
+    c.moveTo(0, -hTop);
+    c.lineTo(0, hTop);
+    c.stroke();
+
+    // Horizontal middle bar
+    if (u > 0.05) {
+      c.beginPath();
+      c.moveTo(-wOuter, 0);
+      c.lineTo(wOuter, 0);
+      c.stroke();
+    }
+
+    // Upper & lower folded triangular book pages (Rolodex / Prism geometry)
+    if (u > 0.08) {
+      // Outer square prism frame split symmetrically
+      c.beginPath();
+      // Left upper wing
+      c.moveTo(0, 0);
+      c.lineTo(-wInner, -hTop * 0.84);
+      c.lineTo(-wInner, 0);
+      // Right upper wing
+      c.moveTo(0, 0);
+      c.lineTo(wInner, -hTop * 0.84);
+      c.lineTo(wInner, 0);
+      // Left outer book cover
+      c.moveTo(-wOuter, -hMid);
+      c.lineTo(-wOuter, hMid);
+      c.lineTo(0, hTop * 0.84);
+      c.moveTo(-wOuter, -hMid);
+      c.lineTo(0, 0);
+      // Right outer book cover
+      c.moveTo(wOuter, -hMid);
+      c.lineTo(wOuter, hMid);
+      c.lineTo(0, hTop * 0.84);
+      c.moveTo(wOuter, -hMid);
+      c.lineTo(0, 0);
+      // Lower inner folded legs
+      c.moveTo(-wInner, 0);
+      c.lineTo(-wInner, hTop * 0.84);
+      c.lineTo(0, 0);
+      c.moveTo(wInner, 0);
+      c.lineTo(wInner, hTop * 0.84);
+      c.lineTo(0, 0);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function drawEditorialBackdrop(c, mode = 'paper') {
+    if (mode === 'abyss') {
+      const g = c.createRadialGradient(W * 0.5, H * 0.42, 100, W * 0.5, H * 0.5, W * 0.78);
+      g.addColorStop(0, '#18424A');
+      g.addColorStop(0.58, C.abyss);
+      g.addColorStop(1, C.abyssDeep);
+      c.fillStyle = g;
+      c.fillRect(0, 0, W, H);
+      return;
+    }
+    if (mode === 'teal') {
+      const g = c.createRadialGradient(W * 0.45, H * 0.35, 80, W * 0.5, H * 0.5, W * 0.8);
+      g.addColorStop(0, '#2793A2');
+      g.addColorStop(1, '#196974');
+      c.fillStyle = g;
+      c.fillRect(0, 0, W, H);
+      return;
+    }
+    if (mode === 'charcoal') {
+      c.fillStyle = C.ink;
+      c.fillRect(0, 0, W, H);
+      return;
+    }
+    // Warm Alabaster Editorial Paper with crisp Swiss margin hairlines
+    const g = c.createRadialGradient(W * 0.48, H * 0.30, 120, W * 0.5, H * 0.55, W * 0.85);
+    g.addColorStop(0, '#FFFFFF');
+    g.addColorStop(0.55, C.paper);
+    g.addColorStop(1, '#EFEFE9');
+    c.fillStyle = g;
+    c.fillRect(0, 0, W, H);
+  }
+
+  function drawTopBar(c, leftLabel, rightLabel, dark = false) {
+    c.save();
+    const fg = dark ? 'rgba(251,250,248,0.65)' : 'rgba(25,26,26,0.52)';
+    const ln = dark ? C.hairlineLt : C.hairline;
+    drawPerplexityMark(c, 68, 50, 26, dark ? '#56C3D0' : C.teal, 1.0, 0);
+    c.fillStyle = fg;
+    c.font = `600 15px ${MONO}`;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(leftLabel, 96, 51);
+    c.textAlign = 'right';
+    c.fillText(rightLabel, W - 64, 51);
+    c.strokeStyle = ln;
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(54, 82);
+    c.lineTo(W - 54, 82);
+    c.stroke();
+    c.restore();
+  }
+
+  function drawCitationBadge(c, x, y, num, active = false, scale = 1.0) {
+    if (scale < 0.05) return;
+    c.save();
+    c.translate(x, y);
+    c.scale(scale, scale);
+    c.fillStyle = active ? C.teal : C.tealSoft;
+    roundRect(c, -15, -13, 30, 26, 7);
+    c.fill();
+    c.strokeStyle = active ? C.teal : C.tealBorder;
+    c.lineWidth = 1.4;
+    c.stroke();
+    c.fillStyle = active ? '#FFFFFF' : C.teal;
+    c.font = `700 14px ${MONO}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(String(num), 0, 1);
+    c.restore();
+  }
+
+  function drawCursor(c, x, y, press = 0) {
+    c.save();
+    c.translate(x, y);
+    const s = 1.0 - press * 0.14;
+    c.scale(s, s);
+    c.shadowColor = 'rgba(19, 52, 59, 0.24)';
+    c.shadowBlur = 10;
+    c.shadowOffsetY = 4;
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.lineTo(0, 27);
+    c.lineTo(7, 20.5);
+    c.lineTo(12.5, 31);
+    c.lineTo(16.5, 29);
+    c.lineTo(11, 18.5);
+    c.lineTo(20, 18.5);
+    c.closePath();
+    c.fillStyle = C.ink;
+    c.fill();
+    c.strokeStyle = '#FFFFFF';
+    c.lineWidth = 2.2;
+    c.stroke();
+    resetShadow(c);
+    c.restore();
+  }
+
+  function drawSourcePill(c, x, y, w, h, idx, domain, title, accentColor, active = false) {
+    c.save();
+    if (active) {
+      c.shadowColor = 'rgba(32, 128, 141, 0.18)';
+      c.shadowBlur = 18;
+      c.shadowOffsetY = 6;
+    } else {
+      c.shadowColor = 'rgba(19, 52, 59, 0.06)';
+      c.shadowBlur = 10;
+      c.shadowOffsetY = 3;
+    }
+    c.fillStyle = active ? '#F2FAFB' : '#FFFFFF';
+    roundRect(c, x, y, w, h, 14);
+    c.fill();
+    resetShadow(c);
+    c.strokeStyle = active ? C.teal : C.hairline;
+    c.lineWidth = active ? 2 : 1.2;
+    c.stroke();
+
+    // Clean favicon dot + domain + citation index
+    c.fillStyle = accentColor;
+    c.beginPath(); c.arc(x + 22, y + 24, 6.5, 0, Math.PI * 2); c.fill();
+    c.fillStyle = C.muted;
+    c.font = `600 13px ${MONO}`;
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(domain, x + 36, y + 24);
+    drawCitationBadge(c, x + w - 24, y + 24, idx, active, 0.85);
+
+    c.fillStyle = C.ink;
+    c.font = `600 16px ${SANS}`;
+    c.fillText(title, x + 16, y + h - 22);
+    c.restore();
+  }
+
+  // =========================================================================
+  // 12 POISED "STARGAZING" SHOTS (41.67s · 21.00 BARS @ 121.02 BPM — ZERO STROBE!)
+  // =========================================================================
+  const SHOTS = [
+    { id: 1,  t0: 0.0,       t1: BAR * 1.5  }, // 0.00 - 2.97s  Editorial Serif Opening & Prism Unfold
+    { id: 2,  t0: BAR * 1.5, t1: BAR * 3.5  }, // 2.97 - 6.94s  Centered Search Prompt & Live Typing
+    { id: 3,  t0: BAR * 3.5, t1: BAR * 5.5  }, // 6.94 - 10.91s Deep Research Steps + Rolodex Source Fan
+    { id: 4,  t0: BAR * 5.5, t1: BAR * 7.5  }, // 10.91 - 14.87s Streaming Synthesized Answer + [1][2][3][4]
+    { id: 5,  t0: BAR * 7.5, t1: BAR * 9.0  }, // 14.87 - 17.85s Macro Citation [2] Hover & Proof Drawer
+    { id: 6,  t0: BAR * 9.0, t1: BAR * 10.0 }, // 17.85 - 19.83s Deep Abyssal Teal Editorial Statement
+    { id: 7,  t0: BAR * 10.0,t1: BAR * 12.0 }, // 19.83 - 23.80s Structured Comparison Table + Projection Chart
+    { id: 8,  t0: BAR * 12.0,t1: BAR * 14.0 }, // 23.80 - 27.76s 3D Spatial Knowledge Constellation
+    { id: 9,  t0: BAR * 14.0,t1: BAR * 16.0 }, // 27.76 - 31.73s 4.0s Continuous Parabolic Orbit-to-Editorial Glide
+    { id: 10, t0: BAR * 16.0,t1: BAR * 18.0 }, // 31.73 - 35.70s Continuous Parabolic Multi-Domain Panorama
+    { id: 11, t0: BAR * 18.0,t1: BAR * 19.5 }, // 35.70 - 38.67s Follow-Up Curiosity Thread & Calm Ripple
+    { id: 12, t0: BAR * 19.5,t1: BAR * 21.0 }, // 38.67 - 41.67s Book-Page Prism Opening & Perplexity Finale
+  ];
+
+  function render2D(frameIdx) {
+    const f = clamp(frameIdx, 0, TOTAL_FRAMES - 1);
+    const t = f / FPS;
+    const beatFrac = (t / BEAT) % 1;
+    const beatKick = Math.pow(1 - beatFrac, 3.0);
+
+    // Mandatory state reset on every frame
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1.0;
+    resetShadow(ctx);
+
+    let shot = SHOTS[SHOTS.length - 1];
+    for (const s of SHOTS) {
+      if (t >= s.t0 && t < s.t1) { shot = s; break; }
+    }
+    const lt = t - shot.t0;
+    const sd = shot.t1 - shot.t0;
+    const u = clamp(lt / sd, 0, 1);
+
+    // -----------------------------------------------------------------------
+    // SHOT 1: Editorial Serif Opening & Prism Unfold (0.00 - 2.97s)
+    // -----------------------------------------------------------------------
+    if (shot.id === 1) {
+      drawEditorialBackdrop(ctx, 'paper');
+      // Subtle architectural crosshairs in corners
+      ctx.strokeStyle = C.hairline;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(54, 48, W - 108, H - 96);
+
+      const pMark = easeOutExpo(clamp(lt / 0.85, 0, 1));
+      const pTxt  = easeOutCubic(clamp((lt - 0.55) / 0.75, 0, 1));
+      drawPerplexityMark(ctx, W / 2, 360, 128, C.teal, pMark, lerp(-0.35, 0, pMark));
+
+      ctx.save();
+      ctx.globalAlpha = pTxt;
+      ctx.fillStyle = C.ink;
+      ctx.font = `400 108px ${SERIF}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Where knowledge begins.', W / 2, 558 + (1 - pTxt) * 28);
+
+      ctx.fillStyle = C.teal;
+      ctx.font = `600 18px ${MONO}`;
+      ctx.fillText('PERPLEXITY  ·  VERIFIED ANSWER ENGINE', W / 2, 668 + (1 - pTxt) * 16);
+      ctx.restore();
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 2: Centered Search Prompt & Live Query Typing (2.97 - 6.94s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 2) {
+      drawEditorialBackdrop(ctx, 'paper');
+      drawTopBar(ctx, '01 / ASK ANYTHING', 'PRO SEARCH · REAL-TIME INDEX');
+
+      const enter = easeOutCubic(clamp(lt / 0.50, 0, 1));
+      // Subtle Serif header above search box
+      ctx.save();
+      ctx.globalAlpha = enter;
+      ctx.fillStyle = C.ink;
+      ctx.font = `400 54px ${SERIF}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('What do you want to know?', W / 2, 336 + (1 - enter) * 18);
+
+      // Clean floating Perplexity search card
+      const bx = 370, by = 418, bw = 1180, bh = 224;
+      ctx.shadowColor = 'rgba(19, 52, 59, 0.09)';
+      ctx.shadowBlur = 34;
+      ctx.shadowOffsetY = 14;
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(ctx, bx, by, bw, bh, 24);
+      ctx.fill();
+      resetShadow(ctx);
+      ctx.strokeStyle = lt > 0.35 ? C.teal : C.hairline;
+      ctx.lineWidth = lt > 0.35 ? 2.2 : 1.4;
+      ctx.stroke();
+
+      // Live typing query
+      const fullQ = 'How will solid-state batteries reshape global aviation by 2035?';
+      const nChars = Math.floor(clamp((lt - 0.32) / 2.45, 0, 1) * fullQ.length);
+      const shown = fullQ.slice(0, nChars);
+      ctx.fillStyle = C.ink;
+      ctx.font = `400 32px ${SANS}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(shown, bx + 40, by + 44);
+      // Blinking teal caret
+      const tw = ctx.measureText(shown).width;
+      if (Math.floor(t * 3.5) % 2 === 0 || nChars < fullQ.length) {
+        ctx.fillStyle = C.teal;
+        ctx.fillRect(bx + 44 + tw, by + 42, 3, 38);
+      }
+
+      // Bottom focus pills inside search box
+      const chips = [
+        { label: 'Pro Search', on: lt > 0.6 },
+        { label: 'Academic',   on: lt > 2.85 },
+        { label: 'Patents & Filings', on: lt > 3.05 },
+      ];
+      let cx = bx + 40;
+      const cy = by + 148;
+      chips.forEach((ch) => {
+        ctx.font = `600 17px ${SANS}`;
+        const pw = ctx.measureText(ch.label).width + 44;
+        ctx.fillStyle = ch.on ? C.tealSoft : C.paperMuted;
+        roundRect(ctx, cx, cy, pw, 44, 22);
+        ctx.fill();
+        ctx.strokeStyle = ch.on ? C.teal : C.hairline;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.fillStyle = ch.on ? C.teal : C.muted;
+        ctx.textBaseline = 'middle';
+        ctx.fillText(ch.label, cx + 22, cy + 22);
+        cx += pw + 14;
+      });
+
+      // Right circular teal submit button
+      const subPress = lt > 3.52 && lt < 3.74 ? 1 : 0;
+      const sbx = bx + bw - 62, sby = by + 170;
+      ctx.fillStyle = nChars > 8 ? C.teal : '#CBD3D5';
+      ctx.beginPath(); ctx.arc(sbx, sby, 28 * (1 - subPress * 0.1), 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(sbx - 9, sby); ctx.lineTo(sbx + 9, sby);
+      ctx.moveTo(sbx + 2, sby - 7); ctx.lineTo(sbx + 9, sby); ctx.lineTo(sbx + 2, sby + 7);
+      ctx.stroke();
+
+      // Subtle cursor clicking submit cleanly near end of shot
+      if (lt > 2.7) {
+        const cp = easeInOutCubic(clamp((lt - 2.7) / 0.78, 0, 1));
+        drawCursor(ctx, lerp(bx + 760, sbx + 6, cp), lerp(by + 280, sby + 6, cp), subPress);
+      }
+      ctx.restore();
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 3: Deep Research Steps + 3D Rolodex Source Fan (6.94 - 10.91s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 3) {
+      drawEditorialBackdrop(ctx, 'paper');
+      drawTopBar(ctx, '02 / DEEP RESEARCH', 'SCANNING 42 VERIFIED SOURCES');
+
+      // Left column: Poised editorial query + step-by-step verification rail
+      const lx = 112;
+      ctx.fillStyle = C.ink;
+      ctx.font = `400 44px ${SERIF}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText('Solid-State Aviation · 2035', lx, 148);
+
+      const steps = [
+        { t: 0.15, tag: 'STEP 01', text: 'Decomposing query into 4 engineering vectors', meta: 'ENERGY DENSITY · THERMAL · FAA · COST' },
+        { t: 0.95, tag: 'STEP 02', text: 'Retrieving 42 peer-reviewed papers & filings', meta: 'NATURE · ARXIV · IEA · NASA · MIT' },
+        { t: 1.85, tag: 'STEP 03', text: 'Cross-checking 500 Wh/kg sulfide cell trials', meta: '1,200+ CYCLES CONFIRMED ACROSS 4 LABS' },
+        { t: 2.75, tag: 'STEP 04', text: 'Synthesizing cited briefing & 10-year forecast', meta: 'ZERO UNVERIFIED CLAIMS' },
+      ];
+
+      // Vertical rail line
+      ctx.strokeStyle = C.hairline;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(lx + 16, 268); ctx.lineTo(lx + 16, 824); ctx.stroke();
+
+      steps.forEach((st, i) => {
+        const sp = easeOutCubic(clamp((lt - st.t) / 0.45, 0, 1));
+        if (sp <= 0.01) return;
+        const sy = 256 + i * 164;
+        const done = lt > st.t + 0.72 || i < 3 && lt > steps[Math.min(3, i + 1)].t;
+        ctx.save();
+        ctx.globalAlpha = sp;
+        // Node circle
+        ctx.fillStyle = done ? C.teal : '#FFFFFF';
+        ctx.beginPath(); ctx.arc(lx + 16, sy + 14, 13, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = C.teal;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        if (done) {
+          ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(lx + 11, sy + 14); ctx.lineTo(lx + 15, sy + 18); ctx.lineTo(lx + 22, sy + 10);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = C.teal;
+          ctx.beginPath(); ctx.arc(lx + 16, sy + 14, 5 + beatKick * 2, 0, Math.PI * 2); ctx.fill();
+        }
+
+        ctx.fillStyle = C.teal;
+        ctx.font = `700 14px ${MONO}`;
+        ctx.textBaseline = 'top';
+        ctx.fillText(st.tag, lx + 50, sy + 2);
+        ctx.fillStyle = C.ink;
+        ctx.font = `600 24px ${SANS}`;
+        ctx.fillText(st.text, lx + 50, sy + 28);
+        ctx.fillStyle = C.muted;
+        ctx.font = `500 14px ${MONO}`;
+        ctx.fillText(st.meta, lx + 50, sy + 64);
+        ctx.restore();
+      });
+
+      // Right column: 6 crisp Rolodex Source Cards cascading cleanly into a Swiss stack!
+      const sources = [
+        { dom: 'NATURE.COM',    title: '500 Wh/kg Sulfide Solid-State Aviation Cells', col: '#C94A38' },
+        { dom: 'ARXIV.ORG',     title: 'Thermal Runaway Suppression in Flight Packs',  col: '#20808D' },
+        { dom: 'IEA.ORG',       title: 'Global Battery Cost Curve Forecast 2025–2035', col: '#1D5B9B' },
+        { dom: 'NASA.GOV',      title: 'Regional Electric Propulsion Weight Budgets',  col: '#13343B' },
+        { dom: 'MIT.EDU',       title: 'Anode-Free Lithium Metal Dendrite Barriers',   col: '#8E3B46' },
+        { dom: 'FAA.GOV',       title: 'Part 23 Hybrid-Electric Certification Roadmap',  col: '#2E7D5B' },
+      ];
+      sources.forEach((src, i) => {
+        const cp = easeOutBack(clamp((lt - (0.35 + i * 0.24)) / 0.48, 0, 1));
+        if (cp <= 0.01) return;
+        const cx = 1090 + (1 - cp) * 90 + Math.sin(i * 0.65) * 14;
+        const cy = 178 + i * 124;
+        ctx.save();
+        ctx.globalAlpha = clamp(cp, 0, 1);
+        drawSourcePill(ctx, cx, cy, 690, 96, i + 1, src.dom, src.title, src.col, i === Math.min(5, Math.floor(lt * 1.4)));
+        ctx.restore();
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 4: Streaming Synthesized Answer + Inline [1][2][3][4] (10.91 - 14.87s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 4) {
+      drawEditorialBackdrop(ctx, 'paper');
+      drawTopBar(ctx, '03 / SYNTHESIZED ANSWER', '4 PRIMARY CITATIONS VERIFIED');
+
+      const rx = 250, rw = 1420;
+      // Editorial Title
+      ctx.fillStyle = C.ink;
+      ctx.font = `400 50px ${SERIF}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText('How solid-state batteries reshape aviation by 2035', rx, 128);
+
+      // Horizontal 4-Card Source Strip
+      const topSrc = [
+        { dom: 'NATURE.COM', title: '500 Wh/kg Flight Cells', col: '#C94A38' },
+        { dom: 'ARXIV.ORG',  title: 'Thermal Safety Study',   col: '#20808D' },
+        { dom: 'IEA.ORG',    title: '2035 Cost Projections',  col: '#1D5B9B' },
+        { dom: 'NASA.GOV',   title: 'Regional Range Model',   col: '#13343B' },
+      ];
+      const activeCite = Math.min(4, Math.floor(clamp((lt - 0.5) / 0.72, 0, 4)) + 1);
+      topSrc.forEach((s, i) => {
+        drawSourcePill(ctx, rx + i * 360, 214, 340, 88, i + 1, s.dom, s.title, s.col, (i + 1) === activeCite);
+      });
+
+      // Clean reading card container
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(ctx, rx, 332, rw, 650, 22);
+      ctx.fill();
+      ctx.strokeStyle = C.hairline;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Answer header
+      drawPerplexityMark(ctx, rx + 48, 382, 26, C.teal, 1.0);
+      ctx.fillStyle = C.teal;
+      ctx.font = `700 16px ${MONO}`;
+      ctx.textBaseline = 'middle';
+      ctx.fillText('ANSWER  ·  VERIFIED SYNTHESIS', rx + 74, 383);
+
+      // Crisp streaming editorial paragraphs with live inline citation badges!
+      const paras = [
+        {
+          t: 0.15, y: 444, cite: 1,
+          l1: 'Commercial solid-state cells crossing 500 Wh/kg pack density unlock',
+          l2: 'zero-emission regional flights up to 1,000 km for 19–50 seat aircraft.'
+        },
+        {
+          t: 0.95, y: 586, cite: 2,
+          l1: 'Replacing flammable liquid electrolytes with ceramic sulfide separators',
+          l2: 'cuts thermal runaway risk by 94% while sustaining 1,200+ fast cycles.'
+        },
+        {
+          t: 1.75, y: 728, cite: 3,
+          l1: 'By 2035, pack manufacturing scales below $95/kWh, trimming short-haul',
+          l2: 'operating cost per seat-mile by 38% across European and U.S. routes.'
+        },
+        {
+          t: 2.55, y: 870, cite: 4,
+          l1: 'Hybrid-electric narrowbodies pair solid-state peak climb assist with SAF,',
+          l2: 'delivering immediate 22% fleet-wide fuel reduction without new runways.'
+        }
+      ];
+
+      paras.forEach((p) => {
+        const pp = easeOutCubic(clamp((lt - p.t) / 0.55, 0, 1));
+        if (pp <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = pp;
+        const dy = (1 - pp) * 14;
+        ctx.fillStyle = C.inkBody;
+        ctx.font = `400 28px ${SANS}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(p.l1, rx + 48, p.y + dy);
+        ctx.fillText(p.l2, rx + 48, p.y + 42 + dy);
+        const w2 = ctx.measureText(p.l2).width;
+        const bp = easeOutBack(clamp((lt - (p.t + 0.35)) / 0.32, 0, 1));
+        drawCitationBadge(ctx, rx + 72 + w2, p.y + 56 + dy, p.cite, p.cite === activeCite, bp);
+        ctx.restore();
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 5: Macro Citation [2] Hover & Verifiable Source Proof Drawer (14.87 - 17.85s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 5) {
+      drawEditorialBackdrop(ctx, 'paper');
+      drawTopBar(ctx, '04 / INLINE VERIFICATION', 'CLICK ANY CITATION · READ THE PRIMARY SOURCE');
+
+      const hoverP = easeOutCubic(clamp((lt - 0.55) / 0.45, 0, 1));
+      const drawerP = easeOutExpo(clamp((lt - 0.85) / 0.55, 0, 1));
+
+      // Left zoomed editorial excerpt card
+      const ex = 112, ey = 216, ew = 920, eh = 640;
+      ctx.save();
+      ctx.shadowColor = 'rgba(19, 52, 59, 0.08)';
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 12;
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(ctx, ex, ey, ew, eh, 24);
+      ctx.fill();
+      resetShadow(ctx);
+      ctx.strokeStyle = C.hairline;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = C.muted;
+      ctx.font = `600 15px ${MONO}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText('SYNTHESIS EXCERPT  ·  PARAGRAPH 02', ex + 48, ey + 46);
+
+      // Highlighted verified sentence background in soft teal mist!
+      if (hoverP > 0.02) {
+        ctx.fillStyle = `rgba(32, 128, 141, ${0.13 * hoverP})`;
+        roundRect(ctx, ex + 38, ey + 152, ew - 76, 174, 14);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = C.ink;
+      ctx.font = `400 35px ${SERIF}`;
+      ctx.fillText('Replacing flammable liquid electrolytes', ex + 52, ey + 172);
+      ctx.fillText('with ceramic sulfide separators cuts', ex + 52, ey + 224);
+      ctx.fillText('thermal runaway risk by 94%.', ex + 52, ey + 276);
+      // Giant crisp [2] pill right after sentence
+      const b2x = ex + 548, b2y = ey + 294;
+      drawCitationBadge(ctx, b2x, b2y, 2, hoverP > 0.4, 1.35 + hoverP * 0.12);
+
+      ctx.fillStyle = C.muted;
+      ctx.font = `400 24px ${SANS}`;
+      ctx.fillText('Independent cycling tests confirm 1,200+ fast-charge', ex + 52, ey + 388);
+      ctx.fillText('cycles at 4C discharge rates under flight altitude loads.', ex + 52, ey + 428);
+
+      // Bottom trust bar
+      ctx.fillStyle = C.tealSoft;
+      roundRect(ctx, ex + 48, ey + 526, ew - 96, 62, 14);
+      ctx.fill();
+      ctx.fillStyle = C.teal;
+      ctx.font = `700 16px ${MONO}`;
+      ctx.textBaseline = 'middle';
+      ctx.fillText('✓  DIRECT QUOTE VERIFIED AGAINST PRIMARY PDF', ex + 74, ey + 558);
+      ctx.restore();
+
+      // Right floating Source Proof Drawer sliding out cleanly!
+      if (drawerP > 0.01) {
+        const dx = lerp(1140, 1086, drawerP), dy = 216, dw = 720, dh = 640;
+        ctx.save();
+        ctx.globalAlpha = drawerP;
+        ctx.shadowColor = 'rgba(19, 52, 59, 0.14)';
+        ctx.shadowBlur = 34;
+        ctx.shadowOffsetY = 14;
+        ctx.fillStyle = C.abyss;
+        roundRect(ctx, dx, dy, dw, dh, 24);
+        ctx.fill();
+        resetShadow(ctx);
+
+        ctx.fillStyle = '#56C3D0';
+        ctx.font = `700 15px ${MONO}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText('SOURCE [2]  ·  NATURE ENERGY  ·  VOL. 11', dx + 46, dy + 48);
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `400 34px ${SERIF}`;
+        ctx.fillText('Sulfide Solid-State Electrolytes', dx + 46, dy + 98);
+        ctx.fillText('for High-Altitude Propulsion', dx + 46, dy + 142);
+
+        // Warm amber left quote border (refined editorial highlight!)
+        ctx.fillStyle = C.amber;
+        roundRect(ctx, dx + 46, dy + 228, 5, 210, 3);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(251,250,248,0.88)';
+        ctx.font = `italic 400 25px ${SERIF}`;
+        ctx.fillText('“Across 48 nail-penetration and altitude', dx + 74, dy + 236);
+        ctx.fillText('chamber trials, Li6PS5Cl solid cells reduced', dx + 74, dy + 278);
+        ctx.fillText('exothermic runaway events by 94.2% while', dx + 74, dy + 320);
+        ctx.fillText('retaining 86% capacity after 1,240 cycles.”', dx + 74, dy + 362);
+
+        ctx.fillStyle = 'rgba(251,250,248,0.55)';
+        ctx.font = `500 15px ${MONO}`;
+        ctx.fillText('PAGE 14  ·  FIG. 4B  ·  DOI: 10.1038/S41560-026', dx + 74, dy + 422);
+
+        // Match confidence meter
+        ctx.fillStyle = 'rgba(255,255,255,0.08)';
+        roundRect(ctx, dx + 46, dy + 520, dw - 92, 66, 14);
+        ctx.fill();
+        ctx.fillStyle = '#5EEAD4';
+        ctx.font = `700 18px ${MONO}`;
+        ctx.textBaseline = 'middle';
+        ctx.fillText('GROUNDING SCORE: 99.4% EXACT', dx + 74, dy + 554);
+        ctx.restore();
+      }
+
+      // Smooth cursor hovering over citation [2]
+      const cp = easeInOutCubic(clamp(lt / 0.72, 0, 1));
+      drawCursor(ctx, lerp(ex + 220, b2x + 8, cp), lerp(ey + 490, b2y + 8, cp), lt > 0.72 && lt < 0.92 ? 1 : 0);
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 6: Deep Abyssal Teal Editorial Statement Interlude (17.85 - 19.83s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 6) {
+      drawEditorialBackdrop(ctx, 'abyss');
+      const pIn = easeOutCubic(clamp(lt / 0.55, 0, 1));
+      drawPerplexityMark(ctx, W / 2, 336, 78 * (1 + Math.sin(lt * 2.5) * 0.025), '#56C3D0', 1.0, 0);
+
+      ctx.save();
+      ctx.globalAlpha = pIn;
+      ctx.fillStyle = 'rgba(251,250,248,0.62)';
+      ctx.font = `400 76px ${SERIF}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Not ten blue links.', W / 2, 488 + (1 - pIn) * 20);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `italic 400 102px ${SERIF}`;
+      ctx.fillText('One verified truth.', W / 2, 608 + (1 - pIn) * 26);
+      ctx.restore();
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 7: Structured Comparison Table + Projection Chart (19.83 - 23.80s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 7) {
+      drawEditorialBackdrop(ctx, 'paper');
+      drawTopBar(ctx, '05 / STRUCTURED SYNTHESIS', 'LIVE TABLES & CITED FORECASTS');
+
+      // Left Card: Crisp Swiss Editorial Comparison Table
+      const tx = 94, ty = 152, tw = 852, th = 810;
+      ctx.save();
+      ctx.shadowColor = 'rgba(19, 52, 59, 0.07)';
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 10;
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(ctx, tx, ty, tw, th, 22);
+      ctx.fill();
+      resetShadow(ctx);
+      ctx.strokeStyle = C.hairline;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      ctx.fillStyle = C.teal;
+      ctx.font = `700 15px ${MONO}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText('BENCHMARK MATRIX  ·  AVIATION PACKS', tx + 44, ty + 42);
+      ctx.fillStyle = C.ink;
+      ctx.font = `400 38px ${SERIF}`;
+      ctx.fillText('Cell Chemistry Comparison', tx + 44, ty + 74);
+
+      const cols = [tx + 44, tx + 328, tx + 516, tx + 686];
+      const headers = ['CHEMISTRY', 'DENSITY', '10–80%', 'RANGE'];
+      ctx.fillStyle = C.muted;
+      ctx.font = `700 14px ${MONO}`;
+      headers.forEach((h, i) => ctx.fillText(h, cols[i], ty + 164));
+      ctx.strokeStyle = C.hairline;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(tx + 44, ty + 196); ctx.lineTo(tx + tw - 44, ty + 196); ctx.stroke();
+
+      const rows = [
+        { name: 'NMC 811 Li-Ion',      den: '275 Wh/kg', chg: '28 min', rng: '340 km',  hi: false },
+        { name: 'Silicon-Anode Semi',  den: '380 Wh/kg', chg: '16 min', rng: '620 km',  hi: false },
+        { name: 'Sulfide Solid-State', den: '510 Wh/kg', chg: '9 min',  rng: '1,040 km', hi: true  },
+        { name: 'Li-Metal Aviation',   den: '620 Wh/kg', chg: '11 min', rng: '1,420 km', hi: false },
+      ];
+      rows.forEach((r, i) => {
+        const rp = easeOutCubic(clamp((lt - (0.25 + i * 0.28)) / 0.45, 0, 1));
+        if (rp <= 0.01) return;
+        const ry = ty + 228 + i * 124;
+        ctx.save();
+        ctx.globalAlpha = rp;
+        if (r.hi) {
+          ctx.fillStyle = C.tealSoft;
+          roundRect(ctx, tx + 28, ry - 18, tw - 56, 94, 14);
+          ctx.fill();
+          ctx.strokeStyle = C.tealBorder;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+        ctx.fillStyle = r.hi ? C.abyss : C.ink;
+        ctx.font = r.hi ? `700 22px ${SANS}` : `500 21px ${SANS}`;
+        ctx.textBaseline = 'middle';
+        ctx.fillText(r.name, cols[0], ry + 26);
+        ctx.font = `700 21px ${MONO}`;
+        ctx.fillStyle = r.hi ? C.teal : C.inkBody;
+        ctx.fillText(r.den, cols[1], ry + 26);
+        ctx.fillText(r.chg, cols[2], ry + 26);
+        ctx.fillText(r.rng, cols[3], ry + 26);
+        if (!r.hi && i < 3) {
+          ctx.strokeStyle = C.hairline; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(tx + 44, ry + 86); ctx.lineTo(tx + tw - 44, ry + 86); ctx.stroke();
+        }
+        ctx.restore();
+      });
+      ctx.restore();
+
+      // Right Card: Live Teal Editorial Projection Chart (2025 -> 2035)
+      const cx = 982, cy = 152, cw = 844, ch = 810;
+      ctx.save();
+      ctx.shadowColor = 'rgba(19, 52, 59, 0.07)';
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 10;
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(ctx, cx, cy, cw, ch, 22);
+      ctx.fill();
+      resetShadow(ctx);
+      ctx.strokeStyle = C.hairline;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      ctx.fillStyle = C.teal;
+      ctx.font = `700 15px ${MONO}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText('TRAJECTORY  ·  IEA + NATURE CONSENSUS', cx + 44, cy + 42);
+      ctx.fillStyle = C.ink;
+      ctx.font = `400 38px ${SERIF}`;
+      ctx.fillText('Pack Energy Density (Wh/kg)', cx + 44, cy + 74);
+
+      const gx0 = cx + 84, gy0 = cy + 210, gw = cw - 144, gh = 430;
+      // Clean horizontal gridlines
+      for (let g = 0; g <= 4; g++) {
+        const y = gy0 + (g / 4) * gh;
+        const val = 600 - g * 100;
+        ctx.strokeStyle = C.hairline;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(gx0, y); ctx.lineTo(gx0 + gw, y); ctx.stroke();
+        ctx.fillStyle = C.muted;
+        ctx.font = `600 14px ${MONO}`;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(val), gx0 - 16, y);
+      }
+      // X-axis years
+      ['2025', '2027', '2029', '2031', '2033', '2035'].forEach((yr, i) => {
+        const x = gx0 + (i / 5) * gw;
+        ctx.fillStyle = C.muted;
+        ctx.textAlign = 'center';
+        ctx.fillText(yr, x, gy0 + gh + 32);
+      });
+
+      // Smooth animated curve draw
+      const curveP = easeOutCubic(clamp((lt - 0.35) / 1.9, 0, 1));
+      const pts = [
+        [0.0, 275], [0.2, 320], [0.4, 385], [0.6, 455], [0.8, 520], [1.0, 585]
+      ].map(([ux, val]) => [gx0 + ux * gw, gy0 + ((600 - val) / 400) * gh]);
+
+      // Area fill under curve (generous horizontal padding so 2025 & 2035 dots never clip!)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(gx0 - 16, gy0 - 46, (gw + 32) * curveP, gh + 66);
+      ctx.clip();
+
+      const ag = ctx.createLinearGradient(0, gy0, 0, gy0 + gh);
+      ag.addColorStop(0, 'rgba(32, 128, 141, 0.24)');
+      ag.addColorStop(1, 'rgba(32, 128, 141, 0.0)');
+      ctx.fillStyle = ag;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], gy0 + gh);
+      pts.forEach(([px, py]) => ctx.lineTo(px, py));
+      ctx.lineTo(pts[pts.length - 1][0], gy0 + gh);
+      ctx.closePath();
+      ctx.fill();
+
+      // Main teal trajectory line
+      ctx.strokeStyle = C.teal;
+      ctx.lineWidth = 4.5;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      pts.forEach(([px, py], i) => i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py));
+      ctx.stroke();
+
+      // 500 Wh/kg aviation threshold dashed amber line
+      const y500 = gy0 + ((600 - 500) / 400) * gh;
+      ctx.strokeStyle = C.amber;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 6]);
+      ctx.beginPath(); ctx.moveTo(gx0, y500); ctx.lineTo(gx0 + gw, y500); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = C.amber;
+      ctx.font = `700 14px ${MONO}`;
+      ctx.textAlign = 'left';
+      ctx.fillText('500 Wh/kg AVIATION THRESHOLD', gx0 + 12, y500 - 16);
+
+      // Node dots + inline citation callout on 2035 endpoint
+      pts.forEach(([px, py], i) => {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = C.teal;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        if (i === 5) {
+          drawCitationBadge(ctx, px - 24, py - 28, 3, true, 1.0);
+        }
+      });
+      ctx.restore();
+
+      // Bottom KPI takeaway pill
+      ctx.fillStyle = C.paperMuted;
+      roundRect(ctx, cx + 44, cy + 706, cw - 88, 62, 14);
+      ctx.fill();
+      ctx.fillStyle = C.ink;
+      ctx.font = `600 18px ${SANS}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('2035 Projected Fleet Impact:', cx + 68, cy + 738);
+      ctx.fillStyle = C.teal;
+      ctx.font = `700 20px ${MONO}`;
+      ctx.textAlign = 'right';
+      ctx.fillText('-38% SEAT-MILE COST  [1][3]', cx + cw - 68, cy + 738);
+      ctx.restore();
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 8: 3D Spatial Knowledge Graph Constellation (23.80 - 27.76s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 8) {
+      drawEditorialBackdrop(ctx, 'abyss');
+      drawTopBar(ctx, '06 / REAL-TIME KNOWLEDGE GRAPH', 'LIVE WEB · ACADEMIC · PATENTS · FILINGS', true);
+
+      const cx = W / 2, cy = H / 2 + 24;
+      // Subtle architectural concentric orbital rings (Studio Freight Comet precision!)
+      ctx.save();
+      [180, 320, 460].forEach((r, idx) => {
+        ctx.strokeStyle = idx === 1 ? 'rgba(86, 195, 208, 0.22)' : 'rgba(251, 250, 248, 0.08)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.ellipse(cx, cy, r * 1.45, r * 0.78, 0, 0, Math.PI * 2); ctx.stroke();
+      });
+
+      const nodes = [
+        { lbl: 'PEER REVIEW',  sub: 'Nature · Science',  ang: -2.65, rad: 430 },
+        { lbl: 'SEC FILINGS',  sub: '10-K · Earnings',   ang: -1.78, rad: 340 },
+        { lbl: 'PATENT INDEX', sub: 'USPTO · EPO',       ang: -0.92, rad: 425 },
+        { lbl: 'LIVE NEWS',    sub: 'Reuters · FT',      ang: -0.18, rad: 455 },
+        { lbl: 'CODE & DOCS',  sub: 'GitHub · ArXiv',    ang:  0.48, rad: 435 },
+        { lbl: 'MACRO DATA',   sub: 'IEA · World Bank',  ang:  1.32, rad: 350 },
+        { lbl: 'CLINICAL DB',  sub: 'PubMed · Trials',   ang:  2.15, rad: 420 },
+        { lbl: 'PRIMARY PDF',  sub: 'Direct Quotes',     ang:  2.88, rad: 450 },
+      ];
+
+      // Draw connecting spokes & inward traveling light pulses
+      nodes.forEach((n, i) => {
+        const a = n.ang + lt * 0.09;
+        const nx = cx + Math.cos(a) * n.rad * 1.38;
+        const ny = cy + Math.sin(a) * n.rad * 0.76;
+
+        ctx.strokeStyle = 'rgba(86, 195, 208, 0.26)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(nx, ny); ctx.stroke();
+
+        // Traveling signal dot moving from source -> central Perplexity Prism!
+        const pU = 1.0 - ((t * 0.85 + i * 0.17) % 1.0);
+        const px = lerp(cx, nx, pU), py = lerp(cy, ny, pU);
+        ctx.fillStyle = '#5EEAD4';
+        ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+
+        // Node glass card
+        const nw = 196, nh = 64;
+        ctx.fillStyle = 'rgba(13, 37, 43, 0.90)';
+        roundRect(ctx, nx - nw / 2, ny - nh / 2, nw, nh, 12);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(86, 195, 208, 0.42)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `700 14px ${MONO}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(n.lbl, nx, ny - 10);
+        ctx.fillStyle = 'rgba(251, 250, 248, 0.60)';
+        ctx.font = `500 13px ${SANS}`;
+        ctx.fillText(n.sub, nx, ny + 12);
+      });
+
+      // Central luminous Perplexity Prism Core
+      const glow = ctx.createRadialGradient(cx, cy, 12, cx, cy, 150);
+      glow.addColorStop(0, 'rgba(42, 160, 175, 0.42)');
+      glow.addColorStop(1, 'rgba(42, 160, 175, 0.0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(cx, cy, 150, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = C.abyssDeep;
+      ctx.beginPath(); ctx.arc(cx, cy, 66, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#56C3D0';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      drawPerplexityMark(ctx, cx, cy, 74 * (1 + Math.sin(t * 2.4) * 0.03), '#FFFFFF', 1.0, 0);
+      ctx.restore();
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 9: 4.0s Continuous "Stargazing" Parabolic Orbit-to-Editorial Glide (27.76 - 31.73s)
+    // Authentic Studio Freight x Perplexity: ZERO strobe — patient parabolic vector morphing
+    // from deep cosmic abstraction directly into grounded editorial Deep Research!
+    // -----------------------------------------------------------------------
+    else if (shot.id === 9) {
+      // Phase 1 (u: 0 -> 0.48): Deep Abyssal Teal "stargazing" horizon with parabolic curves
+      // Phase 2 (u: 0.35 -> 0.85): Editorial paper panel glides seamlessly from right along parabolic arc
+      const splitP = easeInOutCubic(clamp((u - 0.16) / 0.44, 0, 1));
+      const splitX = lerp(W + 60, W * 0.46, splitP);
+
+      // Left / Full Abyssal Deep Space canvas
+      drawEditorialBackdrop(ctx, 'abyss');
+
+      // Delicate drifting starfield (2001: A Space Odyssey restraint — fine optical pinpoints)
+      ctx.save();
+      for (let i = 0; i < 64; i++) {
+        const sx = ((i * 197.3 + lt * (6 + (i % 4) * 3)) % W);
+        const sy = ((i * 113.7 + Math.sin(i) * 40) % H + H) % H;
+        const alpha = 0.14 + 0.22 * Math.sin(t * 1.4 + i);
+        ctx.fillStyle = `rgba(251, 250, 248, ${alpha})`;
+        ctx.beginPath(); ctx.arc(sx, sy, (i % 5 === 0) ? 1.8 : 1.1, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Sweeping Parabolic Orbital Arcs (Studio Freight's exact vector track motif!)
+      const arcShift = easeOutCubic(u) * 260;
+      for (let a = 0; a < 4; a++) {
+        ctx.strokeStyle = a === 1 ? 'rgba(86, 195, 208, 0.38)' : 'rgba(251, 250, 248, 0.11)';
+        ctx.lineWidth = a === 1 ? 1.8 : 1.1;
+        ctx.beginPath();
+        const oy = 160 + a * 190 - arcShift * 0.25;
+        ctx.moveTo(-60, oy + 240);
+        ctx.quadraticCurveTo(W * 0.38, oy - 160, W + 60, oy + 140);
+        ctx.stroke();
+      }
+      // Single glowing orbital comet node gliding patiently along main parabola
+      const cU = clamp(u * 1.15, 0, 1);
+      const omt = 1 - cU;
+      const p0x = -60, p0y = 590 - arcShift * 0.25;
+      const p1x = W * 0.38, p1y = 190 - arcShift * 0.25;
+      const p2x = W + 60, p2y = 490 - arcShift * 0.25;
+      const orbX = omt * omt * p0x + 2 * omt * cU * p1x + cU * cU * p2x;
+      const orbY = omt * omt * p0y + 2 * omt * cU * p1y + cU * cU * p2y;
+      const cg = ctx.createRadialGradient(orbX, orbY, 2, orbX, orbY, 34);
+      cg.addColorStop(0, 'rgba(124, 224, 236, 0.95)');
+      cg.addColorStop(1, 'rgba(124, 224, 236, 0.0)');
+      ctx.fillStyle = cg;
+      ctx.beginPath(); ctx.arc(orbX, orbY, 34, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+
+      // Left Poised Editorial Manifesto (patient fade-in, stays calm & legible across the full 4.0s!)
+      const pText = easeOutCubic(clamp((lt - 0.15) / 0.75, 0, 1));
+      ctx.save();
+      ctx.globalAlpha = pText;
+      drawPerplexityMark(ctx, 118, 126, 46, '#56C3D0', 1.0, 0);
+      ctx.fillStyle = '#56C3D0';
+      ctx.font = `700 16px ${MONO}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('DEEP RESEARCH  ·  AUTONOMOUS SYNTHESIS', 162, 126);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `400 84px ${SERIF}`;
+      ctx.textBaseline = 'top';
+      ctx.fillText('Hours of', 96, 286);
+      ctx.fillText('research,', 96, 382);
+      ctx.font = `italic 400 88px ${SERIF}`;
+      ctx.fillStyle = '#7CE0EC';
+      ctx.fillText('in seconds.', 96, 480);
+
+      // 3 crisp KPI counters gliding gently upward
+      const kpis = [
+        ['42', 'SOURCES READ'],
+        ['18s', 'TOTAL LATENCY'],
+        ['100%', 'CITED CLAIMS'],
+      ];
+      const kpiP = easeOutCubic(clamp((lt - 0.85) / 0.75, 0, 1));
+      ctx.globalAlpha = kpiP;
+      kpis.forEach(([val, lbl], i) => {
+        const kx = 96 + i * 246;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `700 44px ${MONO}`;
+        ctx.fillText(val, kx, 756 + (1 - kpiP) * 16);
+        ctx.fillStyle = 'rgba(251,250,248,0.60)';
+        ctx.font = `600 13px ${MONO}`;
+        ctx.fillText(lbl, kx, 818 + (1 - kpiP) * 16);
+      });
+      ctx.restore();
+
+      // Right Editorial Briefing glides seamlessly in from the right edge ("Space -> Earth")
+      if (splitP > 0.005) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(splitX, 0, W - splitX, H);
+        ctx.clip();
+
+        ctx.fillStyle = C.paper;
+        ctx.fillRect(splitX, 0, W - splitX, H);
+        // Subtle luminous teal seam line
+        ctx.fillStyle = C.teal;
+        ctx.fillRect(splitX, 0, 3, H);
+
+        const rx = splitX + 82, rw = W * 0.54 - 164;
+        const scrollY = lerp(18, -68, easeInOutCubic(clamp((u - 0.32) / 0.68, 0, 1)));
+        ctx.translate(0, scrollY);
+
+        ctx.fillStyle = C.teal;
+        ctx.font = `700 15px ${MONO}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText('EXECUTIVE BRIEFING  ·  GENERATED 2026', rx, 114);
+        ctx.fillStyle = C.ink;
+        ctx.font = `400 44px ${SERIF}`;
+        ctx.fillText('Global Solid-State Aviation Outlook', rx, 154);
+
+        const blocks = [
+          { h: '01 · Cell Architecture Breakthrough', b1: 'Sulfide solid electrolytes now clear 510 Wh/kg at pouch scale,', b2: 'eliminating liquid thermal propagation in regional flight packs.', c: 1 },
+          { h: '02 · Certification & Safety Margins', b1: 'FAA Part 23 special conditions establish drop-in qualification', b2: 'for commuter fleets across 400–1,000 km commercial corridors.', c: 2 },
+          { h: '03 · Economic Inflection by 2035',   b1: 'Manufacturing yields cross $92/kWh at gigafactory volume,', b2: 'lowering direct energy & maintenance cost per seat-mile 38%.', c: 3 },
+        ];
+        blocks.forEach((b, i) => {
+          const by = 266 + i * 244;
+          ctx.fillStyle = '#FFFFFF';
+          roundRect(ctx, rx, by, rw, 206, 18);
+          ctx.fill();
+          ctx.strokeStyle = C.hairline;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
+          ctx.fillStyle = C.teal;
+          ctx.font = `700 16px ${MONO}`;
+          ctx.fillText(b.h, rx + 34, by + 32);
+          ctx.fillStyle = C.inkBody;
+          ctx.font = `400 23px ${SANS}`;
+          ctx.fillText(b.b1, rx + 34, by + 80);
+          ctx.fillText(b.b2, rx + 34, by + 116);
+          drawCitationBadge(ctx, rx + 54, by + 168, b.c, true, 0.92);
+          ctx.fillStyle = C.emerald;
+          ctx.font = `600 14px ${MONO}`;
+          ctx.fillText('✓ VERIFIED PRIMARY SOURCE', rx + 84, by + 161);
+        });
+        ctx.restore();
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 10: Continuous Parabolic Multi-Domain Panorama (31.73 - 35.70s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 10) {
+      drawEditorialBackdrop(ctx, 'paper');
+      drawTopBar(ctx, '07 / ONE ENGINE · EVERY DOMAIN', 'FINANCE · DEEP RESEARCH · DISCOVER');
+
+      // Sweeping teal parabolic guide arc threading behind all three editorial workspaces!
+      ctx.save();
+      ctx.strokeStyle = 'rgba(32, 128, 141, 0.24)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 720);
+      ctx.quadraticCurveTo(W * 0.5, 190, W, 680);
+      ctx.stroke();
+      ctx.restore();
+
+      const fan = easeOutCubic(clamp(lt / 0.85, 0, 1));
+      const drift = lerp(-18, 18, easeInOutCubic(u));
+      const drawWorkspaceCard = (x, y, w, h, rot, tag, title, mode) => {
+        ctx.save();
+        ctx.translate(x + drift * (mode === 'center' ? 0.5 : 1.0), y);
+        ctx.rotate(rot);
+        ctx.shadowColor = 'rgba(19, 52, 59, 0.13)';
+        ctx.shadowBlur = 32;
+        ctx.shadowOffsetY = 16;
+        ctx.fillStyle = mode === 'center' ? '#FFFFFF' : '#FDFCFA';
+        roundRect(ctx, -w / 2, -h / 2, w, h, 22);
+        ctx.fill();
+        resetShadow(ctx);
+        ctx.strokeStyle = mode === 'center' ? C.teal : C.hairline;
+        ctx.lineWidth = mode === 'center' ? 2.2 : 1.4;
+        ctx.stroke();
+
+        ctx.fillStyle = C.tealSoft;
+        roundRect(ctx, -w / 2 + 28, -h / 2 + 28, 174, 34, 17);
+        ctx.fill();
+        ctx.fillStyle = C.teal;
+        ctx.font = `700 13px ${MONO}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tag, -w / 2 + 115, -h / 2 + 45);
+
+        ctx.fillStyle = C.ink;
+        ctx.font = `400 ${mode === 'center' ? 36 : 28}px ${SERIF}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(title, -w / 2 + 28, -h / 2 + 86);
+
+        if (mode === 'left') {
+          ctx.fillStyle = C.emerald;
+          ctx.font = `700 40px ${MONO}`;
+          ctx.fillText('+18.4%', -w / 2 + 28, -h / 2 + 150);
+          ctx.fillStyle = C.muted;
+          ctx.font = `500 15px ${SANS}`;
+          ctx.fillText('Q3 Revenue Guidance · Cited SEC 10-Q', -w / 2 + 28, -h / 2 + 206);
+          ctx.strokeStyle = C.teal;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          for (let i = 0; i <= 10; i++) {
+            const sx = -w / 2 + 28 + (i / 10) * (w - 56);
+            const sy = 140 - i * 14 - Math.sin(i * 1.1 + t * 2) * 14;
+            i === 0 ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy);
+          }
+          ctx.stroke();
+          drawCitationBadge(ctx, -w / 2 + 44, h / 2 - 48, 1, true, 0.9);
+          ctx.fillStyle = C.muted; ctx.font = `600 14px ${MONO}`;
+          ctx.fillText('SEC.GOV · VERIFIED', -w / 2 + 72, h / 2 - 55);
+        } else if (mode === 'right') {
+          ctx.fillStyle = C.abyss;
+          roundRect(ctx, -w / 2 + 28, -h / 2 + 152, w - 56, 210, 14);
+          ctx.fill();
+          drawPerplexityMark(ctx, 0, -h / 2 + 258, 72 * (1 + Math.sin(t * 2.2) * 0.025), '#56C3D0', 1.0, 0);
+          ctx.fillStyle = C.inkBody;
+          ctx.font = `400 19px ${SANS}`;
+          ctx.fillText('Curated morning briefings from', -w / 2 + 28, 118);
+          ctx.fillText('peer-reviewed journals & labs.', -w / 2 + 28, 148);
+          ctx.fillStyle = C.teal; ctx.font = `700 14px ${MONO}`;
+          ctx.fillText('6 MIN READ  ·  12 SOURCES', -w / 2 + 28, h / 2 - 52);
+        } else {
+          ctx.fillStyle = C.inkBody;
+          ctx.font = `400 22px ${SANS}`;
+          ctx.fillText('500 Wh/kg sulfide solid-state cells unlock', -w / 2 + 28, -h / 2 + 154);
+          ctx.fillText('1,000 km zero-emission regional aviation.', -w / 2 + 28, -h / 2 + 188);
+          drawCitationBadge(ctx, w / 2 - 84, -h / 2 + 198, 1, true, 0.95);
+          drawCitationBadge(ctx, w / 2 - 44, -h / 2 + 198, 2, false, 0.95);
+
+          const bars = [
+            ['Li-Ion', 0.45, '#B8C4C6'],
+            ['Semi-Solid', 0.68, '#68AEB7'],
+            ['Solid-State', 0.94, C.teal],
+          ];
+          bars.forEach(([lbl, v, col], idx) => {
+            const by = -h / 2 + 266 + idx * 66;
+            ctx.fillStyle = C.muted;
+            ctx.font = `600 15px ${MONO}`;
+            ctx.fillText(lbl, -w / 2 + 28, by);
+            ctx.fillStyle = C.paperMuted;
+            roundRect(ctx, -w / 2 + 28, by + 24, w - 56, 20, 6);
+            ctx.fill();
+            ctx.fillStyle = col;
+            roundRect(ctx, -w / 2 + 28, by + 24, (w - 56) * v, 20, 6);
+            ctx.fill();
+          });
+
+          ctx.fillStyle = C.tealSoft;
+          roundRect(ctx, -w / 2 + 28, h / 2 - 96, w - 56, 62, 14);
+          ctx.fill();
+          ctx.fillStyle = C.teal;
+          ctx.font = `700 16px ${MONO}`;
+          ctx.textBaseline = 'middle';
+          ctx.fillText('✓  42 SOURCES CROSS-CHECKED · EXPORT PDF', -w / 2 + 52, h / 2 - 65);
+        }
+        ctx.restore();
+      };
+
+      drawWorkspaceCard(lerp(W * 0.5, 344, fan), H * 0.56, 480, 560, lerp(0, -0.04, fan), 'FINANCE', 'Earnings Synthesis', 'left');
+      drawWorkspaceCard(lerp(W * 0.5, 1576, fan), H * 0.56, 480, 560, lerp(0, 0.04, fan), 'DISCOVER', 'Daily Frontier Digest', 'right');
+      drawWorkspaceCard(W * 0.5, H * 0.52, 620, 640, 0, 'DEEP RESEARCH', 'Solid-State Aviation 2035', 'center');
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 11: Follow-Up Curiosity Thread & Calm Ripple (35.70 - 38.67s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 11) {
+      drawEditorialBackdrop(ctx, 'paper');
+      drawTopBar(ctx, '08 / KEEP EXPLORING', 'CONTINUOUS THREAD CONTEXT');
+
+      const rx = 380, rw = 1160;
+      ctx.fillStyle = C.ink;
+      ctx.font = `400 54px ${SERIF}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText('Every answer opens a deeper question.', rx, 196);
+
+      ctx.fillStyle = C.teal;
+      ctx.font = `700 16px ${MONO}`;
+      ctx.fillText('RELATED FOLLOW-UPS', rx, 304);
+
+      const items = [
+        'Compare Toyota, QuantumScape, and CATL aviation cell timelines',
+        'Simulate 50-seat regional electric routes across Western Europe',
+        'Export this briefing with full BibTeX and DOI citation appendix',
+      ];
+      const clickAt = 1.48;
+      const clicked = lt > clickAt;
+
+      items.forEach((txt, i) => {
+        const ip = easeOutCubic(clamp((lt - i * 0.18) / 0.45, 0, 1));
+        const iy = 362 + i * 134;
+        const isFirst = (i === 0);
+        const hi = isFirst && lt > 1.05;
+        ctx.save();
+        ctx.globalAlpha = ip;
+        ctx.fillStyle = hi ? '#F0F9FA' : '#FFFFFF';
+        roundRect(ctx, rx, iy, rw, 102, 18);
+        ctx.fill();
+        ctx.strokeStyle = hi ? C.teal : C.hairline;
+        ctx.lineWidth = hi ? 2.2 : 1.4;
+        ctx.stroke();
+
+        if (isFirst && clicked) {
+          const rp = clamp((lt - clickAt) / 0.85, 0, 1);
+          ctx.save();
+          roundRect(ctx, rx, iy, rw, 102, 18);
+          ctx.clip();
+          ctx.fillStyle = `rgba(32, 128, 141, ${(1 - rp) * 0.22})`;
+          ctx.beginPath(); ctx.arc(rx + 680, iy + 51, rp * 640, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.fillStyle = hi ? C.abyss : C.inkBody;
+        ctx.font = `${hi ? 600 : 400} 26px ${SANS}`;
+        ctx.textBaseline = 'middle';
+        ctx.fillText(txt, rx + 38, iy + 52);
+
+        ctx.fillStyle = C.teal;
+        ctx.font = `400 34px ${SANS}`;
+        ctx.textAlign = 'right';
+        ctx.fillText(hi && clicked ? '→' : '+', rx + rw - 38, iy + 52);
+        ctx.restore();
+      });
+
+      const cp = easeInOutCubic(clamp((lt - 0.25) / 1.05, 0, 1));
+      drawCursor(ctx, lerp(rx + 960, rx + 680, cp), lerp(820, 416, cp), lt > clickAt && lt < clickAt + 0.22 ? 1 : 0);
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 12: Book-Page Prism Opening & Perplexity Finale (38.67 - 41.67s)
+    // Studio Freight signature: Logo opens smoothly like turning to a fresh page!
+    // -----------------------------------------------------------------------
+    else {
+      drawEditorialBackdrop(ctx, 'paper');
+      ctx.strokeStyle = C.hairline;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(54, 48, W - 108, H - 96);
+
+      // Subtle parabolic hairline horizon dissolving gracefully
+      const arcFade = 1.0 - easeOutCubic(clamp((lt - 0.75) / 1.1, 0, 1));
+      if (arcFade > 0.01) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(32, 128, 141, ${0.28 * arcFade})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(140, 560);
+        ctx.quadraticCurveTo(W * 0.5, 220, W - 140, 560);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Perplexity Prism smoothly opens outward like a physical book page (0.0 -> 1.0)
+      const bookOpen = easeOutExpo(clamp(lt / 0.95, 0, 1));
+      const wordIn   = easeOutCubic(clamp((lt - 0.78) / 0.80, 0, 1));
+
+      drawPerplexityMark(ctx, W / 2, lerp(440, 376, wordIn), 134, C.teal, 0.12 + 0.88 * bookOpen, 0);
+
+      ctx.save();
+      ctx.globalAlpha = wordIn;
+      ctx.fillStyle = C.ink;
+      ctx.font = `400 132px ${SERIF}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('perplexity', W / 2, 558 + (1 - wordIn) * 18);
+
+      ctx.fillStyle = C.teal;
+      ctx.font = `600 20px ${MONO}`;
+      ctx.fillText('WHERE KNOWLEDGE BEGINS  ·  PERPLEXITY.AI', W / 2, 668 + (1 - wordIn) * 12);
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // WEBGL2 OPTICAL EDITORIAL PAPER MICRO-GRAIN & VIGNETTE PASS
+  // =========================================================================
+  const glCanvas = document.getElementById('glCanvas');
+  const gl = glCanvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
+  const vsSrc = `#version 300 es
+    in vec2 a_pos;
+    out vec2 v_uv;
+    void main() {
+      v_uv = a_pos * 0.5 + 0.5;
+      v_uv.y = 1.0 - v_uv.y;
+      gl_Position = vec4(a_pos, 0.0, 1.0);
+    }`;
+  const fsSrc = `#version 300 es
+    precision highp float;
+    uniform sampler2D u_tex;
+    uniform float u_time;
+    in vec2 v_uv;
+    out vec4 outColor;
+    float hash(vec2 p) {
+      p = fract(p * vec2(127.1, 311.7));
+      p += dot(p, p + 34.5);
+      return fract(p.x * p.y);
+    }
+    void main() {
+      vec3 col = texture(u_tex, v_uv).rgb;
+      vec2 d = (v_uv - 0.5) * vec2(1.10, 1.0);
+      float vig = 1.0 - smoothstep(0.46, 0.98, dot(d, d)) * 0.075;
+      col *= vig;
+      float tStep = floor(u_time * 12.0);
+      float g = (hash(gl_FragCoord.xy + tStep * 13.7) - 0.5) * 0.016;
+      col += g;
+      outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a_pos');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const uTimeLoc = gl.getUniformLocation(prog, 'u_time');
+
+  function renderFrame(frameIdx) {
+    render2D(frameIdx);
+    gl.viewport(0, 0, W, H);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, stage);
+    gl.uniform1f(uTimeLoc, frameIdx / FPS);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  window.__RENDER_FRAME = renderFrame;
+  window.renderFrame = renderFrame;
+  window.setFrame = renderFrame;
+  window.__TOTAL_FRAMES = TOTAL_FRAMES;
+
+  renderFrame(0);
+
+  if (!new URLSearchParams(location.search).get('capture')) {
+    let f = 0;
+    const tick = () => {
+      renderFrame(f);
+      f = (f + 1) % TOTAL_FRAMES;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+})();
+</script>
+</body>
+</html>

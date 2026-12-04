@@ -1,0 +1,1882 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Style 19 — Figma (Figma Config Infinite Canvas & Multiplayer Cursor Film)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #F5F5F5; }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  'use strict';
+
+  const W = 1920, H = 1080, FPS = 60, TOTAL_FRAMES = 2328; // 38.80s @ 60fps
+  const SANS = '"SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif';
+  const MONO = '"SF Mono", "JetBrains Mono", Menlo, monospace';
+
+  // Official Figma Config Palette (calibrated from Config 2025/2026 & Figma Motion!)
+  const C_CANVAS = '#F5F5F5';
+  const C_CREAM  = '#F3EFE6';
+  const C_INK    = '#111111';
+  const C_BLUE   = '#0D99FF';
+  const C_GREEN  = '#0ACF83';
+  const C_CORAL  = '#F24E1E';
+  const C_PEACH  = '#FF7262';
+  const C_PURPLE = '#A259FF';
+  const C_VIOLET = '#5B21FF';
+  const C_LEMON  = '#FFF066';
+  const C_SAGE   = '#89B8A0';
+  const C_PINK   = '#FF3399';
+  const C_DARK   = '#18181D';
+
+  // Shot Timestamps (Locked to 127.2 BPM F-Major Audio Landmarks!)
+  const S1  = 0.00;  // Blank Canvas Ignition & Live Frame Drag
+  const S2  = 2.80;  // Multiplayer Invasion (5 Cursors + Smart Guides)
+  const S3  = 5.20;  // Config Burst #1 (Electric Violet: Multiplayer by design.)
+  const S4  = 7.50;  // FIRST DROP (-15.1dB): Auto-Layout Spring Snap & Responsive Reflow
+  const S5  = 10.80; // Component Variants & Design System Matrix
+  const S6  = 13.40; // Config Burst #2 (Pitch Black + Geometric Pop Stickers: From static to alive.)
+  const S7  = 14.80; // Official Figma Motion: Bezier Curve Popover & Keyframe Timeline
+  const S8  = 18.40; // Live Comment Pins & Instant Team Resolution
+  const S9  = 21.40; // Config Burst #3 (Figma Mint: Design meets code.)
+  const S10 = 22.80; // BRIDGE BREATH: </> Dev Mode Green Inspection & Live CSS/Tailwind
+  const S11 = 25.40; // PEAK DROP (-14.6dB!!): Bird's-Eye Infinite Canvas Pull-Out (20 Artboards + 12 Cursors)
+  const S12 = 28.60; // 4-Beat Config Poster Strobe (DRAW / LAYOUT / ANIMATE / SHIP)
+  const S13 = 31.40; // 5 Cursors Assemble FORMA. Geometric Emblem
+  const S14 = 34.30; // Monumental Brand Lockup (FORMA.)
+  const S15 = 37.45; // Final Chord Hit (37.50s) Share Sparkle & Natural Decay -> 38.80s
+
+  // Deterministic Math Helpers
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+  const easeOutCubic = x => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
+  const easeOutExpo = x => x >= 1 ? 1 : 1 - Math.pow(2, -10 * clamp(x, 0, 1));
+  const easeInOutCubic = x => { const t = clamp(x, 0, 1); return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2; };
+  const easeOutBack = x => { const t = clamp(x, 0, 1), c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+
+  // =========================================================================
+  // 1. HIGH-RESOLUTION 2D INFINITE CANVAS ENGINE (1920x1080)
+  // =========================================================================
+  const ui = document.createElement('canvas');
+  ui.width = W; ui.height = H;
+  const ctx = ui.getContext('2d');
+
+  function resetShadow() {
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+  }
+
+  function roundRect(x, y, w, h, r) {
+    const rr = Math.min(r, Math.abs(w) * 0.5, Math.abs(h) * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  // Infinite Architectural Dot-Grid Backdrop (True Figma Canvas!)
+  function drawDotCanvas(bg = C_CANVAS, dotCol = 'rgba(0,0,0,0.12)', step = 32, ox = 0, oy = 0) {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = dotCol;
+    const sx = ((ox % step) + step) % step;
+    const sy = ((oy % step) + step) % step;
+    for (let x = sx; x < W; x += step) {
+      for (let y = sy; y < H; y += step) {
+        ctx.fillRect(x - 1, y - 1, 2, 2);
+      }
+    }
+  }
+
+  // Signature Figma Blue Selection Bounding Box + 4 White Square Handles + Dimension Pill!
+  function drawSelectionBox(x, y, w, h, label = '', dimText = '', col = C_BLUE, showHandles = true) {
+    ctx.save();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.2;
+    ctx.strokeRect(x, y, w, h);
+
+    if (label) {
+      ctx.fillStyle = col;
+      ctx.font = `600 15px ${SANS}`;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+      ctx.fillText(label, x, y - 10);
+    }
+
+    if (showHandles) {
+      const hs = 11;
+      const pts = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]];
+      for (const [px, py] of pts) {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(px - hs * 0.5, py - hs * 0.5, hs, hs);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px - hs * 0.5, py - hs * 0.5, hs, hs);
+      }
+    }
+
+    if (dimText) {
+      ctx.font = `600 14px ${MONO}`;
+      const tw = ctx.measureText(dimText).width + 22;
+      const bx = x + w * 0.5 - tw * 0.5;
+      const by = y + h + 14;
+      roundRect(bx, by, tw, 28, 6);
+      ctx.fillStyle = col; ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(dimText, x + w * 0.5, by + 14.5);
+    }
+    ctx.restore();
+  }
+
+  // Signature Figma Red Smart-Guide Spacing Measurement Line (e.g., 24)
+  function drawSmartGuideH(x1, x2, y, label, col = C_CORAL) {
+    ctx.save();
+    ctx.strokeStyle = col; ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(x1, y); ctx.lineTo(x2, y);
+    ctx.moveTo(x1, y - 7); ctx.lineTo(x1, y + 7);
+    ctx.moveTo(x2, y - 7); ctx.lineTo(x2, y + 7);
+    ctx.stroke();
+    const mx = (x1 + x2) * 0.5;
+    roundRect(mx - 19, y - 28, 38, 22, 5);
+    ctx.fillStyle = col; ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 13px ${MONO}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, mx, y - 16.5);
+    ctx.restore();
+  }
+
+  function drawSmartGuideV(x, y1, y2, label, col = C_CORAL) {
+    ctx.save();
+    ctx.strokeStyle = col; ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(x, y1); ctx.lineTo(x, y2);
+    ctx.moveTo(x - 7, y1); ctx.lineTo(x + 7, y1);
+    ctx.moveTo(x - 7, y2); ctx.lineTo(x + 7, y2);
+    ctx.stroke();
+    const my = (y1 + y2) * 0.5;
+    roundRect(x + 10, my - 11, 38, 22, 5);
+    ctx.fillStyle = col; ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 13px ${MONO}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, x + 29, my + 0.5);
+    ctx.restore();
+  }
+
+  // Iconic Figma Multiplayer Vector Cursor + Colored Name Pill + Optional Live Chat Bubble!
+  function drawMultiplayerCursor(x, y, name, col, chat = '', scale = 1.0, clickAmt = 0.0) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale * (1.0 - clickAmt * 0.12), scale * (1.0 - clickAmt * 0.12));
+
+    // Drop shadow for physical floating depth
+    ctx.shadowColor = 'rgba(0,0,0,0.22)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 5;
+
+    // Crisp vector arrow pointer (official Figma cursor geometry!)
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, 29);
+    ctx.lineTo(8.5, 22.5);
+    ctx.lineTo(14.5, 34);
+    ctx.lineTo(19, 31.5);
+    ctx.lineTo(13, 20.5);
+    ctx.lineTo(23.5, 20.5);
+    ctx.closePath();
+    ctx.fillStyle = col; ctx.fill();
+    ctx.lineWidth = 2.4; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
+
+    // Colored multiplayer name badge (pill) right below pointer tip (auto-flips left near right edge!)
+    ctx.font = `700 15px ${SANS}`;
+    const nw = ctx.measureText(name).width + 24;
+    ctx.font = `600 15px ${SANS}`;
+    const cw = chat ? (ctx.measureText(chat).width + 28) : 0;
+    const maxW = Math.max(nw, cw);
+    const flipLeft = (x + (16 + maxW) * scale) > (W - 20);
+    const px = flipLeft ? (-nw - 8) : 16;
+    const py = 26;
+    roundRect(px, py, nw, 30, 8);
+    ctx.fillStyle = col; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.5; ctx.stroke();
+    resetShadow();
+
+    ctx.fillStyle = (col === C_LEMON) ? '#111111' : '#FFFFFF';
+    ctx.font = `700 15px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(name, px + nw * 0.5, py + 15.5);
+
+    // Optional Cursor Chat bubble (Signature Figma multiplayer feature!)
+    if (chat) {
+      ctx.font = `600 15px ${SANS}`;
+      const cpx = flipLeft ? (-cw - 8) : 16;
+      ctx.shadowColor = 'rgba(0,0,0,0.16)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 6;
+      roundRect(cpx, py + 36, cw, 34, 17);
+      ctx.fillStyle = col; ctx.fill();
+      resetShadow();
+      ctx.fillStyle = (col === C_LEMON) ? '#111111' : '#FFFFFF';
+      ctx.textAlign = 'left';
+      ctx.fillText(chat, cpx + 14, py + 53.5);
+    }
+    ctx.restore();
+  }
+
+  // Tactile Expanding Click-Ring Ripple for instant visual feedback on every cursor click!
+  function drawClickRipple(x, y, age, col = C_BLUE) {
+    if (age < 0 || age > 0.36) return;
+    const p = clamp(age / 0.36, 0, 1);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, lerp(8, 38, easeOutCubic(p)), 0, Math.PI * 2);
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = (1.0 - p) * 0.85;
+    ctx.lineWidth = lerp(3.5, 1.0, p);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Official Figma UI3 Floating Bottom Toolbar Pill (calibrated from thumb_l3HuAYXyOTo.jpg!)
+  function drawUI3Toolbar(activeIdx = 0, dark = false, devActive = false) {
+    const bw = 540, bh = 62, bx = (W - bw) * 0.5, by = H - 86;
+    ctx.save();
+    ctx.shadowColor = dark ? 'rgba(0,0,0,0.45)' : 'rgba(0,0,0,0.14)';
+    ctx.shadowBlur = 28; ctx.shadowOffsetY = 10;
+    roundRect(bx, by, bw, bh, 18);
+    ctx.fillStyle = dark ? '#222228' : '#FFFFFF'; ctx.fill();
+    ctx.strokeStyle = dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)';
+    ctx.lineWidth = 1.5; ctx.stroke();
+    resetShadow();
+
+    const tools = ['↖', '#', '□', '✒', 'T', '💬', '✦', '</>'];
+    for (let i = 0; i < tools.length; i++) {
+      const tx = bx + 16 + i * 64;
+      const ty = by + 9;
+      const isAct = (i === activeIdx) || (devActive && i === 7);
+      if (isAct) {
+        roundRect(tx, ty, 48, 44, 11);
+        ctx.fillStyle = (i === 7 && devActive) ? C_GREEN : C_BLUE;
+        ctx.fill();
+      }
+      ctx.fillStyle = isAct ? '#FFFFFF' : (dark ? 'rgba(255,255,255,0.75)' : '#2B2B30');
+      ctx.font = (i === 7) ? `700 17px ${MONO}` : `600 22px ${SANS}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(tools[i], tx + 24, ty + 23);
+    }
+    ctx.restore();
+  }
+
+  // Top-left minimal canvas file header & top-right multiplayer avatar stack + Share pill
+  function drawUI3TopBar(fileName = 'Figma / Design System v3', dark = false, sharePulse = 0) {
+    ctx.save();
+    // Left pill (generous width for longer canvas status titles!)
+    roundRect(36, 28, 376, 48, 14);
+    ctx.fillStyle = dark ? 'rgba(34,34,40,0.92)' : 'rgba(255,255,255,0.94)'; ctx.fill();
+    ctx.strokeStyle = dark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)'; ctx.lineWidth = 1.2; ctx.stroke();
+
+    // Mini 4-color Forma mark
+    const mx = 58, my = 44;
+    ctx.fillStyle = C_CORAL; ctx.fillRect(mx, my, 8, 8);
+    ctx.fillStyle = C_BLUE;  ctx.fillRect(mx + 9, my, 8, 8);
+    ctx.fillStyle = C_PURPLE;ctx.fillRect(mx, my + 9, 8, 8);
+    ctx.fillStyle = C_GREEN; ctx.fillRect(mx + 9, my + 9, 8, 8);
+
+    ctx.fillStyle = dark ? '#FFFFFF' : C_INK;
+    ctx.font = `600 16px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(fileName, 88, 53);
+
+    // Right multiplayer avatars + Share button
+    const rx = W - 360, ry = 28;
+    roundRect(rx, ry, 324, 48, 14);
+    ctx.fillStyle = dark ? 'rgba(34,34,40,0.92)' : 'rgba(255,255,255,0.94)'; ctx.fill();
+    ctx.strokeStyle = dark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)'; ctx.stroke();
+
+    const avs = [
+      { ch: 'M', col: C_CORAL },
+      { ch: 'L', col: C_BLUE },
+      { ch: 'S', col: C_GREEN },
+      { ch: 'K', col: C_PURPLE },
+      { ch: 'N', col: C_LEMON }
+    ];
+    for (let i = 0; i < avs.length; i++) {
+      const ax = rx + 28 + i * 28, ay = ry + 24;
+      ctx.beginPath(); ctx.arc(ax, ay, 15, 0, Math.PI * 2);
+      ctx.fillStyle = avs[i].col; ctx.fill();
+      ctx.strokeStyle = dark ? '#222228' : '#FFFFFF'; ctx.lineWidth = 2.4; ctx.stroke();
+      ctx.fillStyle = avs[i].col === C_LEMON ? '#111' : '#FFF';
+      ctx.font = `700 13px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(avs[i].ch, ax, ay + 0.5);
+    }
+
+    // Blue Share pill
+    const sx = rx + 212, sy = ry + 8, sw = 98, sh = 32;
+    ctx.save();
+    ctx.translate(sx + sw * 0.5, sy + sh * 0.5);
+    ctx.scale(1 - sharePulse * 0.08, 1 - sharePulse * 0.08);
+    roundRect(-sw * 0.5, -sh * 0.5, sw, sh, 9);
+    ctx.fillStyle = C_BLUE; ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 15px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('Share', 0, 0.5);
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  // Sculptural 5-Piece Bauhaus/Figma Geometric Emblem ("FORMA.")
+  function drawFormaEmblem(cx, cy, size, assembleP = 1.0, showHandles = false) {
+    const u = size * 0.34;
+    const p = easeOutBack(clamp(assembleP, 0, 1));
+    const scatter = 1.0 - p;
+    const pieces = [
+      { dx: -u, dy: -u, ox: -340, oy: -240, col: C_CORAL,  shape: 'pillL' },
+      { dx:  u, dy: -u, ox:  380, oy: -210, col: C_PEACH,  shape: 'pillR' },
+      { dx: -u, dy:  0, ox: -380, oy:  120, col: C_PURPLE, shape: 'pillL' },
+      { dx:  u, dy:  0, ox:  360, oy:  180, col: C_BLUE,   shape: 'circle' },
+      { dx: -u, dy:  u, ox: -220, oy:  310, col: C_GREEN,  shape: 'drop' }
+    ];
+    for (const pc of pieces) {
+      const px = cx + pc.dx * 0.52 + pc.ox * scatter;
+      const py = cy + pc.dy * 1.02 + pc.oy * scatter;
+      const w = u * 1.04, h = u * 1.02, r = h * 0.5;
+      ctx.save();
+      ctx.fillStyle = pc.col;
+      if (pc.shape === 'pillL') {
+        ctx.beginPath();
+        ctx.moveTo(px - w * 0.5 + r, py - h * 0.5);
+        ctx.lineTo(px + w * 0.5, py - h * 0.5);
+        ctx.lineTo(px + w * 0.5, py + h * 0.5);
+        ctx.lineTo(px - w * 0.5 + r, py + h * 0.5);
+        ctx.arc(px - w * 0.5 + r, py, r, Math.PI * 0.5, Math.PI * 1.5);
+        ctx.closePath(); ctx.fill();
+      } else if (pc.shape === 'pillR') {
+        ctx.beginPath();
+        ctx.moveTo(px - w * 0.5, py - h * 0.5);
+        ctx.lineTo(px + w * 0.5 - r, py - h * 0.5);
+        ctx.arc(px + w * 0.5 - r, py, r, -Math.PI * 0.5, Math.PI * 0.5);
+        ctx.lineTo(px - w * 0.5, py + h * 0.5);
+        ctx.closePath(); ctx.fill();
+      } else if (pc.shape === 'circle') {
+        ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(px - w * 0.5 + r, py - h * 0.5);
+        ctx.lineTo(px + w * 0.5, py - h * 0.5);
+        ctx.lineTo(px + w * 0.5, py);
+        ctx.arc(px, py, r, 0, Math.PI * 0.5);
+        ctx.arc(px - w * 0.5 + r, py, r, Math.PI * 0.5, Math.PI * 1.5);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (showHandles && assembleP > 0.85) {
+      const bw = u * 2.32, bh = u * 3.30;
+      drawSelectionBox(cx - bw * 0.5, cy - bh * 0.5, bw, bh, '❖ Figma / Logo', `${Math.round(bw)} × ${Math.round(bh)}`, C_PURPLE, true);
+    }
+  }
+
+  // =========================================================================
+  // SHOT 1 (0.00 - 2.80s): BLANK CANVAS IGNITION & LIVE FRAME DRAG!
+  // =========================================================================
+  function renderShot1FrameDrag(t) {
+    drawDotCanvas(C_CANVAS, 'rgba(0,0,0,0.11)', 32);
+    drawUI3TopBar('Figma / Config 2026 Keynote');
+    drawUI3Toolbar(1); // '#' Frame tool active!
+
+    const dragP = easeOutCubic(clamp((t - 0.30) / 1.20, 0, 1));
+    const fx0 = 420, fy0 = 250;
+    const fw = lerp(16, 1080, dragP);
+    const fh = lerp(16, 520, dragP);
+
+    if (t >= 0.25) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.08)'; ctx.shadowBlur = 32; ctx.shadowOffsetY = 14;
+      roundRect(fx0, fy0, fw, fh, 18);
+      ctx.fillStyle = '#FFFFFF'; ctx.fill();
+      resetShadow();
+      ctx.restore();
+
+      // Clip interior typography appearing cleanly once frame opens
+      if (dragP > 0.45) {
+        const tp = easeOutExpo(clamp((t - 0.95) / 0.85, 0, 1));
+        ctx.save();
+        roundRect(fx0, fy0, fw, fh, 18); ctx.clip();
+        ctx.globalAlpha = tp;
+        ctx.fillStyle = C_INK; ctx.font = `800 124px ${SANS}`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('Think bigger.', fx0 + fw * 0.5, fy0 + fh * 0.46 + lerp(28, 0, tp));
+
+        // Vibrant pill badge beneath headline
+        roundRect(fx0 + fw * 0.5 - 210, fy0 + fh * 0.68, 420, 44, 22);
+        ctx.fillStyle = '#F0F7FF'; ctx.fill();
+        ctx.strokeStyle = 'rgba(13,153,255,0.28)'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.fillStyle = C_BLUE; ctx.font = `700 17px ${MONO}`;
+        ctx.fillText('INFINITE CANVAS  ·  REAL-TIME SYNC', fx0 + fw * 0.5, fy0 + fh * 0.68 + 23);
+        ctx.restore();
+      }
+
+      drawSelectionBox(fx0, fy0, fw, fh, 'Desktop / Hero  #1', `${Math.round(fw)} × ${Math.round(fh)}`, C_BLUE, true);
+    }
+
+    // Maya dragging bottom-right corner smoothly -> releasing slightly off corner
+    const cx = dragP < 1 ? (fx0 + fw) : lerp(fx0 + 1080, fx0 + 1145, easeOutCubic(clamp((t - 1.55) / 0.7, 0, 1)));
+    const cy = dragP < 1 ? (fy0 + fh) : lerp(fy0 + 520, fy0 + 470, easeOutCubic(clamp((t - 1.55) / 0.7, 0, 1)));
+    const chat = t > 1.75 ? 'Frame ready!' : '';
+    drawMultiplayerCursor(cx, cy, 'Maya', C_CORAL, chat, 1.15);
+  }
+
+  // =========================================================================
+  // SHOT 2 (2.80 - 5.20s): PURPOSE-DRIVEN MULTIPLAYER CO-EDITING!
+  // Every single cursor physically drags, clicks, bends, or highlights live UI!
+  // =========================================================================
+  function renderShot2Multiplayer(t) {
+    const lt = t - S2; // 0.00 -> 2.40s
+    drawDotCanvas(C_CANVAS, 'rgba(0,0,0,0.11)', 32);
+    drawUI3TopBar('Figma / Config 2026 Keynote');
+    drawUI3Toolbar(0);
+
+    // Master artboard
+    const fx = 280, fy = 175, fw = 1360, fh = 680;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.08)'; ctx.shadowBlur = 32; ctx.shadowOffsetY = 14;
+    roundRect(fx, fy, fw, fh, 22);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    resetShadow();
+    ctx.restore();
+    drawSelectionBox(fx, fy, fw, fh, 'Desktop / Hero  #1', '1360 × 680', C_BLUE, false);
+
+    // Header inside frame + Nina physically sweeping a live Figma-Blue text selection over "play."!
+    const selP = easeInOutCubic(clamp((lt - 0.55) / 0.70, 0, 1));
+    ctx.font = `800 66px ${SANS}`;
+    const preTxt = 'Design at the speed of ';
+    const preW = ctx.measureText(preTxt).width;
+    const playW = ctx.measureText('play.').width;
+    if (selP > 0.02) {
+      ctx.fillStyle = 'rgba(13, 153, 255, 0.24)';
+      ctx.fillRect(fx + 64 + preW - 4, fy + 52, (playW + 10) * selP, 78);
+      ctx.fillStyle = C_BLUE;
+      ctx.fillRect(fx + 64 + preW - 4 + (playW + 10) * selP, fy + 50, 3.5, 82);
+    }
+    ctx.fillStyle = C_INK;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Design at the speed of play.', fx + 64, fy + 92);
+
+    // Card 1: Maya PHYSICALLY DRAGS Card 1 into alignment -> triggers Red 64 & 48 Smart Guides on snap!
+    const c1DragP = easeOutCubic(clamp((lt - 0.12) / 0.92, 0, 1));
+    const c1Snapped = c1DragP >= 0.98;
+    const c1x = lerp(fx - 46, fx + 64, c1DragP);
+    const c1y = lerp(fy + 258, fy + 180, c1DragP);
+
+    // Card 2: Leo CLICKS Card 2 (t = 1.05s) -> morphs 4 green dots into live pill toggle matrix!
+    const c2x = fx + 496, c2y = fy + 180;
+    const leoClickAge = lt - 1.05;
+    const leoClicked = leoClickAge >= 0;
+    const leoMorph = easeOutBack(clamp(leoClickAge / 0.36, 0, 1));
+    const leoDip = (leoClickAge >= -0.05 && leoClickAge < 0.14) ? Math.sin(((leoClickAge + 0.05) / 0.19) * Math.PI) : 0;
+
+    // Card 3: Sora PHYSICALLY DRAGS the right Bezier node upward -> bends the purple spring curve live!
+    const c3x = fx + 928, c3y = fy + 180;
+    const soraBendP = easeInOutCubic(clamp((lt - 0.65) / 1.15, 0, 1));
+    const bezEndX = c3x + lerp(286, 322, soraBendP);
+    const bezEndY = c3y + lerp(164, 54, soraBendP);
+    const bezCtrlY = c3y + lerp(175, 22, soraBendP);
+
+    const cards = [
+      { x: c1x, y: c1y, col: C_BLUE,   bg: '#EAF5FF', title: 'Auto Layout', tag: '01', sub: 'Zero manual nudging.' },
+      { x: c2x, y: c2y, col: C_GREEN,  bg: '#E8FBF3', title: 'Components',  tag: '02', sub: 'Update once, sync all.' },
+      { x: c3x, y: c3y, col: C_PURPLE, bg: '#F4EDFF', title: 'Live Motion', tag: '03', sub: 'Spring curves built-in.' }
+    ];
+    const cw = 368, ch = 420;
+    for (let i = 0; i < 3; i++) {
+      const c = cards[i];
+      ctx.save();
+      if (i === 0 && !c1Snapped) {
+        ctx.shadowColor = 'rgba(13,153,255,0.22)'; ctx.shadowBlur = 28; ctx.shadowOffsetY = 14;
+      }
+      roundRect(c.x, c.y, cw, ch, 20);
+      ctx.fillStyle = c.bg; ctx.fill();
+      ctx.strokeStyle = c.col; ctx.lineWidth = (i === 1 && leoClicked) ? 3 : 2; ctx.stroke();
+      resetShadow();
+
+      ctx.fillStyle = c.col;
+      if (i === 0) {
+        roundRect(c.x + 36, c.y + 44, 130, 68, 16); ctx.fill();
+        roundRect(c.x + 184, c.y + 44, 148, 68, 16); ctx.fill();
+        roundRect(c.x + 36, c.y + 128, 296, 68, 16); ctx.fill();
+      } else if (i === 1) {
+        for (let r = 0; r < 2; r++) for (let k = 0; k < 2; k++) {
+          const bx = c.x + 68 + k * 136, by = c.y + 56 + r * 92;
+          const rw = lerp(72, 114, leoMorph);
+          roundRect(bx - (rw - 72) * 0.5, by, rw, 64, 32);
+          ctx.fillStyle = (leoClicked && (r + k) % 2 === 0) ? C_BLUE : C_GREEN;
+          ctx.fill();
+          if (leoMorph > 0.25) {
+            ctx.beginPath();
+            ctx.arc(bx - (rw - 72) * 0.5 + lerp(32, rw - 24, leoMorph), by + 32, 20, 0, Math.PI * 2);
+            ctx.fillStyle = '#FFFFFF'; ctx.fill();
+          }
+        }
+      } else {
+        // Live Tangent Guide + Purple Bezier Curve controlled directly by Sora's pointer!
+        ctx.strokeStyle = 'rgba(162,89,255,0.35)'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
+        ctx.beginPath(); ctx.moveTo(c.x + 48, c.y + 178); ctx.lineTo(c.x + 140, bezCtrlY); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = c.col; ctx.lineWidth = 8; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(c.x + 48, c.y + 178);
+        ctx.bezierCurveTo(c.x + 140, bezCtrlY, c.x + 220, c.y + 195, bezEndX, bezEndY);
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(bezEndX, bezEndY, 13, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFFFF'; ctx.fill();
+        ctx.strokeStyle = c.col; ctx.lineWidth = 4; ctx.stroke();
+      }
+
+      ctx.fillStyle = c.col; ctx.font = `700 18px ${MONO}`; ctx.textAlign = 'left';
+      ctx.fillText(c.tag, c.x + 36, c.y + 266);
+      ctx.fillStyle = C_INK; ctx.font = `800 38px ${SANS}`;
+      ctx.fillText(c.title, c.x + 36, c.y + 318);
+      ctx.fillStyle = 'rgba(17,17,17,0.58)'; ctx.font = `500 20px ${SANS}`;
+      ctx.fillText(c.sub, c.x + 36, c.y + 368);
+      ctx.restore();
+    }
+
+    // Live Selection Box follows Maya while dragging Card 1; Red Smart Guides fire the instant she snaps it!
+    drawSelectionBox(c1x, c1y, cw, ch, 'Card / Auto Layout', `${cw} × ${ch}`, C_CORAL, true);
+    if (c1Snapped) {
+      drawSmartGuideH(fx + 64 + 368, fx + 496, fy + 380, '64');
+      drawSmartGuideH(fx + 496 + 368, fx + 928, fy + 380, '64');
+      drawSmartGuideV(fx + 240, fy + 132, fy + 180, '48');
+    }
+
+    // Click ripple & live active states for every collaborator!
+    drawClickRipple(c2x + 115, c2y + 88, leoClickAge, C_BLUE);
+
+    // 4 Purpose-Locked Collaborators (ZERO wandering cursors!):
+    // 1. Maya physically holds Card 1 top-center while dragging it to exact snap!
+    drawMultiplayerCursor(c1x + 165, c1y + 62, 'Maya', C_CORAL, c1Snapped ? 'Snapped 64px!' : 'Dragging…', 1.08);
+    // 2. Leo glides directly onto Card 2 top-left toggle & clicks to morph the component states!
+    const leoMove = easeInOutCubic(clamp((lt - 0.35) / 0.65, 0, 1));
+    drawMultiplayerCursor(lerp(c2x + 210, c2x + 115, leoMove), lerp(c2y + 210, c2y + 88, leoMove), 'Leo', C_BLUE, leoClicked ? 'Variant toggled ✓' : '', 1.08, leoDip);
+    // 3. Sora physically holds the purple Bezier handle endpoint and bends the curve live!
+    drawMultiplayerCursor(bezEndX + 2, bezEndY + 2, 'Sora', C_GREEN, soraBendP > 0.75 ? 'Ease tuned!' : '', 1.08);
+    // 4. Nina drags the live text highlight bar across "play."!
+    const ninaX = fx + 64 + preW + playW * selP;
+    drawMultiplayerCursor(ninaX, fy + 104, 'Nina', C_LEMON, '', 1.05);
+  }
+
+  // =========================================================================
+  // SHOT 3 / 6 / 9: CONFIG EDITORIAL COLOR BURSTS!
+  // =========================================================================
+  function renderConfigBurst(lt, bg, fg, headline, subpill, styleType) {
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    const p = easeOutExpo(clamp(lt / 0.48, 0, 1));
+
+    if (styleType === 'violet') {
+      // Subtle dot grid + vibrant Config floating geometric blocks with blue handles!
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      for (let x = 32; x < W; x += 48) for (let y = 32; y < H; y += 48) ctx.fillRect(x, y, 2, 2);
+
+      // Top-left Mint circle sticker
+      ctx.beginPath(); ctx.arc(280, 230 + lerp(40, 0, p), 86, 0, Math.PI * 2);
+      ctx.fillStyle = C_GREEN; ctx.fill();
+      drawSelectionBox(194, 144 + lerp(40, 0, p), 172, 172, '', '', '#FFFFFF', true);
+
+      // Bottom-right Coral pill sticker
+      roundRect(W - 440, H - 300 + lerp(-40, 0, p), 260, 118, 59);
+      ctx.fillStyle = C_CORAL; ctx.fill();
+      drawSelectionBox(W - 440, H - 300 + lerp(-40, 0, p), 260, 118, '', '260 × 118', C_LEMON, true);
+
+      // Top-right Lemon star-squircle
+      roundRect(W - 350, 150, 140, 140, 34);
+      ctx.fillStyle = C_LEMON; ctx.fill();
+    } else if (styleType === 'black_stickers') {
+      // 1:1 Config 2026, refreshed aesthetic (thumb_SROdrbZ8A8Q.jpg): pitch black + pop geometric tiles!
+      const tiles = [
+        { x: 110, y: 120, w: 220, h: 140, col: C_CORAL,  pat: 'dots' },
+        { x: W - 360, y: 110, w: 240, h: 160, col: C_GREEN, pat: 'solid' },
+        { x: 160, y: H - 280, w: 260, h: 150, col: C_BLUE,  pat: 'checker' },
+        { x: W - 380, y: H - 270, w: 240, h: 150, col: C_LEMON, pat: 'solid' }
+      ];
+      for (let i = 0; i < tiles.length; i++) {
+        const tl = tiles[i];
+        const tp = easeOutBack(clamp((lt - i * 0.06) / 0.42, 0, 1));
+        ctx.save();
+        ctx.translate(tl.x + tl.w * 0.5, tl.y + tl.h * 0.5);
+        ctx.scale(tp, tp);
+        ctx.fillStyle = tl.col;
+        ctx.fillRect(-tl.w * 0.5, -tl.h * 0.5, tl.w, tl.h);
+        if (tl.pat === 'dots') {
+          ctx.fillStyle = '#FFFFFF';
+          for (let rx = -tl.w*0.4; rx <= tl.w*0.4; rx += 28)
+            for (let ry = -tl.h*0.35; ry <= tl.h*0.35; ry += 28) {
+              ctx.beginPath(); ctx.arc(rx, ry, 7, 0, Math.PI * 2); ctx.fill();
+            }
+        } else if (tl.pat === 'checker') {
+          ctx.fillStyle = '#FFFFFF';
+          for (let r = 0; r < 5; r++) for (let c = 0; c < 9; c++)
+            if ((r + c) % 2 === 0) ctx.fillRect(-tl.w*0.5 + c*29, -tl.h*0.5 + r*30, 29, 30);
+        }
+        ctx.restore();
+      }
+    } else if (styleType === 'mint') {
+      // Crisp Mint canvas with animated Dev Mode toggle pill right above title!
+      const swP = easeInOutCubic(clamp((lt - 0.35) / 0.45, 0, 1));
+      const px = W * 0.5 - 110, py = 270;
+      roundRect(px, py, 220, 84, 42);
+      ctx.fillStyle = '#0B0B0E'; ctx.fill();
+      ctx.beginPath(); ctx.arc(px + 42 + swP * 136, py + 42, 32, 0, Math.PI * 2);
+      ctx.fillStyle = C_GREEN; ctx.fill();
+      ctx.fillStyle = '#0B0B0E'; ctx.font = `800 22px ${MONO}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('</>', px + 42 + swP * 136, py + 43);
+    }
+
+    // Center Monumental Config Typography
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.52 + lerp(28, 0, p));
+    ctx.fillStyle = fg;
+    ctx.font = `800 124px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(headline, 0, -14);
+
+    // Crisp pill sub-tag
+    ctx.font = `700 20px ${MONO}`;
+    const sw = ctx.measureText(subpill).width + 44;
+    roundRect(-sw * 0.5, 76, sw, 46, 23);
+    ctx.fillStyle = (bg === C_GREEN) ? '#0B0B0E' : 'rgba(255,255,255,0.16)';
+    ctx.fill();
+    ctx.fillStyle = (bg === C_GREEN) ? C_GREEN : '#FFFFFF';
+    ctx.fillText(subpill, 0, 100);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 4 (7.50 - 10.80s — FIRST DROP!): AUTO-LAYOUT SPRING SNAP & REFLOW!
+  // =========================================================================
+  function renderShot4AutoLayout(t) {
+    const lt = t - S4; // 0.00 -> 3.30s
+    drawDotCanvas(C_CANVAS, 'rgba(0,0,0,0.11)', 32);
+    drawUI3TopBar('Figma / Responsive Grid');
+    drawUI3Toolbar(0);
+
+    // Phase 1 (0..0.85s): Scattered cards -> Phase 2 (0.85s): Shift+A SNAP into crisp Auto Layout -> Phase 3 (1.75..3.30s): Live Responsive Resize!
+    const snapP = easeOutBack(clamp((lt - 0.85) / 0.55, 0, 1));
+    const resizeCycle = Math.sin(clamp((lt - 1.65) / 1.55, 0, 1) * Math.PI); // 0 -> 1 -> 0
+    const containerW = lerp(1360, 820, resizeCycle);
+    const fx = (W - containerW) * 0.5;
+    const fy = 230;
+    const isWrapped = resizeCycle > 0.45;
+    const containerH = lerp(420, 620, smoothstep(0.30, 0.65, resizeCycle));
+
+    // Container background once snapped
+    if (lt >= 0.82) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.08)'; ctx.shadowBlur = 32; ctx.shadowOffsetY = 12;
+      roundRect(fx, fy, containerW, containerH, 22);
+      ctx.fillStyle = '#FFFFFF'; ctx.fill();
+      resetShadow();
+      ctx.restore();
+
+      // Signature Figma Pink Auto-Layout Padding & Gap Guides!
+      const pad = 36;
+      ctx.fillStyle = 'rgba(255, 51, 153, 0.14)';
+      ctx.fillRect(fx, fy, containerW, pad);
+      ctx.fillRect(fx, fy + containerH - pad, containerW, pad);
+      ctx.fillRect(fx, fy, pad, containerH);
+      ctx.fillRect(fx + containerW - pad, fy, pad, containerH);
+    }
+
+    const messy = [
+      { x: 260, y: 210, rot: -0.07 },
+      { x: 640, y: 310, rot:  0.06 },
+      { x: 980, y: 190, rot: -0.05 },
+      { x: 1320,y: 340, rot:  0.08 }
+    ];
+    const palette = [C_BLUE, C_GREEN, C_PURPLE, C_CORAL];
+    const titles  = ['Grid', 'Flex', 'Hug', 'Fill'];
+
+    const pad = 36, gap = 24;
+    const cols = isWrapped ? 2 : 4;
+    const rows = isWrapped ? 2 : 1;
+    const cardW = (containerW - pad * 2 - gap * (cols - 1)) / cols;
+    const cardH = (containerH - pad * 2 - gap * (rows - 1)) / rows;
+
+    for (let i = 0; i < 4; i++) {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const tx = fx + pad + col * (cardW + gap);
+      const ty = fy + pad + row * (cardH + gap);
+
+      const x = lerp(messy[i].x, tx, snapP);
+      const y = lerp(messy[i].y, ty, snapP);
+      const w = lerp(290, cardW, snapP);
+      const h = lerp(310, cardH, snapP);
+      const rot = lerp(messy[i].rot, 0, snapP);
+
+      ctx.save();
+      ctx.translate(x + w * 0.5, y + h * 0.5);
+      ctx.rotate(rot);
+      roundRect(-w * 0.5, -h * 0.5, w, h, 18);
+      ctx.fillStyle = palette[i]; ctx.fill();
+
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `800 44px ${SANS}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(titles[i], 0, -14);
+      ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.font = `600 18px ${MONO}`;
+      ctx.fillText(`${Math.round(w)} × ${Math.round(h)}`, 0, 36);
+      ctx.restore();
+    }
+
+    // Blue Selection Bounding Box + Pink Gap Indicators
+    const mp = easeOutCubic(clamp(lt / 0.72, 0, 1));
+    const lassoX = 220 + 1440 * mp;
+    const lassoY = 160 + 530 * mp;
+    if (lt >= 0.85) {
+      drawSelectionBox(fx, fy, containerW, containerH, '❖ Auto Layout  ·  Wrap: On  ·  Gap: 24', `${Math.round(containerW)} × ${Math.round(containerH)}`, C_BLUE, true);
+      if (!isWrapped) {
+        drawSmartGuideH(fx + pad + cardW, fx + pad + cardW + gap, fy + containerH * 0.5, '24', C_PINK);
+      }
+      // Highlight glowing vertical resize handle pill on right edge when Leo grabs it!
+      if (lt >= 1.50) {
+        ctx.save();
+        roundRect(fx + containerW - 5, fy + containerH * 0.5 - 38, 10, 76, 5);
+        ctx.fillStyle = C_BLUE; ctx.fill();
+        ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.restore();
+      }
+    } else {
+      // Blue dashed marquee lasso physically dragged by Leo — highlights each card as marquee crosses it!
+      for (let i = 0; i < 4; i++) {
+        if (lassoX > messy[i].x + 40) {
+          ctx.save();
+          ctx.translate(messy[i].x + 145, messy[i].y + 155);
+          ctx.rotate(messy[i].rot);
+          ctx.strokeStyle = C_BLUE; ctx.lineWidth = 3;
+          ctx.strokeRect(-149, -159, 298, 318);
+          ctx.restore();
+        }
+      }
+      ctx.save();
+      ctx.fillStyle = 'rgba(13, 153, 255, 0.11)';
+      ctx.strokeStyle = C_BLUE; ctx.lineWidth = 2.2;
+      ctx.fillRect(220, 160, lassoX - 220, lassoY - 160);
+      ctx.strokeRect(220, 160, lassoX - 220, lassoY - 160);
+      ctx.restore();
+    }
+
+    // Floating Shortcut Toast "⇧ A  Auto Layout Applied"
+    if (lt >= 0.85 && lt < 2.2) {
+      const tp = easeOutBack(clamp((lt - 0.85) / 0.30, 0, 1));
+      ctx.save();
+      ctx.translate(W * 0.5, 134);
+      ctx.scale(tp, tp);
+      roundRect(-185, -28, 370, 56, 28);
+      ctx.fillStyle = C_INK; ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 20px ${MONO}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('⇧ A   Auto Layout Applied', 0, 1);
+      ctx.restore();
+    }
+
+    // Leo physically drags the marquee lasso (0..0.85s), glides to right edge (0.85..1.55s), then drags edge!
+    let lcx, lcy;
+    if (lt < 0.85) {
+      lcx = lassoX; lcy = lassoY;
+    } else if (lt < 1.55) {
+      const gp = easeInOutCubic((lt - 0.85) / 0.70);
+      lcx = lerp(1660, fx + containerW, gp);
+      lcy = lerp(690, fy + containerH * 0.5, gp);
+    } else {
+      lcx = fx + containerW;
+      lcy = fy + containerH * 0.5;
+    }
+    drawMultiplayerCursor(lcx, lcy, 'Leo', C_BLUE, lt < 0.85 ? 'Selecting 4…' : (lt > 1.75 ? '↔ Responsive wrap!' : '⇧ A'), 1.12);
+  }
+
+  // =========================================================================
+  // SHOT 5 (10.80 - 13.40s): COMPONENT VARIANTS & DESIGN SYSTEM MATRIX!
+  // =========================================================================
+  function renderShot5Variants(t) {
+    const lt = t - S5;
+    drawDotCanvas(C_CANVAS, 'rgba(0,0,0,0.11)', 32);
+    drawUI3TopBar('Figma / Component Library');
+    drawUI3Toolbar(0);
+
+    // Live variant toggles driven by Sora's cursor clicks!
+    const darkTheme = lt >= 0.65;
+    const pillRad   = lt >= 1.35;
+    const showIcon  = lt >= 1.95;
+
+    // Classic Figma Purple Dashed Component Set Box!
+    const bx = 130, by = 180, bw = 1140, bh = 680;
+    ctx.save();
+    roundRect(bx, by, bw, bh, 22);
+    ctx.fillStyle = darkTheme ? '#16161C' : '#FFFFFF'; ctx.fill();
+    ctx.strokeStyle = C_PURPLE; ctx.lineWidth = 2.6; ctx.setLineDash([10, 8]); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = C_PURPLE; ctx.font = `700 20px ${SANS}`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+    ctx.fillText('❖  Button / System Variants  (9 instances synced)', bx, by - 14);
+    ctx.restore();
+
+    const cols = ['Primary', 'Secondary', 'Ghost'];
+    const rows = ['Default', 'Hover', 'Pressed'];
+    const rad = pillRad ? 34 : 12;
+
+    for (let r = 0; r < 3; r++) {
+      ctx.fillStyle = darkTheme ? 'rgba(255,255,255,0.48)' : 'rgba(17,17,17,0.48)';
+      ctx.font = `600 18px ${MONO}`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      ctx.fillText(rows[r], bx + 152, by + 186 + r * 176);
+
+      for (let c = 0; c < 3; c++) {
+        const cx = bx + 204 + c * 308;
+        const cy = by + 148 + r * 176;
+        if (r === 0) {
+          ctx.fillStyle = darkTheme ? 'rgba(255,255,255,0.52)' : 'rgba(17,17,17,0.52)';
+          ctx.textAlign = 'center';
+          ctx.fillText(cols[c], cx + 125, by + 84);
+        }
+
+        const bwBtn = 250, bhBtn = 74;
+        ctx.save();
+        roundRect(cx, cy, bwBtn, bhBtn, rad);
+        if (c === 0) {
+          ctx.fillStyle = r === 0 ? C_BLUE : (r === 1 ? '#29A8FF' : '#007CE0');
+          ctx.fill();
+        } else if (c === 1) {
+          ctx.fillStyle = darkTheme ? (r === 1 ? '#2A2A35' : '#202028') : (r === 1 ? '#EEF2F6' : '#F6F7F9');
+          ctx.fill();
+          ctx.strokeStyle = darkTheme ? 'rgba(255,255,255,0.22)' : 'rgba(17,17,17,0.18)';
+          ctx.lineWidth = 2; ctx.stroke();
+        } else {
+          ctx.fillStyle = r === 1 ? (darkTheme ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)') : 'transparent';
+          ctx.fill();
+          ctx.strokeStyle = C_PURPLE; ctx.lineWidth = 1.8; ctx.setLineDash([5, 5]); ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.fillStyle = c === 0 ? '#FFFFFF' : (darkTheme ? '#FFFFFF' : C_INK);
+        ctx.font = `700 22px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(showIcon ? '✦  Launch App' : 'Launch App', cx + bwBtn * 0.5, cy + bhBtn * 0.5 + 1);
+        ctx.restore();
+      }
+    }
+
+    // Right Floating UI3 Properties Inspector Card!
+    const ix = 1330, iy = 180, iw = 470, ih = 680;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.12)'; ctx.shadowBlur = 32; ctx.shadowOffsetY = 14;
+    roundRect(ix, iy, iw, ih, 22);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = 1.5; ctx.stroke();
+    resetShadow();
+
+    ctx.fillStyle = C_INK; ctx.font = `700 26px ${SANS}`; ctx.textAlign = 'left';
+    ctx.fillText('Component Properties', ix + 34, iy + 62);
+    ctx.fillStyle = C_PURPLE; ctx.font = `600 16px ${MONO}`;
+    ctx.fillText('❖  BUTTON / SYSTEM', ix + 34, iy + 100);
+
+    const toggles = [
+      { label: 'Dark Mode',   val: darkTheme, y: iy + 188, desc: 'surface.theme = dark' },
+      { label: 'Pill Radius', val: pillRad,   y: iy + 324, desc: 'border.radius = 999px' },
+      { label: 'Spark Icon',  val: showIcon,  y: iy + 460, desc: 'slot.leading = true' }
+    ];
+    for (const tg of toggles) {
+      roundRect(ix + 28, tg.y - 34, iw - 56, 108, 16);
+      ctx.fillStyle = tg.val ? '#F4EDFF' : '#F7F7F9'; ctx.fill();
+      ctx.fillStyle = C_INK; ctx.font = `700 24px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText(tg.label, ix + 52, tg.y + 4);
+      ctx.fillStyle = 'rgba(17,17,17,0.52)'; ctx.font = `500 15px ${MONO}`;
+      ctx.fillText(tg.desc, ix + 52, tg.y + 40);
+
+      // Toggle switch
+      const sx = ix + iw - 122, sy = tg.y - 2;
+      roundRect(sx, sy, 68, 38, 19);
+      ctx.fillStyle = tg.val ? C_PURPLE : '#D4D4DC'; ctx.fill();
+      ctx.beginPath(); ctx.arc(sx + (tg.val ? 49 : 19), sy + 19, 14, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    }
+    ctx.restore();
+
+    // Sora physically clicks each toggle with synchronized press-dip + expanding purple ripple!
+    let scx = ix + iw - 88, scy = iy + 206;
+    if (lt < 0.55) {
+      const p0 = easeInOutCubic(clamp(lt / 0.55, 0, 1));
+      scx = lerp(ix + iw - 20, ix + iw - 88, p0);
+      scy = lerp(iy + 120, iy + 206, p0);
+    } else if (lt >= 0.90 && lt < 1.32) {
+      scy = lerp(iy + 206, iy + 342, easeInOutCubic((lt - 0.90) / 0.42));
+    } else if (lt >= 1.32 && lt < 1.62) {
+      scy = iy + 342;
+    } else if (lt >= 1.62) {
+      scy = lerp(iy + 342, iy + 478, easeInOutCubic(clamp((lt - 1.62) / 0.30, 0, 1)));
+    }
+    const clickTimes = [0.65, 1.35, 1.95];
+    const clickYs    = [iy + 206, iy + 342, iy + 478];
+    let soraDip = 0;
+    for (let k = 0; k < 3; k++) {
+      const age = lt - clickTimes[k];
+      if (age >= -0.05 && age < 0.14) soraDip = Math.max(soraDip, Math.sin(((age + 0.05) / 0.19) * Math.PI));
+      drawClickRipple(ix + iw - 88, clickYs[k], age, C_PURPLE);
+    }
+    drawMultiplayerCursor(scx, scy, 'Sora', C_GREEN, lt > 1.95 ? 'All 9 synced!' : '', 1.12, soraDip);
+
+    // Leo inspects the Primary/Hover instance on the left with a live selection glow!
+    const hbx = bx + 204, hby = by + 148 + 176;
+    drawSelectionBox(hbx - 6, hby - 6, 262, 86, 'state=Hover', '', C_BLUE, false);
+    drawMultiplayerCursor(hbx + 216, hby + 44, 'Leo', C_BLUE, 'Checking hover', 1.04);
+  }
+
+  // =========================================================================
+  // SHOT 7 (14.80 - 18.40s): OFFICIAL FIGMA MOTION — BEZIER POPOVER & TIMELINE!
+  // (Calibrated directly from thumb_l3HuAYXyOTo.jpg & sb_l3HuAYXyOTo_valid.jpg!)
+  // =========================================================================
+  function renderShot7Motion(t) {
+    const lt = t - S7; // 0.00 -> 3.60s
+    drawDotCanvas('#EBECE8', 'rgba(0,0,0,0.10)', 28);
+    drawUI3TopBar('Figma Motion / Keyframe Timeline');
+
+    // Main Artboard Stage (The Modern Garden botanical card vibe!)
+    const sx = 96, sy = 104, sw = 1230, sh = 610;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.12)'; ctx.shadowBlur = 34; ctx.shadowOffsetY = 14;
+    roundRect(sx, sy, sw, sh, 20);
+    ctx.fillStyle = '#152F21'; ctx.fill();
+    resetShadow();
+    ctx.restore();
+
+    ctx.fillStyle = '#D9F99D'; ctx.font = `700 17px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('✦  MODERN GARDEN  ·  INTERACTIVE MOTION ARTBOARD', sx + 44, sy + 48);
+
+    // 3 Botanical Motion Cards animating live with playhead!
+    const cycle = (lt % 1.8) / 1.8;
+    const bounce = Math.sin(cycle * Math.PI);
+    const cardData = [
+      { bg: '#F7FFE5', acc: '#0ACF83', flower: '#FF7262', title: 'Plant Care 101', rot: bounce * 0.22 },
+      { bg: '#E6F7FF', acc: '#0D99FF', flower: '#FFF066', title: 'Light Guide',    rot: -bounce * 0.30 },
+      { bg: '#F5EEFF', acc: '#A259FF', flower: '#0ACF83', title: 'Seed Starting',  rot: bounce * 0.26 }
+    ];
+    for (let i = 0; i < 3; i++) {
+      const cd = cardData[i];
+      const cx = sx + 48 + i * 388, cy = sy + 96 + (i === 1 ? -bounce * 18 : bounce * 10);
+      const cw = 356, ch = 468;
+      ctx.save();
+      roundRect(cx, cy, cw, ch, 22);
+      ctx.fillStyle = cd.bg; ctx.fill();
+
+      // Animated blooming geometric flower emblem
+      ctx.save();
+      ctx.translate(cx + cw * 0.5, cy + 190);
+      ctx.rotate(cd.rot);
+      const sc = 1.0 + bounce * 0.14;
+      ctx.scale(sc, sc);
+      for (let k = 0; k < 6; k++) {
+        ctx.save(); ctx.rotate((k * Math.PI) / 3);
+        ctx.beginPath(); ctx.ellipse(0, -48, 24, 42, 0, 0, Math.PI * 2);
+        ctx.fillStyle = cd.acc; ctx.fill();
+        ctx.restore();
+      }
+      ctx.beginPath(); ctx.arc(0, 0, 28, 0, Math.PI * 2);
+      ctx.fillStyle = cd.flower; ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = C_INK; ctx.font = `800 32px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText(cd.title, cx + 32, cy + 382);
+      ctx.fillStyle = 'rgba(17,17,17,0.52)'; ctx.font = `600 17px ${MONO}`;
+      ctx.fillText(`rot: ${(cd.rot * 57.3).toFixed(1)}°  ·  scale: ${sc.toFixed(2)}`, cx + 32, cy + 424);
+      ctx.restore();
+    }
+
+    // Highlight active Flower 2 card with crisp Figma blue selection
+    drawSelectionBox(sx + 48 + 388, sy + 96 - bounce * 18, 356, 468, 'Flower 2  (Keyframe Active)', '', C_BLUE, true);
+
+    // Floating Right-Side Bezier Easing Curve Popover (1:1 sb_l3HuAYXyOTo_valid.jpg!)
+    const px = 1368, py = 104, pw = 456, ph = 610;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.14)'; ctx.shadowBlur = 32; ctx.shadowOffsetY = 12;
+    roundRect(px, py, pw, ph, 20);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = 1.5; ctx.stroke();
+    resetShadow();
+
+    ctx.fillStyle = C_INK; ctx.font = `700 24px ${SANS}`; ctx.textAlign = 'left';
+    ctx.fillText('Spring / Bezier Curve', px + 32, py + 54);
+    roundRect(px + 32, py + 84, 146, 36, 10); ctx.fillStyle = '#EAF5FF'; ctx.fill();
+    ctx.fillStyle = C_BLUE; ctx.font = `700 15px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText('CUSTOM EASE', px + 105, py + 103);
+
+    // Interactive cubic-bezier graph box
+    const gx = px + 44, gy = py + 154, gw = 368, gh = 310;
+    roundRect(gx, gy, gw, gh, 14);
+    ctx.fillStyle = '#F7F8FA'; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.stroke();
+
+    // Animated control handle dragged by Kai!
+    const dragP = easeInOutCubic(clamp((lt - 0.65) / 1.45, 0, 1));
+    const p0x = gx + 36, p0y = gy + gh - 36;
+    const p3x = gx + gw - 36, p3y = gy + 36;
+    const c1x = lerp(gx + 140, gx + 88, dragP);
+    const c1y = lerp(gy + gh - 60, gy + 28, dragP);
+    const c2x = lerp(gx + 220, gx + 190, dragP);
+    const c2y = lerp(gy + 80, gy + 36, dragP);
+
+    // Handle tangent lines
+    ctx.strokeStyle = C_BLUE; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
+    ctx.beginPath(); ctx.moveTo(p0x, p0y); ctx.lineTo(c1x, c1y); ctx.moveTo(p3x, p3y); ctx.lineTo(c2x, c2y); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Thick Bezier curve
+    ctx.strokeStyle = C_INK; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(p0x, p0y); ctx.bezierCurveTo(c1x, c1y, c2x, c2y, p3x, p3y); ctx.stroke();
+
+    // Blue control dots
+    for (const [hx, hy] of [[c1x, c1y], [c2x, c2y]]) {
+      ctx.beginPath(); ctx.arc(hx, hy, 10, 0, Math.PI * 2);
+      ctx.fillStyle = C_BLUE; ctx.fill();
+      ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3; ctx.stroke();
+    }
+
+    ctx.fillStyle = C_INK; ctx.font = `700 18px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText(`cubic-bezier(${lerp(0.42, 0.22, dragP).toFixed(2)}, ${lerp(0.10, 1.00, dragP).toFixed(2)}, 0.36, 1.00)`, px + pw * 0.5, py + 516);
+    ctx.fillStyle = C_GREEN; ctx.font = `600 16px ${MONO}`;
+    ctx.fillText('●  60FPS SPRING INTERPOLATION ACTIVE', px + pw * 0.5, py + 560);
+    ctx.restore();
+
+    // Bottom Official Figma Motion Keyframe Timeline Dock!
+    const tx = 96, ty = 744, tw = W - 192, th = 296;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.12)'; ctx.shadowBlur = 28; ctx.shadowOffsetY = 8;
+    roundRect(tx, ty, tw, th, 20);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.stroke();
+    resetShadow();
+
+    // Track rows + colored keyframe bars + diamond keyframes!
+    const tracks = [
+      { name: 'Flower 1  ·  Rotation', col: C_BLUE,   x0: 0.08, x1: 0.44 },
+      { name: 'Flower 2  ·  Position', col: C_GREEN,  x0: 0.22, x1: 0.68 },
+      { name: 'Flower 3  ·  Scale',    col: C_PURPLE, x0: 0.38, x1: 0.86 }
+    ];
+    const tlX = tx + 320, tlW = tw - 360;
+    for (let i = 0; i < 3; i++) {
+      const tr = tracks[i];
+      const ry = ty + 78 + i * 74;
+      ctx.fillStyle = C_INK; ctx.font = `600 18px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(tr.name, tx + 36, ry);
+
+      ctx.strokeStyle = 'rgba(0,0,0,0.07)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(tlX, ry + 36); ctx.lineTo(tlX + tlW, ry + 36); ctx.stroke();
+
+      const bx0 = tlX + tr.x0 * tlW, bx1 = tlX + tr.x1 * tlW;
+      roundRect(bx0, ry - 18, bx1 - bx0, 36, 10);
+      ctx.fillStyle = tr.col + '26'; ctx.fill();
+      ctx.strokeStyle = tr.col; ctx.lineWidth = 2; ctx.stroke();
+
+      // Crisp keyframe diamonds ◇ at start & end
+      for (const kx of [bx0, bx1]) {
+        ctx.save(); ctx.translate(kx, ry); ctx.rotate(Math.PI * 0.25);
+        ctx.fillStyle = '#FFFFFF'; ctx.fillRect(-7, -7, 14, 14);
+        ctx.strokeStyle = tr.col; ctx.lineWidth = 2.5; ctx.strokeRect(-7, -7, 14, 14);
+        ctx.restore();
+      }
+    }
+
+    // Sweeping Blue Playhead needle — physically scrubbed by Maya's cursor!
+    const phX = tlX + clamp(lt / 3.4, 0, 1) * tlW;
+    ctx.strokeStyle = C_BLUE; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(phX, ty + 24); ctx.lineTo(phX, ty + th - 16); ctx.stroke();
+    roundRect(phX - 38, ty + 14, 76, 26, 8);
+    ctx.fillStyle = C_BLUE; ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 13px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText(`${Math.round(lt * 1000)}ms`, phX, ty + 28);
+    ctx.restore();
+
+    // Kai physically holds & drags the Bezier control point (with active halo ring)!
+    ctx.save();
+    ctx.beginPath(); ctx.arc(c1x, c1y, 17, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(13,153,255,0.22)'; ctx.fill();
+    ctx.restore();
+    drawMultiplayerCursor(c1x + 4, c1y + 4, 'Kai', C_PURPLE, lt > 1.8 ? 'Silky overshoot!' : 'Dragging curve', 1.10);
+
+    // Maya physically scrubs the blue timeline playhead handle left -> right!
+    drawMultiplayerCursor(phX + 2, ty + 32, 'Maya', C_CORAL, 'Scrubbing 60fps', 1.04);
+  }
+
+  // =========================================================================
+  // SHOT 8 (18.40 - 21.40s): LIVE COMMENT PINS & INSTANT TEAM RESOLUTION!
+  // =========================================================================
+  function renderShot8Comments(t) {
+    const lt = t - S8;
+    drawDotCanvas(C_CANVAS, 'rgba(0,0,0,0.11)', 32);
+    drawUI3TopBar('Figma / Mobile Checkout v2');
+    drawUI3Toolbar(5); // Comment pin tool active!
+
+    const resolved = lt >= 2.15;
+    const upgraded = lt >= 1.15;
+
+    // Centered sleek iOS Mobile Artboard
+    const mx = 700, my = 128, mw = 520, mh = 800;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.12)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 18;
+    roundRect(mx, my, mw, mh, 44);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = 2; ctx.stroke();
+    resetShadow();
+
+    // Status pill + App Hero Card
+    roundRect(mx + 205, my + 24, 110, 26, 13); ctx.fillStyle = '#111111'; ctx.fill();
+    roundRect(mx + 36, my + 84, mw - 72, 260, 24);
+    const cg = ctx.createLinearGradient(mx, my + 84, mx + mw, my + 344);
+    cg.addColorStop(0, C_VIOLET); cg.addColorStop(1, C_BLUE);
+    ctx.fillStyle = cg; ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `800 40px ${SANS}`; ctx.textAlign = 'left';
+    ctx.fillText('Figma Pro', mx + 68, my + 162);
+    ctx.font = `600 22px ${MONO}`; ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillText('$15 / seat · Unlimited', mx + 68, my + 216);
+
+    // Order summary lines
+    for (let i = 0; i < 3; i++) {
+      roundRect(mx + 36, my + 382 + i * 74, mw - 72, 54, 14);
+      ctx.fillStyle = '#F5F6F9'; ctx.fill();
+      ctx.fillStyle = C_INK; ctx.font = `600 20px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText(['Infinite Multiplayer', 'Motion Keyframes', 'Dev Mode CSS Sync'][i], mx + 58, my + 410 + i * 74);
+      ctx.fillStyle = C_GREEN; ctx.textAlign = 'right';
+      ctx.fillText('✓', mx + mw - 58, my + 410 + i * 74);
+    }
+
+    // Live CTA Button upgrading color when Maya comments!
+    roundRect(mx + 36, my + 656, mw - 72, 86, 22);
+    ctx.fillStyle = upgraded ? C_BLUE : '#9CA3AF'; ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `800 26px ${SANS}`; ctx.textAlign = 'center';
+    ctx.fillText('Upgrade Workspace →', mx + mw * 0.5, my + 700);
+    ctx.restore();
+
+    drawSelectionBox(mx, my, mw, mh, 'iOS 18 / Checkout', '520 × 800', C_BLUE, true);
+
+    // 3 Pop-in Multiplayer Comment Threads cleanly positioned left & right of phone!
+    const comments = [
+      { t0: 0.20, x: 168, y: 260, pinX: mx + 24,  pinY: my + 698, name: 'Maya', col: C_CORAL,  txt: 'Bump CTA button to vivid Figma Blue?' },
+      { t0: 1.10, x: 1300,y: 340, pinX: mx + mw - 24, pinY: my + 200, name: 'Leo',  col: C_BLUE,   txt: 'Updated token → button.primary ✓' },
+      { t0: 1.85, x: 1300,y: 590, pinX: mx + mw - 24, pinY: my + 698, name: 'Sora', col: C_GREEN,  txt: resolved ? '✓ Resolved · Ready for Dev Mode!' : 'Looks crisp! Resolving thread…' }
+    ];
+    for (const cm of comments) {
+      const cp = easeOutBack(clamp((lt - cm.t0) / 0.35, 0, 1));
+      if (cp <= 0.01) continue;
+      ctx.save();
+      // Connector dotted line from pin to comment card
+      ctx.strokeStyle = cm.col; ctx.lineWidth = 2; ctx.setLineDash([5, 5]);
+      ctx.beginPath(); ctx.moveTo(cm.pinX, cm.pinY); ctx.lineTo(cm.x < mx ? cm.x + 440 : cm.x, cm.y + 62); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Teardrop Comment Pin on canvas
+      ctx.beginPath(); ctx.arc(cm.pinX, cm.pinY, 20 * cp, 0, Math.PI * 2);
+      ctx.fillStyle = cm.col; ctx.fill();
+      ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `800 16px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(cm.name[0], cm.pinX, cm.pinY + 1);
+
+      // Crisp floating comment card
+      ctx.translate(cm.x, cm.y);
+      ctx.scale(cp, cp);
+      ctx.shadowColor = 'rgba(0,0,0,0.12)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 10;
+      roundRect(0, 0, 444, 136, 18);
+      ctx.fillStyle = '#FFFFFF'; ctx.fill();
+      ctx.strokeStyle = resolved && cm.name === 'Sora' ? C_GREEN : 'rgba(0,0,0,0.08)';
+      ctx.lineWidth = 2; ctx.stroke();
+      resetShadow();
+
+      ctx.fillStyle = cm.col; ctx.font = `800 18px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText(cm.name, 26, 36);
+      if (cm.name === 'Sora') {
+        // Real clickable Resolve button inside Sora's card!
+        roundRect(298, 18, 122, 34, 10);
+        ctx.fillStyle = resolved ? C_GREEN : '#F1F5F9'; ctx.fill();
+        ctx.fillStyle = resolved ? '#FFFFFF' : C_INK;
+        ctx.font = `700 14px ${MONO}`; ctx.textAlign = 'center';
+        ctx.fillText(resolved ? '✓ Resolved' : '✓ Resolve', 359, 36);
+      } else {
+        ctx.fillStyle = 'rgba(17,17,17,0.40)'; ctx.font = `500 14px ${MONO}`; ctx.textAlign = 'right';
+        ctx.fillText('Just now', 418, 36);
+      }
+      ctx.fillStyle = C_INK; ctx.font = `600 20px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText(cm.txt, 26, 88);
+      ctx.restore();
+    }
+
+    // 1. Leo physically clicks the CTA button at lt=1.15s to apply #0D99FF token!
+    const leoAge = lt - 1.15;
+    const leoDip = (leoAge >= -0.05 && leoAge < 0.14) ? Math.sin(((leoAge + 0.05) / 0.19) * Math.PI) : 0;
+    const leoMove = easeInOutCubic(clamp((lt - 0.55) / 0.58, 0, 1));
+    if (lt >= 0.45 && lt < 2.25) {
+      drawClickRipple(mx + mw * 0.65, my + 700, leoAge, C_BLUE);
+      if (upgraded) {
+        ctx.save();
+        roundRect(mx + 36, my + 656, mw - 72, 86, 22);
+        ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3; ctx.stroke();
+        ctx.restore();
+      }
+      drawMultiplayerCursor(lerp(mx + mw + 90, mx + mw * 0.65, leoMove), lerp(my + 520, my + 700, leoMove), 'Leo', C_BLUE, upgraded ? 'Applied #0D99FF ✓' : '', 1.06, leoDip);
+    }
+
+    // 2. Sora glides directly onto the "✓ Resolve" button inside Card 3 and physically clicks it at lt=2.15s!
+    const soraAge = lt - 2.15;
+    const soraDip = (soraAge >= -0.05 && soraAge < 0.14) ? Math.sin(((soraAge + 0.05) / 0.19) * Math.PI) : 0;
+    const soraMove = easeInOutCubic(clamp((lt - 1.70) / 0.42, 0, 1));
+    const resBtnX = 1300 + 359, resBtnY = 590 + 35;
+    drawClickRipple(resBtnX, resBtnY, soraAge, C_GREEN);
+    drawMultiplayerCursor(lerp(1540, resBtnX, soraMove), lerp(820, resBtnY, soraMove), 'Sora', C_GREEN, resolved ? 'Thread closed!' : '', 1.1, soraDip);
+  }
+
+  // =========================================================================
+  // SHOT 10 (22.80 - 25.40s — BRIDGE BREATH): </> DEV MODE GREEN INSPECTION!
+  // =========================================================================
+  function renderShot10DevMode(t) {
+    const lt = t - S10; // 0.00 -> 2.60s
+    drawDotCanvas('#14151A', 'rgba(255,255,255,0.08)', 32);
+    drawUI3TopBar('Figma / Dev Mode Inspection', true);
+    drawUI3Toolbar(7, true, true); // Green </> active!
+
+    // Left Inspected Component Card with Emerald Green Dev Mode Spec Lines!
+    const cx = 170, cy = 220, cw = 720, ch = 540;
+    ctx.save();
+    roundRect(cx, cy, cw, ch, 26);
+    ctx.fillStyle = '#1E2028'; ctx.fill();
+    ctx.strokeStyle = C_GREEN; ctx.lineWidth = 2.5; ctx.stroke();
+
+    // Inner hero card being inspected
+    const ix = cx + 76, iy = cy + 88, iw = cw - 152, ih = ch - 176;
+    roundRect(ix, iy, iw, ih, 20);
+    const g = ctx.createLinearGradient(ix, iy, ix + iw, iy + ih);
+    g.addColorStop(0, '#0D99FF'); g.addColorStop(1, '#5B21FF');
+    ctx.fillStyle = g; ctx.fill();
+
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `800 54px ${SANS}`; ctx.textAlign = 'left';
+    ctx.fillText('Ship faster.', ix + 44, iy + 112);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = `500 24px ${SANS}`;
+    ctx.fillText('Production CSS & tokens, zero handoff drift.', ix + 44, iy + 174);
+
+    roundRect(ix + 44, iy + 236, 224, 62, 16);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    ctx.fillStyle = C_INK; ctx.font = `700 22px ${SANS}`; ctx.textAlign = 'center';
+    ctx.fillText('Get Started', ix + 156, iy + 268);
+
+    // Emerald Green Dev Mode Measurement Guides!
+    drawSmartGuideH(cx, ix, cy + ch * 0.5, '76', C_GREEN);
+    drawSmartGuideV(cx + cw * 0.5, cy, iy, '88', C_GREEN);
+    drawSelectionBox(ix, iy, iw, ih, '</>  HeroCard.tsx  ·  Ready for dev', `${iw} × ${ih}`, C_GREEN, true);
+    ctx.restore();
+
+    // Right Live Code Panel streaming Tailwind + CSS tokens!
+    const px = 960, py = 160, pw = 830, ph = 660;
+    ctx.save();
+    roundRect(px, py, pw, ph, 22);
+    ctx.fillStyle = '#1B1C22'; ctx.fill();
+    ctx.strokeStyle = 'rgba(10, 207, 131, 0.35)'; ctx.lineWidth = 1.8; ctx.stroke();
+
+    ctx.fillStyle = C_GREEN; ctx.font = `700 18px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('</>  DEV MODE  ·  TAILWIND + CSS TOKENS', px + 40, py + 52);
+
+    const codeLines = [
+      { col: '#94A3B8', txt: '// Auto-generated from HeroCard.tsx' },
+      { col: '#38BDF8', txt: '<section className="flex flex-col gap-6' },
+      { col: '#A78BFA', txt: '  p-11 rounded-[20px] shadow-2xl' },
+      { col: '#34D399', txt: '  bg-gradient-to-br from-[#0D99FF] to-[#5B21FF]">' },
+      { col: '#FFFFFF', txt: '  <h2 className="text-5xl font-extrabold">' },
+      { col: '#FDE047', txt: '    Ship faster.' },
+      { col: '#FFFFFF', txt: '  </h2>' },
+      { col: '#38BDF8', txt: '  <Button variant="primary" radius="16px" />' },
+      { col: '#38BDF8', txt: '</section>' }
+    ];
+    for (let i = 0; i < codeLines.length; i++) {
+      const a = smoothstep(0.10 + i * 0.14, 0.25 + i * 0.14, lt);
+      if (a <= 0.01) continue;
+      ctx.save(); ctx.globalAlpha = a;
+      ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.font = `500 18px ${MONO}`;
+      ctx.fillText(String(i + 1).padStart(2, '0'), px + 40, py + 128 + i * 48);
+      ctx.fillStyle = codeLines[i].col; ctx.font = `600 22px ${MONO}`;
+      ctx.fillText(codeLines[i].txt, px + 90, py + 128 + i * 48);
+      ctx.restore();
+    }
+
+    // Interactive Copy Code button that Kai physically clicks at lt = 1.85s!
+    const copied = lt >= 1.85;
+    const copyAge = lt - 1.85;
+    const kaiDip = (copyAge >= -0.05 && copyAge < 0.14) ? Math.sin(((copyAge + 0.05) / 0.19) * Math.PI) : 0;
+    const cbx = px + pw - 220, cby = py + ph - 66;
+    ctx.save();
+    ctx.translate(cbx, cby);
+    ctx.scale(1.0 - kaiDip * 0.06, 1.0 - kaiDip * 0.06);
+    roundRect(-170, -28, 340, 56, 14);
+    ctx.fillStyle = copied ? C_GREEN : '#2A2D38'; ctx.fill();
+    ctx.strokeStyle = copied ? C_GREEN : 'rgba(10, 207, 131, 0.55)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = copied ? '#0B0B0E' : '#FFFFFF';
+    ctx.font = `800 20px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(copied ? '✓  Copied Production Code' : '⎘  Copy Tailwind Code', 0, 1);
+    ctx.restore();
+    ctx.restore();
+
+    // Kai (Dev Mode Cursor): inspects HeroCard (0..1.15s) -> glides onto Copy Code button & clicks (1.85s)!
+    let kcx, kcy;
+    if (lt < 0.95) {
+      const p0 = easeInOutCubic(clamp(lt / 0.85, 0, 1));
+      kcx = lerp(ix + 110, ix + 190, p0);
+      kcy = lerp(iy + 120, iy + 265, p0);
+    } else {
+      const p1 = easeInOutCubic(clamp((lt - 0.95) / 0.82, 0, 1));
+      kcx = lerp(ix + 190, cbx + 42, p1);
+      kcy = lerp(iy + 265, cby + 8, p1);
+    }
+    if (lt < 1.15) {
+      // Live green hover box around the Get Started button while Kai inspects it!
+      drawSelectionBox(ix + 44, iy + 236, 224, 62, '<Button />  h-16 px-7', '', C_GREEN, false);
+    }
+    drawClickRipple(cbx + 42, cby + 8, copyAge, C_GREEN);
+    drawMultiplayerCursor(kcx, kcy, 'Kai', C_GREEN, copied ? 'Copied! ✓' : 'Inspecting CSS', 1.10, kaiDip);
+  }
+
+  // =========================================================================
+  // SHOT 11 (25.40 - 28.60s — PEAK DROP -14.6dB!!):
+  // BIRD'S-EYE INFINITE CANVAS PULL-OUT (20 ARTBOARDS + 12 MULTIPLAYER CURSORS!)
+  // =========================================================================
+  const BOARD_GRID = [
+    { x: -920, y: -540, w: 360, h: 240, col: C_CORAL,  label: 'Brand Poster 01', kind: 'poster' },
+    { x: -500, y: -560, w: 420, h: 260, col: C_BLUE,   label: 'Web / Landing',   kind: 'web' },
+    { x:  -20, y: -540, w: 380, h: 250, col: C_PURPLE, label: 'Design Tokens',   kind: 'tokens' },
+    { x:  420, y: -560, w: 440, h: 260, col: C_GREEN,  label: 'Analytics UI',    kind: 'chart' },
+    { x:  920, y: -520, w: 320, h: 240, col: C_LEMON,  label: 'Sticker Pack',    kind: 'poster' },
+
+    { x: -940, y: -220, w: 340, h: 380, col: C_VIOLET, label: 'iOS / Onboarding',kind: 'mobile' },
+    { x: -520, y: -220, w: 460, h: 340, col: C_INK,    label: 'Dark Dashboard',  kind: 'dark' },
+    { x:   20, y: -200, w: 480, h: 360, col: C_BLUE,   label: 'Desktop / Hero ★',kind: 'hero' },
+    { x:  560, y: -220, w: 340, h: 380, col: C_CORAL,  label: 'iOS / Checkout',  kind: 'mobile' },
+    { x:  960, y: -210, w: 360, h: 340, col: C_GREEN,  label: 'Dev Specs </>',   kind: 'dark' },
+
+    { x: -880, y:  240, w: 400, h: 260, col: C_SAGE,   label: 'Motion Garden',   kind: 'poster' },
+    { x: -420, y:  220, w: 380, h: 280, col: C_PURPLE, label: '❖ Button Set',    kind: 'tokens' },
+    { x:   40, y:  240, w: 440, h: 260, col: C_CORAL,  label: 'Slide Deck 04',   kind: 'web' },
+    { x:  540, y:  230, w: 400, h: 270, col: C_BLUE,   label: 'AI Prompt Flow',  kind: 'chart' },
+    { x:  990, y:  220, w: 340, h: 280, col: C_VIOLET, label: 'Launch Keynote',  kind: 'dark' }
+  ];
+
+  const SWARM_CURSORS = [
+    { name: 'Maya',  col: C_CORAL,  cx: -360, cy: -120, rx: 220, ry: 110, sp: 1.6, ph: 0.2, chat: 'Ship it! 🚀' },
+    { name: 'Leo',   col: C_BLUE,   cx:  260, cy:  -60, rx: 240, ry: 140, sp: 1.9, ph: 1.4, chat: '' },
+    { name: 'Sora',  col: C_GREEN,  cx:  680, cy: -140, rx: 190, ry: 120, sp: 1.5, ph: 2.5, chat: '100% synced' },
+    { name: 'Kai',   col: C_PURPLE, cx: -640, cy:  180, rx: 210, ry: 130, sp: 1.8, ph: 3.7, chat: '' },
+    { name: 'Nina',  col: C_LEMON,  cx:  120, cy:  320, rx: 260, ry:  95, sp: 1.7, ph: 4.5, chat: 'Love this ✨' },
+    { name: 'Jules', col: C_PINK,   cx:  640, cy:  310, rx: 200, ry: 110, sp: 2.1, ph: 0.9, chat: '' },
+    { name: 'Hana',  col: C_BLUE,   cx: -420, cy: -440, rx: 230, ry:  90, sp: 1.4, ph: 2.1, chat: '' },
+    { name: 'Tariq', col: C_CORAL,  cx:  380, cy: -420, rx: 220, ry: 100, sp: 2.0, ph: 5.1, chat: '' },
+    { name: 'Zoe',   col: C_GREEN,  cx: -820, cy: -320, rx: 160, ry: 120, sp: 1.6, ph: 1.9, chat: '' },
+    { name: 'Eli',   col: C_PURPLE, cx:  980, cy:  -40, rx: 160, ry: 150, sp: 1.8, ph: 3.1, chat: '' },
+    { name: 'Sam',   col: C_VIOLET, cx: -120, cy:  140, rx: 180, ry: 110, sp: 2.2, ph: 4.0, chat: '' },
+    { name: 'Lin',   col: C_PEACH,  cx:  880, cy:  360, rx: 170, ry:  90, sp: 1.5, ph: 0.5, chat: '' }
+  ];
+
+  function renderShot11BirdsEye(t) {
+    const lt = t - S11; // 0.00 -> 3.20s
+    drawDotCanvas(C_CANVAS, 'rgba(0,0,0,0.09)', 28);
+
+    // Virtual Camera smoothly rockets back from 1.58x macro on Hero Frame -> 0.72x panoramic Infinite Canvas!
+    const zoomP = easeOutExpo(clamp(lt / 1.85, 0, 1));
+    const camScale = lerp(1.58, 0.72, zoomP);
+    const camX = lerp(260, 120, zoomP);
+    const camY = lerp(-20, -10, zoomP);
+
+    // LIVE CAUSAL EDITS DRIVEN BY 7 PURPOSEFUL COLLABORATORS (ZERO AIMLESS ORBITING!):
+    // 1. Leo drags a NEW live Blue Prototype Noodle from Desktop/Hero(#7) -> iOS/Checkout(#8)!
+    const leoWireP = easeInOutCubic(clamp((lt - 0.35) / 1.55, 0, 1));
+    const bHero = BOARD_GRID[7], bCheckout = BOARD_GRID[8];
+    const wireX1 = bHero.x + bHero.w, wireY1 = bHero.y + bHero.h * 0.5;
+    const wireX2 = lerp(wireX1 + 28, bCheckout.x, leoWireP);
+    const wireY2 = lerp(wireY1 - 45, bCheckout.y + bCheckout.h * 0.5, leoWireP);
+
+    // 2. Maya physically resizes Web/Landing(#1) wider & back via its right-edge handle!
+    const mayaResize = Math.sin(clamp((lt - 0.55) / 2.2, 0, 1) * Math.PI);
+    const webExtraW = mayaResize * 72;
+
+    // 3. Sora clicks through Design Tokens(#2) center/right swatches (1->2->5->4) cleanly away from Maya -> live pulses Analytics UI(#3)!
+    const soraOrder = [1, 2, 5, 4];
+    const soraStep = soraOrder[Math.floor(clamp((lt - 0.40) / 0.62, 0, 3.99))];
+    const swPalette = [C_CORAL, C_BLUE, C_GREEN, C_PURPLE, C_LEMON, C_VIOLET];
+    const activeTokenCol = swPalette[soraStep];
+
+    // 4. Nina drags the Coral circle inside Slide Deck 04(#12) left -> dead-center (triggers red center crosshair!)
+    const ninaAlignP = easeOutCubic(clamp((lt - 0.70) / 1.45, 0, 1));
+    const ninaOffX = lerp(-96, 0, ninaAlignP);
+
+    // 5. Jules drags Bar #3 inside AI Prompt Flow(#13) taller in real time!
+    const julesBarP = easeInOutCubic(clamp((lt - 0.85) / 1.50, 0, 1));
+    const julesBarH = lerp(64, 178, julesBarP);
+
+    // 6. Kai inspects Dev Specs(#9) right-side code panel with green Dev Mode hover highlight!
+    const kaiLine = Math.floor(clamp((lt - 0.60) / 0.55, 0, 4.99));
+
+    // 7. Hana drags a fresh blue selection marquee across Brand Poster 01(#0)!
+    const hanaSelP = easeOutCubic(clamp((lt - 0.90) / 1.25, 0, 1));
+
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5);
+    ctx.scale(camScale, camScale);
+    ctx.translate(-camX, -camY);
+
+    // Existing Blue Prototype Noodle Connectors (excluding [7,8] which Leo drags live!)
+    const noodles = [[0,1], [1,2], [2,3], [5,6], [6,7], [8,9], [10,11], [11,12], [12,13], [7,12], [1,7]];
+    ctx.strokeStyle = C_BLUE; ctx.lineWidth = 3.2;
+    for (const [aIdx, bIdx] of noodles) {
+      const a = BOARD_GRID[aIdx], b = BOARD_GRID[bIdx];
+      const aw = a.w + (aIdx === 1 ? webExtraW : 0);
+      const x1 = a.x + aw, y1 = a.y + a.h * 0.5;
+      const x2 = b.x, y2 = b.y + b.h * 0.5;
+      const mx = (x1 + x2) * 0.5;
+      ctx.beginPath(); ctx.moveTo(x1, y1);
+      ctx.bezierCurveTo(mx, y1, mx, y2, x2, y2);
+      ctx.stroke();
+      ctx.beginPath(); ctx.arc(x1, y1, 6, 0, Math.PI * 2); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x2, y2, 6, 0, Math.PI * 2); ctx.fillStyle = C_BLUE; ctx.fill();
+    }
+
+    // Render all 15 rich vector artboards with LIVE causal edits!
+    for (let i = 0; i < BOARD_GRID.length; i++) {
+      const b = BOARD_GRID[i];
+      const bw = b.w + (i === 1 ? webExtraW : 0);
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.09)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 10;
+      roundRect(b.x, b.y, bw, b.h, 18);
+      ctx.fillStyle = b.kind === 'dark' ? '#16161D' : '#FFFFFF';
+      ctx.fill();
+      resetShadow();
+
+      if (b.kind === 'hero') {
+        roundRect(b.x + 24, b.y + 24, bw - 48, 130, 14);
+        ctx.fillStyle = C_BLUE; ctx.fill();
+        ctx.fillStyle = '#FFFFFF'; ctx.font = `800 38px ${SANS}`; ctx.textAlign = 'left';
+        ctx.fillText('Figma', b.x + 48, b.y + 102);
+        for (let k = 0; k < 3; k++) {
+          roundRect(b.x + 24 + k * 148, b.y + 178, 134, 152, 12);
+          ctx.fillStyle = [C_CORAL, C_GREEN, C_PURPLE][k]; ctx.fill();
+        }
+      } else if (b.kind === 'tokens') {
+        for (let k = 0; k < 6; k++) {
+          const sx = b.x + 26 + (k % 3) * 114, sy = b.y + 34 + Math.floor(k / 3) * 102;
+          roundRect(sx, sy, 98, 84, 14);
+          ctx.fillStyle = swPalette[k]; ctx.fill();
+          if (i === 2 && k === soraStep) {
+            ctx.strokeStyle = C_INK; ctx.lineWidth = 4; ctx.stroke();
+          }
+        }
+      } else if (b.kind === 'chart') {
+        for (let k = 0; k < 6; k++) {
+          let bh = 40 + ((k * 37 + i * 19) % 130);
+          if (i === 13 && k === 3) bh = julesBarH;
+          const bx = b.x + 34 + k * 60, by = b.y + b.h - 32 - bh;
+          roundRect(bx, by, 42, bh, 8);
+          ctx.fillStyle = (i === 3 && k % 2 === 0) ? activeTokenCol : (k % 2 === 0 ? b.col : C_BLUE);
+          ctx.fill();
+          if (i === 13 && k === 3) {
+            ctx.strokeStyle = C_PINK; ctx.lineWidth = 3; ctx.stroke();
+          }
+        }
+      } else if (b.kind === 'mobile') {
+        roundRect(b.x + 28, b.y + 28, bw - 56, 124, 16); ctx.fillStyle = b.col; ctx.fill();
+        for (let k = 0; k < 3; k++) {
+          roundRect(b.x + 28, b.y + 176 + k * 54, bw - 56, 38, 10); ctx.fillStyle = '#EFEFF4'; ctx.fill();
+        }
+        if (i === 8 && leoWireP > 0.96) {
+          drawSelectionBox(b.x, b.y, bw, b.h, '', 'Linked ✓', C_BLUE, false);
+        }
+      } else if (b.kind === 'dark') {
+        ctx.fillStyle = C_GREEN; ctx.fillRect(b.x + 28, b.y + 34, 140, 12);
+        for (let k = 0; k < 5; k++) {
+          const ly = b.y + 72 + k * 38;
+          const lw = 180 + (k * 47) % 140;
+          if (i === 9 && k === kaiLine) {
+            ctx.fillStyle = 'rgba(10, 207, 131, 0.25)';
+            ctx.fillRect(b.x + 20, ly - 8, bw - 40, 32);
+          }
+          ctx.fillStyle = (i === 9 && k === kaiLine) ? C_GREEN : (k % 2 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(13,153,255,0.45)');
+          ctx.fillRect(b.x + 28, ly, lw, 16);
+        }
+      } else {
+        const cx = b.x + bw * 0.5 + (i === 12 ? ninaOffX : 0);
+        const cy = b.y + b.h * 0.5;
+        const r = Math.min(b.w, b.h) * 0.32;
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = b.col; ctx.fill();
+        roundRect(b.x + 24, b.y + 24, 110, 26, 8); ctx.fillStyle = 'rgba(0,0,0,0.08)'; ctx.fill();
+        if (i === 12) {
+          drawSelectionBox(cx - r, cy - r, r * 2, r * 2, '', '', C_BLUE, true);
+          if (ninaAlignP > 0.95) {
+            ctx.strokeStyle = C_CORAL; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(b.x + bw * 0.5, b.y); ctx.lineTo(b.x + bw * 0.5, b.y + b.h); ctx.stroke();
+          }
+        }
+      }
+
+      ctx.fillStyle = (i === 7 || i === 1) ? C_BLUE : 'rgba(17,17,17,0.52)';
+      ctx.font = `700 16px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+      ctx.fillText(b.label, b.x, b.y - 10);
+      if (i === 7) drawSelectionBox(b.x, b.y, bw, b.h, '', '', C_BLUE, true);
+      if (i === 1) drawSelectionBox(b.x, b.y, bw, b.h, '', `${Math.round(bw)} × ${b.h}`, C_CORAL, true);
+      if (i === 0 && hanaSelP > 0.05) {
+        ctx.fillStyle = 'rgba(13,153,255,0.12)';
+        ctx.strokeStyle = C_BLUE; ctx.lineWidth = 2;
+        ctx.fillRect(b.x + 26, b.y + 26, (bw - 52) * hanaSelP, (b.h - 52) * hanaSelP);
+        ctx.strokeRect(b.x + 26, b.y + 26, (bw - 52) * hanaSelP, (b.h - 52) * hanaSelP);
+      }
+      ctx.restore();
+    }
+
+    // LIVE Blue Prototype Noodle stretched directly by Leo's cursor from Hero(#7) -> Checkout(#8)!
+    ctx.save();
+    const wmx = (wireX1 + wireX2) * 0.5;
+    ctx.strokeStyle = C_BLUE; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(wireX1, wireY1);
+    ctx.bezierCurveTo(wmx, wireY1, wmx, wireY2, wireX2, wireY2);
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(wireX1, wireY1, 9, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(wireX2, wireY2, 9, 0, Math.PI * 2);
+    ctx.fillStyle = C_BLUE; ctx.fill();
+    ctx.restore();
+
+    // 7 PURPOSE-LOCKED ACTIVE COLLABORATORS (EVERY CURSOR ATTACHED TO ITS LIVE MUTATION!):
+    // 1. Leo pulling the live Prototype Noodle endpoint
+    drawMultiplayerCursor(wireX2 + 2, wireY2 + 2, 'Leo', C_BLUE, leoWireP > 0.96 ? 'Prototype linked!' : 'Linking flow…', 1.18);
+    // 2. Maya pulling Web/Landing right resize handle
+    const bWeb = BOARD_GRID[1];
+    drawMultiplayerCursor(bWeb.x + bWeb.w + webExtraW, bWeb.y + bWeb.h * 0.5, 'Maya', C_CORAL, 'Resizing ↔', 1.15);
+    // 3. Sora clicking active swatch inside Design Tokens(#2)
+    const bTok = BOARD_GRID[2];
+    const soraX = bTok.x + 26 + (soraStep % 3) * 114 + 54;
+    const soraY = bTok.y + 34 + Math.floor(soraStep / 3) * 102 + 46;
+    drawMultiplayerCursor(soraX, soraY, 'Sora', C_GREEN, 'Syncing tokens', 1.15);
+    // 4. Nina aligning Slide Deck 04(#12) circle to exact center
+    const bSld = BOARD_GRID[12];
+    drawMultiplayerCursor(bSld.x + bSld.w * 0.5 + ninaOffX + 12, bSld.y + bSld.h * 0.5 + 8, 'Nina', C_LEMON, ninaAlignP > 0.95 ? 'Centered ✓' : '', 1.15);
+    // 5. Jules dragging Bar #3 top edge upward inside AI Prompt Flow(#13)
+    const bAi = BOARD_GRID[13];
+    drawMultiplayerCursor(bAi.x + 34 + 3 * 60 + 21, bAi.y + bAi.h - 32 - julesBarH, 'Jules', C_PINK, 'Editing bar', 1.15);
+    // 6. Kai inspecting highlighted CSS line inside Dev Specs(#9)
+    const bDev = BOARD_GRID[9];
+    drawMultiplayerCursor(bDev.x + 190, bDev.y + 80 + kaiLine * 38, 'Kai', C_PURPLE, '</> Ready', 1.15);
+    // 7. Hana dragging marquee box corner inside Brand Poster 01(#0)
+    const bPos = BOARD_GRID[0];
+    drawMultiplayerCursor(bPos.x + 26 + (bPos.w - 52) * hanaSelP, bPos.y + 26 + (bPos.h - 52) * hanaSelP, 'Hana', C_BLUE, '', 1.12);
+
+    ctx.restore();
+
+    drawUI3TopBar('Figma / Infinite Canvas · 7 Co-Editing', false);
+    drawUI3Toolbar(0);
+
+    ctx.save();
+    roundRect(36, H - 78, 224, 46, 14);
+    ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.stroke();
+    ctx.fillStyle = C_INK; ctx.font = `700 16px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(`ZOOM: ${Math.round(camScale * 100)}%`, 148, H - 54);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 12 (28.60 - 31.40s): 4-BEAT CONFIG POSTER STROBE (DRAW / LAYOUT / ANIMATE / SHIP)
+  // =========================================================================
+  function renderShot12Strobe(t) {
+    const lt = t - S12;
+    const idx = clamp(Math.floor(lt / 0.70), 0, 3);
+    const bt = lt - idx * 0.70;
+    const p = easeOutExpo(clamp(bt / 0.24, 0, 1));
+
+    const beats = [
+      { bg: C_CORAL,  fg: '#FFFFFF', word: 'DRAW.',    sub: 'VECTOR NETWORKS & BRUSHES' },
+      { bg: C_BLUE,   fg: '#FFFFFF', word: 'LAYOUT.',  sub: 'RESPONSIVE AUTO-LAYOUT GRID' },
+      { bg: C_PURPLE, fg: '#FFFFFF', word: 'ANIMATE.', sub: 'SPRING CURVES & KEYFRAMES' },
+      { bg: C_GREEN,  fg: '#0B0B0E', word: 'SHIP.',    sub: 'PRODUCTION CODE IN ONE CLICK' }
+    ];
+    const b = beats[idx];
+    ctx.fillStyle = b.bg; ctx.fillRect(0, 0, W, H);
+
+    // Distinct crisp geometric graphic behind each beat word!
+    ctx.save();
+    ctx.strokeStyle = (idx === 3) ? 'rgba(11,11,14,0.16)' : 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 5;
+    if (idx === 0) {
+      // Giant Bezier Pen Path with anchor nodes
+      ctx.beginPath(); ctx.moveTo(160, 760); ctx.bezierCurveTo(560, 140, 1340, 920, 1760, 260); ctx.stroke();
+      for (const [nx, ny] of [[160,760], [960,530], [1760,260]]) {
+        ctx.fillStyle = '#FFFFFF'; ctx.fillRect(nx - 12, ny - 12, 24, 24);
+      }
+    } else if (idx === 1) {
+      // 4-column responsive Auto-Layout blueprint strips
+      for (let k = 0; k < 4; k++) {
+        roundRect(140 + k * 424, 140, 376, 800, 24); ctx.stroke();
+      }
+    } else if (idx === 2) {
+      // Bouncing keyframe diamonds arc
+      for (let k = 0; k < 7; k++) {
+        const kx = 240 + k * 240, ky = 540 - Math.sin(k * 0.8 + bt * 5) * 260;
+        ctx.save(); ctx.translate(kx, ky); ctx.rotate(Math.PI * 0.25);
+        ctx.strokeRect(-26, -26, 52, 52); ctx.restore();
+      }
+    } else {
+      // Big </> brackets framing center
+      ctx.font = `800 420px ${MONO}`; ctx.fillStyle = 'rgba(11,11,14,0.10)';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('</>', W * 0.5, H * 0.52);
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5);
+    ctx.scale(lerp(0.86, 1.0, p), lerp(0.86, 1.0, p));
+    ctx.fillStyle = b.fg; ctx.font = `900 184px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(b.word, 0, -24);
+    ctx.font = `700 24px ${MONO}`;
+    ctx.fillText(b.sub, 0, 108);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 13 (31.40 - 34.30s): 5 CURSORS ASSEMBLE THE FORMA. EMBLEM!
+  // =========================================================================
+  function renderShot13Assemble(t) {
+    const lt = t - S13; // 0.00 -> 2.90s
+    drawDotCanvas(C_CANVAS, 'rgba(0,0,0,0.11)', 32);
+    drawUI3TopBar('Figma / Brand Identity');
+    drawUI3Toolbar(0);
+
+    const ap = clamp(lt / 1.75, 0, 1);
+    drawFormaEmblem(W * 0.5, H * 0.48, 340, ap, ap > 0.90);
+
+    // 5 Core Cursors escorting the 5 pieces into place, then gracefully fanning out!
+    const p = easeOutBack(ap);
+    const scatter = 1.0 - p;
+    const retreat = easeOutCubic(clamp((lt - 1.80) / 0.85, 0, 1));
+    const u = 340 * 0.34;
+    const crew = [
+      { name: 'Maya', col: C_CORAL,  dx: -u*0.52, dy: -u*1.02, ox: -340, oy: -240, rx: -280, ry: -160 },
+      { name: 'Nina', col: C_PEACH,  dx:  u*0.52, dy: -u*1.02, ox:  380, oy: -210, rx:  290, ry: -150 },
+      { name: 'Kai',  col: C_PURPLE, dx: -u*0.52, dy:  0,      ox: -380, oy:  120, rx: -320, ry:   60 },
+      { name: 'Leo',  col: C_BLUE,   dx:  u*0.52, dy:  0,      ox:  360, oy:  180, rx:  310, ry:   50 },
+      { name: 'Sora', col: C_GREEN,  dx: -u*0.95, dy:  u*0.86, ox: -260, oy:  290, rx: -280, ry:  150 }
+    ];
+    for (const c of crew) {
+      const cx = W * 0.5 + c.dx + c.ox * scatter + c.rx * retreat;
+      const cy = H * 0.48 + c.dy + c.oy * scatter + c.ry * retreat;
+      drawMultiplayerCursor(cx, cy, c.name, c.col, (c.name === 'Maya' && lt > 1.95) ? 'Locked! ✓' : '', 1.08);
+    }
+  }
+
+  // =========================================================================
+  // SHOTS 14 & 15 (34.30 - 38.80s): MONUMENTAL LOCKUP & SHARE SPARKLE FINALE!
+  // =========================================================================
+  function renderShot14Finale(t) {
+    const lt = t - S14; // 0.00 -> 4.50s natural musical outro decay!
+    const fadeOut = 1.0 - smoothstep(4.05, 4.50, lt);
+    drawDotCanvas(C_CANVAS, `rgba(0,0,0,${(0.10 * fadeOut).toFixed(3)})`, 32);
+
+    const shareClick = (t >= 37.42 && t < 37.65) ? Math.sin(((t - 37.42) / 0.23) * Math.PI) : 0;
+    ctx.save(); ctx.globalAlpha = fadeOut;
+    drawUI3TopBar('Figma / Ready to ship', false, shareClick);
+
+    const rise = easeOutExpo(clamp(lt / 0.72, 0, 1));
+    // Sculpted 5-color emblem cleanly centered above monumental wordmark
+    drawFormaEmblem(W * 0.5, 340 + lerp(20, 0, rise), 220, 1.0, false);
+
+    ctx.fillStyle = C_INK; ctx.font = `900 136px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('Figma', W * 0.5, 598 + lerp(18, 0, rise));
+
+    ctx.fillStyle = 'rgba(17,17,17,0.68)'; ctx.font = `500 34px ${SANS}`;
+    ctx.fillText('Design together, at the speed of thought.', W * 0.5, 704);
+
+    // 4 clean colorful discipline pills
+    const pills = [
+      { txt: 'INFINITE CANVAS', col: C_BLUE },
+      { txt: 'AUTO LAYOUT',     col: C_CORAL },
+      { txt: 'LIVE MOTION',     col: C_PURPLE },
+      { txt: 'DEV MODE </>',    col: C_GREEN }
+    ];
+    const startX = W * 0.5 - 492;
+    for (let i = 0; i < 4; i++) {
+      const bx = startX + i * 252, by = 788;
+      roundRect(bx, by, 230, 44, 22);
+      ctx.fillStyle = '#FFFFFF'; ctx.fill();
+      ctx.strokeStyle = pills[i].col; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = C_INK; ctx.font = `700 15px ${MONO}`;
+      ctx.fillText(pills[i].txt, bx + 115, by + 23);
+    }
+
+    ctx.fillStyle = 'rgba(17,17,17,0.42)'; ctx.font = `600 17px ${MONO}`;
+    ctx.fillText('FIGMA.COM  ·  CONFIG 2026  ·  1080P · 60FPS', W * 0.5, 926);
+
+    // Shot 15 (37.45s): Playful Maya cursor clicks top-right blue Share button -> micro confetti burst!
+    const curP = easeInOutCubic(clamp((t - 36.60) / 0.85, 0, 1));
+    if (t >= 36.50) {
+      drawMultiplayerCursor(lerp(W - 440, W - 98, curP), lerp(240, 54, curP), 'Maya', C_CORAL, t >= 37.50 ? 'Shared! ✨' : '', 1.0, shareClick);
+    }
+    if (t >= 37.48) {
+      const bp = clamp((t - 37.48) / 0.95, 0, 1);
+      const cols = [C_CORAL, C_BLUE, C_GREEN, C_PURPLE, C_LEMON, C_PINK];
+      for (let k = 0; k < 12; k++) {
+        const ang = (k / 12) * Math.PI * 2 + 0.3;
+        const dist = easeOutExpo(bp) * (70 + (k % 3) * 35);
+        const px = W - 98 + Math.cos(ang) * dist;
+        const py = 54 + Math.sin(ang) * dist + bp * bp * 38;
+        ctx.save(); ctx.globalAlpha = (1 - bp) * fadeOut;
+        ctx.fillStyle = cols[k % cols.length];
+        ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 2. WEBGL2 STUDIO OPTICAL COMPOSITOR (TACTILE BEAT PUNCH + MICRO-GRAIN)
+  // =========================================================================
+  const glCanvas = document.getElementById('gl');
+  const gl = glCanvas.getContext('webgl2', {
+    antialias: false, alpha: false, preserveDrawingBuffer: true
+  });
+  if (!gl) throw new Error('WebGL2 unavailable');
+
+  const VERT_SRC = `#version 300 es
+  in vec2 aPos;
+  out vec2 vUv;
+  void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+  }`;
+
+  const FRAG_SRC = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  out vec4 fragColor;
+
+  uniform sampler2D u_tex;
+  uniform float u_time;
+  uniform float u_punch; // 0..1 subtle beat chromatic & zoom punch on major Config drops!
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  void main() {
+    vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+    // Subtle center micro-zoom kick on beat hits
+    vec2 cUv = (uv - 0.5) / (1.0 + u_punch * 0.014) + 0.5;
+    vec2 ca = (uv - 0.5) * u_punch * 0.0042;
+    float r = texture(u_tex, clamp(cUv + ca, 0.0, 1.0)).r;
+    float g = texture(u_tex, clamp(cUv, 0.0, 1.0)).g;
+    float b = texture(u_tex, clamp(cUv - ca, 0.0, 1.0)).b;
+    vec3 col = vec3(r, g, b);
+
+    // Subtle crisp studio vignette
+    float dist = length((vUv - 0.5) * vec2(1.12, 1.0));
+    col *= 1.0 - smoothstep(0.55, 1.02, dist) * 0.075;
+
+    // Ultra-fine deterministic studio grain (keeps vector UI razor crisp)
+    float grain = (hash12(gl_FragCoord.xy + floor(u_time * 24.0) * 17.0) - 0.5) * 0.012;
+    col = clamp(col + grain, 0.0, 1.0);
+
+    fragColor = vec4(col, 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT_SRC));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG_SRC));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  const uTime  = gl.getUniformLocation(prog, 'u_time');
+  const uPunch = gl.getUniformLocation(prog, 'u_punch');
+
+  function getPunch(t) {
+    const hits = [7.50, 13.40, 21.40, 25.40, 28.60, 29.30, 30.00, 30.70, 33.15];
+    let p = 0.0;
+    for (const h of hits) {
+      if (t >= h && t < h + 0.22) {
+        p = Math.max(p, Math.exp(-(t - h) * 16.0));
+      }
+    }
+    return p;
+  }
+
+  // =========================================================================
+  // 3. DETERMINISTIC FRAME ROUTER
+  // =========================================================================
+  window.__RENDER_FRAME = function(frameIdx) {
+    const f = clamp(Math.round(frameIdx), 0, TOTAL_FRAMES - 1);
+    const t = f / FPS;
+
+    ctx.clearRect(0, 0, W, H);
+    resetShadow();
+
+    if      (t < S2)  renderShot1FrameDrag(t);
+    else if (t < S3)  renderShot2Multiplayer(t);
+    else if (t < S4)  renderConfigBurst(t - S3, C_VIOLET, '#FFFFFF', 'Multiplayer by design.', 'LIVE INFINITE CANVAS  ·  0MS SYNC', 'violet');
+    else if (t < S5)  renderShot4AutoLayout(t);
+    else if (t < S6)  renderShot5Variants(t);
+    else if (t < S7)  renderConfigBurst(t - S6, '#111111', '#FFFFFF', 'From static to alive.', 'SPRING PHYSICS  ·  TIMELINE MOTION', 'black_stickers');
+    else if (t < S8)  renderShot7Motion(t);
+    else if (t < S9)  renderShot8Comments(t);
+    else if (t < S10) renderConfigBurst(t - S9, C_GREEN, '#0B0B0E', 'Design meets code.', 'DEV MODE  ·  ZERO HANDOFF DRIFT', 'mint');
+    else if (t < S11) renderShot10DevMode(t);
+    else if (t < S12) renderShot11BirdsEye(t);
+    else if (t < S13) renderShot12Strobe(t);
+    else if (t < S14) renderShot13Assemble(t);
+    else              renderShot14Finale(t);
+
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ui);
+    gl.uniform1f(uTime, t);
+    gl.uniform1f(uPunch, getPunch(t));
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  };
+
+  window.setFrame = window.renderFrame = window.__RENDER_FRAME;
+  window.__TOTAL_FRAMES = TOTAL_FRAMES;
+
+  const params = new URLSearchParams(location.search);
+  if (!params.get('capture')) {
+    let f = 0;
+    (function loop() {
+      window.setFrame(f % TOTAL_FRAMES);
+      f++;
+      requestAnimationFrame(loop);
+    })();
+  } else {
+    window.setFrame(0);
+  }
+})();
+</script>
+</body>
+</html>

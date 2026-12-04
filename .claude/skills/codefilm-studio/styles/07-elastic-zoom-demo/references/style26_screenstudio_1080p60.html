@@ -1,0 +1,1138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Screen Studio — 3D Elastic Auto-Zoom & macOS Demo Launch Film (1080p60)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #0D0C12; }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  'use strict';
+  const W = 1920, H = 1080, FPS = 60;
+  const TOTAL_FRAMES = 2328; // 38.80s @ 60fps exact
+
+  // 2D high-res stage canvas composited through WebGL2 Curated Mesh Wallpaper + 3D Elastic Auto-Zoom Camera!
+  const stage = document.createElement('canvas');
+  stage.width = W; stage.height = H;
+  const ctx = stage.getContext('2d');
+
+  // =========================================================================
+  // WEBGL2 CURATED MACOS MESH WALLPAPER + 3D PERSPECTIVE ELASTIC ZOOM COMPOSITOR
+  // =========================================================================
+  const glCanvas = document.getElementById('gl');
+  const gl = glCanvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
+
+  const vsSrc = `#version 300 es
+  in vec2 a_pos;
+  out vec2 v_uv;
+  void main() {
+    v_uv = a_pos * 0.5 + 0.5;
+    v_uv.y = 1.0 - v_uv.y;
+    gl_Position = vec4(a_pos, 0.0, 1.0);
+  }`;
+
+  const fsSrc = `#version 300 es
+  precision highp float;
+  in vec2 v_uv;
+  out vec4 outColor;
+
+  uniform sampler2D u_tex;
+  uniform float u_time;
+  uniform float u_wallMode;   // -1=opaque stage, 0=VioletRose, 1=MidnightOcean, 2=WarmSunset, 3=EmeraldGlass
+  uniform float u_blurAmt;    // subtle directional camera whip-pan motion blur
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  vec3 meshWallpaper(vec2 uv, float mode, float t) {
+    vec2 p = uv;
+    float w1 = sin(p.x * 3.1 + t * 0.45) * cos(p.y * 2.6 - t * 0.35);
+    float w2 = cos(p.x * 2.2 - p.y * 2.8 + t * 0.32);
+    float m1 = smoothstep(-0.85, 0.85, w1);
+    float m2 = smoothstep(-0.85, 0.85, w2);
+
+    if (mode < 0.5) {
+      // 0: Iconic Screen Studio Violet-Indigo-Rose Mesh!
+      vec3 c1 = vec3(0.24, 0.13, 0.56);
+      vec3 c2 = vec3(0.55, 0.24, 0.86);
+      vec3 c3 = vec3(0.93, 0.36, 0.62);
+      vec3 c4 = vec3(0.99, 0.58, 0.32);
+      vec3 c = mix(c1, c2, smoothstep(0.0, 0.9, p.x * 0.65 + m1 * 0.35));
+      c = mix(c, c3, smoothstep(0.15, 0.95, p.y * 0.6 + m2 * 0.45));
+      c = mix(c, c4, smoothstep(0.55, 1.0, (1.0 - p.y) * p.x + 0.2 * m1) * 0.65);
+      return c;
+    } else if (mode < 1.5) {
+      // 1: Midnight Ocean macOS Aurora
+      vec3 c1 = vec3(0.05, 0.09, 0.24);
+      vec3 c2 = vec3(0.11, 0.34, 0.78);
+      vec3 c3 = vec3(0.06, 0.68, 0.84);
+      vec3 c = mix(c1, c2, smoothstep(0.0, 1.0, p.x * 0.7 + m1 * 0.35));
+      return mix(c, c3, smoothstep(0.25, 0.95, (1.0 - p.y) * 0.55 + m2 * 0.45) * 0.78);
+    } else if (mode < 2.5) {
+      // 2: Warm Sunset Peach-Berry Mesh
+      vec3 c1 = vec3(0.32, 0.10, 0.44);
+      vec3 c2 = vec3(0.91, 0.27, 0.44);
+      vec3 c3 = vec3(0.99, 0.64, 0.28);
+      vec3 c = mix(c1, c2, smoothstep(0.0, 0.95, p.x * 0.6 + m1 * 0.4));
+      return mix(c, c3, smoothstep(0.25, 1.0, (1.0 - p.y) * 0.65 + m2 * 0.38));
+    } else {
+      // 3: Studio Emerald-Sky Mesh
+      vec3 c1 = vec3(0.04, 0.24, 0.26);
+      vec3 c2 = vec3(0.07, 0.62, 0.50);
+      vec3 c3 = vec3(0.22, 0.76, 0.95);
+      vec3 c = mix(c1, c2, smoothstep(0.0, 0.95, p.x * 0.65 + m1 * 0.35));
+      return mix(c, c3, smoothstep(0.30, 1.0, p.y * 0.55 + m2 * 0.45) * 0.75);
+    }
+  }
+
+  void main() {
+    vec4 ui;
+    if (u_blurAmt > 0.0005) {
+      // Smooth 5-tap micro directional motion blur during elastic camera whip-pans!
+      vec2 stepUV = vec2(u_blurAmt, u_blurAmt * 0.35);
+      ui = (
+        texture(u_tex, v_uv - 2.0 * stepUV) * 0.12 +
+        texture(u_tex, v_uv - 1.0 * stepUV) * 0.22 +
+        texture(u_tex, v_uv)                * 0.32 +
+        texture(u_tex, v_uv + 1.0 * stepUV) * 0.22 +
+        texture(u_tex, v_uv + 2.0 * stepUV) * 0.12
+      );
+    } else {
+      ui = texture(u_tex, v_uv);
+    }
+
+    vec3 col;
+    if (u_wallMode >= -0.5) {
+      vec3 wall = meshWallpaper(v_uv, u_wallMode, u_time);
+      col = mix(wall, ui.rgb, ui.a);
+    } else {
+      col = ui.rgb;
+    }
+
+    // Subtle optical micro-grain preventing 8-bit mesh gradient banding
+    float g = (hash12(gl_FragCoord.xy + floor(u_time * 24.0) * 17.9) - 0.5) * 0.012;
+    col += g;
+
+    outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const quad = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a_pos');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  const uTime     = gl.getUniformLocation(prog, 'u_time');
+  const uWallMode = gl.getUniformLocation(prog, 'u_wallMode');
+  const uBlurAmt  = gl.getUniformLocation(prog, 'u_blurAmt');
+
+  // =========================================================================
+  // DESIGN TOKENS & SPRING PHYSICS HELPERS
+  // =========================================================================
+  const SANS = '"SF Pro Display", "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif';
+  const MONO = '"JetBrains Mono", "SF Mono", Menlo, monospace';
+
+  const C_DARK   = '#0D0C12';
+  const C_SURF   = '#16151F';
+  const C_PANEL  = '#1D1B28';
+  const C_BORDER = '#2E2B3E';
+  const C_VIOLET = '#8B5CF6';
+  const C_INDIGO = '#6366F1';
+  const C_PINK   = '#EC4899';
+  const C_GREEN  = '#22C55E';
+  const C_CYAN   = '#38BDF8';
+
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const easeOutExpo = t => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * clamp(t, 0, 1)));
+  const easeOutCubic = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+  const easeInOutCubic = t => { t = clamp(t, 0, 1); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+  const easeOutBack = t => { t = clamp(t, 0, 1); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+
+  function roundRect(x, y, w, h, r) {
+    const ww = Math.max(0, w), hh = Math.max(0, h);
+    const rr = Math.max(0, Math.min(r, ww * 0.5, hh * 0.5));
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + ww, y, x + ww, y + hh, rr);
+    ctx.arcTo(x + ww, y + hh, x, y + hh, rr);
+    ctx.arcTo(x, y + hh, x, y, rr);
+    ctx.arcTo(x, y, x + ww, y, rr);
+    ctx.closePath();
+  }
+  function resetShadow() { ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0; }
+
+  // Authentic Glossy Screen Studio macOS App Squircle Icon
+  function drawScreenStudioIcon(cx, cy, size) {
+    if (size < 6) return;
+    ctx.save();
+    ctx.translate(cx, cy);
+    const r = size * 0.24;
+    ctx.shadowColor = 'rgba(139, 92, 246, 0.45)'; ctx.shadowBlur = size * 0.32; ctx.shadowOffsetY = size * 0.10;
+    roundRect(-size * 0.5, -size * 0.5, size, size, r);
+    const g = ctx.createLinearGradient(-size * 0.5, -size * 0.5, size * 0.5, size * 0.5);
+    g.addColorStop(0, '#6366F1');
+    g.addColorStop(0.55, '#8B5CF6');
+    g.addColorStop(1, '#EC4899');
+    ctx.fillStyle = g; ctx.fill();
+    resetShadow();
+
+    // Specular inner rim
+    roundRect(-size * 0.5 + 1.5, -size * 0.5 + 1.5, size - 3, size - 3, r - 1);
+    ctx.strokeStyle = 'rgba(255,255,255,0.34)'; ctx.lineWidth = Math.max(1.5, size * 0.018); ctx.stroke();
+
+    // Sculpted Concentric Studio Camera Lens & Glowing Focus Dot!
+    ctx.beginPath(); ctx.arc(0, 0, size * 0.30, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(13,12,18,0.84)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = Math.max(2, size * 0.032); ctx.stroke();
+
+    ctx.beginPath(); ctx.arc(0, 0, size * 0.16, 0, Math.PI * 2);
+    const lg = ctx.createRadialGradient(-size * 0.05, -size * 0.05, size * 0.02, 0, 0, size * 0.18);
+    lg.addColorStop(0, '#FFFFFF');
+    lg.addColorStop(0.5, '#C4B5FD');
+    lg.addColorStop(1, '#4C1D95');
+    ctx.fillStyle = lg; ctx.fill();
+
+    // Tiny glossy studio reflection speck
+    ctx.beginPath(); ctx.arc(-size * 0.08, -size * 0.08, size * 0.045, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fill();
+    ctx.restore();
+  }
+
+  // Oversized Silky macOS Cursor + Click Ripple (Screen Studio Signature!)
+  function drawClickRipple(x, y, age, col = '#FFFFFF') {
+    if (age < 0 || age > 0.45) return;
+    const u = age / 0.45;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, lerp(8, 56, easeOutCubic(u)), 0, Math.PI * 2);
+    ctx.strokeStyle = col; ctx.lineWidth = lerp(4.0, 0.8, u);
+    ctx.globalAlpha = (1 - u) * 0.9; ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawMacCursor(x, y, scale = 1.0, dip = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    const sc = scale * (1 - dip * 0.15);
+    ctx.scale(sc, sc);
+    ctx.shadowColor = 'rgba(0,0,0,0.42)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 6;
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(0, 32); ctx.lineTo(8.5, 24); ctx.lineTo(14.5, 36);
+    ctx.lineTo(19.5, 33.5); ctx.lineTo(13.5, 21.5); ctx.lineTo(24, 21.5); ctx.closePath();
+    ctx.fillStyle = '#0B0B0F'; ctx.fill();
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.6; ctx.lineJoin = 'round'; ctx.stroke();
+    resetShadow();
+    ctx.restore();
+  }
+
+  // Translucent Dark-Glass macOS Keyboard Shortcut Pill (e.g. "⌘ ⇧ P")
+  function drawKeycapOverlay(cx, cy, keys, alpha = 1.0) {
+    if (alpha < 0.01) return;
+    ctx.save(); ctx.globalAlpha = alpha;
+    const kw = 58, kh = 58, gap = 10, pad = 16;
+    const tw = keys.length * kw + (keys.length - 1) * gap + pad * 2;
+    ctx.shadowColor = 'rgba(0,0,0,0.36)'; ctx.shadowBlur = 32; ctx.shadowOffsetY = 12;
+    roundRect(cx - tw * 0.5, cy - kh * 0.5 - 12, tw, kh + 24, 20);
+    ctx.fillStyle = 'rgba(18, 17, 26, 0.86)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1.5; ctx.stroke();
+    resetShadow();
+    for (let i = 0; i < keys.length; i++) {
+      const kx = cx - tw * 0.5 + pad + i * (kw + gap);
+      roundRect(kx, cy - kh * 0.5, kw, kh, 12);
+      ctx.fillStyle = 'rgba(255,255,255,0.11)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 24px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(keys[i], kx + kw * 0.5, cy + 1);
+    }
+    ctx.restore();
+  }
+
+  // Stylized Crisp Minimalist Founder Webcam PiP Bubble (auto-shrinks smoothly during zooms!)
+  function drawWebcamBubble(cx, cy, r) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.42)'; ctx.shadowBlur = 34; ctx.shadowOffsetY = 14;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    const bg = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+    bg.addColorStop(0, '#312E81'); bg.addColorStop(1, '#1E1B4B');
+    ctx.fillStyle = bg; ctx.fill();
+    resetShadow();
+
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+    // Warm studio rim light backdrop inside webcam
+    const glow = ctx.createRadialGradient(cx + r * 0.35, cy - r * 0.35, r * 0.1, cx, cy, r * 1.1);
+    glow.addColorStop(0, 'rgba(236,72,153,0.45)');
+    glow.addColorStop(1, 'rgba(15,23,42,0)');
+    ctx.fillStyle = glow; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+    // Clean modern minimalist presenter silhouette (head + shoulders + glasses + warm smile)
+    ctx.fillStyle = '#181822';
+    ctx.beginPath(); ctx.ellipse(cx, cy + r * 0.92, r * 0.68, r * 0.54, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#FCD9BD';
+    ctx.beginPath(); ctx.arc(cx, cy - r * 0.08, r * 0.34, 0, Math.PI * 2); ctx.fill();
+    // Sleek hair cap
+    ctx.fillStyle = '#1F1D2B';
+    ctx.beginPath(); ctx.arc(cx, cy - r * 0.16, r * 0.35, Math.PI * 1.02, Math.PI * 1.98); ctx.closePath(); ctx.fill();
+    // Minimal glasses & friendly smile
+    ctx.strokeStyle = '#1F1D2B'; ctx.lineWidth = Math.max(1.8, r * 0.025);
+    ctx.beginPath(); ctx.arc(cx - r * 0.11, cy - r * 0.08, r * 0.08, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx + r * 0.11, cy - r * 0.08, r * 0.08, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy - r * 0.01, r * 0.11, 0.18 * Math.PI, 0.82 * Math.PI); ctx.stroke();
+    ctx.restore();
+
+    // Crisp studio glass ring border + live green mic dot
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.78)'; ctx.lineWidth = 3.2; ctx.stroke();
+    ctx.fillStyle = C_GREEN;
+    ctx.beginPath(); ctx.arc(cx + r * 0.72, cy + r * 0.72, Math.max(5, r * 0.10), 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // TARGET DEMO MACOS APP ("Pulse Analytics" — crisp app window being recorded!)
+  // =========================================================================
+  function drawDemoMacApp(x, y, w, h, opts = {}) {
+    const {
+      radius = 20, deployed = false, hoverChart = false, autoScaleOn = false,
+      shadow = true, narrow = false
+    } = opts;
+    ctx.save();
+    if (shadow) {
+      ctx.shadowColor = 'rgba(0,0,0,0.42)'; ctx.shadowBlur = 64; ctx.shadowOffsetY = 28;
+    }
+    roundRect(x, y, w, h, radius);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    resetShadow();
+
+    ctx.save();
+    roundRect(x, y, w, h, radius); ctx.clip();
+
+    // macOS Titlebar
+    ctx.fillStyle = '#F8FAFC'; ctx.fillRect(x, y, w, 46);
+    ctx.fillStyle = '#E2E8F0'; ctx.fillRect(x, y + 46, w, 1);
+    const tl = ['#FF5F56', '#FFBD2E', '#27C93F'];
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = tl[i]; ctx.beginPath(); ctx.arc(x + 24 + i * 20, y + 23, 6, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#64748B'; ctx.font = `600 ${narrow ? 12 : 14}px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(narrow ? 'pulse.app' : 'pulse.app  —  Production Dashboard', x + w * 0.5 + (narrow ? 18 : 0), y + 23);
+
+    // Sidebar (hidden in narrow 9:16 mobile reframe)
+    const sbW = narrow ? 0 : 210;
+    if (sbW > 0) {
+      ctx.fillStyle = '#F8FAFC'; ctx.fillRect(x, y + 47, sbW, h - 47);
+      ctx.fillStyle = '#E2E8F0'; ctx.fillRect(x + sbW, y + 47, 1, h - 47);
+      const items = ['Overview', 'Deployments', 'Edge Nodes', 'Analytics', 'Billing'];
+      for (let i = 0; i < items.length; i++) {
+        const iy = y + 92 + i * 44;
+        if (i === 0) { roundRect(x + 14, iy - 16, sbW - 28, 34, 8); ctx.fillStyle = '#EEF2FF'; ctx.fill(); }
+        ctx.fillStyle = i === 0 ? '#4F46E5' : '#64748B';
+        ctx.font = `${i === 0 ? 700 : 500} 15px ${SANS}`; ctx.textAlign = 'left';
+        ctx.fillText(items[i], x + 28, iy + 1);
+      }
+    }
+
+    // Main content
+    const bx = x + sbW + (narrow ? 22 : 34), by = y + 76, bw = w - sbW - (narrow ? 44 : 68);
+    ctx.fillStyle = '#0F172A'; ctx.font = `800 ${narrow ? 24 : 34}px ${SANS}`; ctx.textAlign = 'left';
+    ctx.fillText(narrow ? 'Overview' : 'Edge Overview', bx, by + 20);
+
+    // Top-right Deploy Production button (Zoom Target #1!)
+    const btnW = narrow ? 142 : 218, btnH = narrow ? 38 : 44;
+    const btnX = bx + bw - btnW, btnY = by + (narrow ? 1 : -2);
+    roundRect(btnX, btnY, btnW, btnH, 11);
+    ctx.fillStyle = deployed ? '#16A34A' : '#4F46E5'; ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 ${narrow ? 13 : 16}px ${SANS}`; ctx.textAlign = 'center';
+    ctx.fillText(deployed ? (narrow ? '✓ Live 0.8s' : '✓  Live in 0.8s') : (narrow ? 'Deploy' : 'Deploy Production'), btnX + btnW * 0.5, btnY + btnH * 0.5 + 1);
+
+    // 2 or 3 Responsive Metric Tiles (zero crowding in narrow 9:16 / 1:1 reframes!)
+    const mCount = narrow ? 2 : 3;
+    const mGap = narrow ? 12 : 16, mW = (bw - mGap * (mCount - 1)) / mCount;
+    const metrics = [
+      { l: 'REVENUE',    v: '$128.4k', d: '+42%' },
+      { l: 'GLOBAL P99', v: '14ms',    d: '-38%' },
+      { l: 'REGIONS',    v: '34',      d: '100%' }
+    ];
+    for (let i = 0; i < mCount; i++) {
+      const mx = bx + i * (mW + mGap), my = by + 70;
+      roundRect(mx, my, mW, 96, 14);
+      ctx.fillStyle = '#F8FAFC'; ctx.fill();
+      ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#64748B'; ctx.font = `700 11px ${MONO}`; ctx.textAlign = 'left';
+      ctx.fillText(metrics[i].l, mx + 16, my + 26);
+      ctx.fillStyle = '#0F172A'; ctx.font = `800 ${narrow ? 20 : 28}px ${SANS}`;
+      ctx.fillText(metrics[i].v, mx + 16, my + 62);
+      if (mW >= 165) {
+        ctx.fillStyle = '#16A34A'; ctx.font = `700 13px ${MONO}`; ctx.textAlign = 'right';
+        ctx.fillText(metrics[i].d, mx + mW - 14, my + 62);
+      }
+    }
+
+    // Live Smooth Bezier Revenue Chart (Zoom Target #2!)
+    const cy = by + 190, ch = Math.max(180, h - 390);
+    roundRect(bx, cy, bw, ch, 16);
+    ctx.fillStyle = '#F8FAFC'; ctx.fill();
+    ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 1.5; ctx.stroke();
+
+    ctx.fillStyle = '#0F172A'; ctx.font = `700 17px ${SANS}`; ctx.textAlign = 'left';
+    ctx.fillText('Live Request Throughput', bx + 22, cy + 30);
+
+    const pts = [0.22, 0.34, 0.30, 0.52, 0.48, 0.68, 0.78, 0.92];
+    const gx0 = bx + 28, gx1 = bx + bw - 28, gy0 = cy + ch - 28, gy1 = cy + 64;
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const px = lerp(gx0, gx1, i / (pts.length - 1));
+      const py = lerp(gy0, gy1, pts[i]);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = '#6366F1'; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+
+    // Hover Tooltip Highlight on peak node #6!
+    const hx = lerp(gx0, gx1, 6 / 7), hy = lerp(gy0, gy1, pts[6]);
+    ctx.fillStyle = '#4F46E5'; ctx.beginPath(); ctx.arc(hx, hy, hoverChart ? 8 : 5, 0, Math.PI * 2); ctx.fill();
+    if (hoverChart) {
+      ctx.strokeStyle = 'rgba(79,70,229,0.30)'; ctx.lineWidth = 10; ctx.stroke();
+      roundRect(hx - 82, hy - 54, 164, 38, 9); ctx.fillStyle = '#0F172A'; ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 14px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText('$128,400 · +42%', hx, hy - 34);
+    }
+
+    // Bottom Interactive Toggle Row (Zoom Target #3: "Auto-Scale Edge Nodes")
+    const ty = cy + ch + 22;
+    roundRect(bx, ty, bw, 70, 14);
+    ctx.fillStyle = '#F8FAFC'; ctx.fill();
+    ctx.strokeStyle = autoScaleOn ? '#86EFAC' : '#E2E8F0'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = '#0F172A'; ctx.font = `700 18px ${SANS}`; ctx.textAlign = 'left';
+    ctx.fillText('Auto-Scale Edge Nodes', bx + 22, ty + 36);
+
+    // Physical iOS/macOS Switch Toggle
+    const swX = bx + bw - 82, swY = ty + 19;
+    roundRect(swX, swY, 58, 32, 16);
+    ctx.fillStyle = autoScaleOn ? '#22C55E' : '#CBD5E1'; ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(autoScaleOn ? swX + 42 : swX + 16, swY + 16, 12, 0, Math.PI * 2); ctx.fill();
+
+    ctx.restore();
+    ctx.restore();
+
+    // Return exact coordinates of interactive controls so camera & cursor lock pixel-perfect!
+    return {
+      deployBtn: [btnX + btnW * 0.5, btnY + btnH * 0.5],
+      chartNode: [hx, hy],
+      toggleBtn: [swX + 29, swY + 16]
+    };
+  }
+
+  // Helper: Apply true smooth 3D-feel Elastic Auto-Zoom Camera Transform around focus point [fx, fy]!
+  function withElasticCamera(zoom, fx, fy, tiltX, fn) {
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5);
+    // Subtle 3D perspective skew/rotation feel during punch-ins!
+    ctx.transform(1, tiltX * 0.03, -tiltX * 0.025, 1, 0, 0);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-fx, -fy);
+    fn();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 13-SHOT TIMELINE LOCKED TO 38.80s / 123.1 BPM ENERGY LANDMARKS
+  // =========================================================================
+  const S1 = 0.00,  S2 = 2.45,  S3 = 5.35,  S4 = 8.30,  S5 = 11.75;
+  const S6 = 15.00, S7 = 16.50, S8 = 20.00, S9 = 23.00, S10 = 27.20;
+  const S11 = 31.80, S12 = 33.75, S13 = 36.20;
+
+  let wallMode = -1;
+  let blurAmt = 0;
+
+  // =========================================================================
+  // SHOT 1 (0.00 - 2.45s): GLOSSY SCREEN STUDIO SQUIRCLE OPENING!
+  // =========================================================================
+  function renderShot1Opening(t) {
+    wallMode = -1; blurAmt = 0;
+    ctx.fillStyle = C_DARK; ctx.fillRect(0, 0, W, H);
+    const p = easeOutBack(clamp(t / 0.72, 0, 1));
+    drawScreenStudioIcon(W * 0.5, 360, 176 * p);
+
+    const tp = easeOutExpo(clamp((t - 0.35) / 0.65, 0, 1));
+    ctx.save(); ctx.globalAlpha = tp;
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `800 108px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('Screen Studio', W * 0.5, 570 + lerp(20, 0, tp));
+    ctx.fillStyle = '#A1A1B5'; ctx.font = `500 34px ${SANS}`;
+    ctx.fillText('Beautiful screen recordings in minutes.', W * 0.5, 666);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 2 (2.45 - 5.35s): RAW FLAT CAPTURE -> SCREEN STUDIO SMOOTH BEZIER PATH!
+  // Zero erratic jitter — crystal-clear polygonal raw path morphing into silky Bezier spline!
+  // =========================================================================
+  function renderShot2BeforeAfter(t) {
+    const lt = t - S2; // 0 -> 2.90s
+    const trans = easeOutBack(clamp((lt - 1.65) / 0.55, 0, 1));
+    const smoothP = easeInOutCubic(clamp((lt - 1.65) / 0.45, 0, 1));
+    wallMode = trans > 0.02 ? 0 : -1;
+    blurAmt = (lt >= 1.63 && lt < 2.05) ? Math.sin(((lt - 1.63) / 0.42) * Math.PI) * 0.008 : 0;
+
+    if (wallMode < 0) { ctx.fillStyle = '#CBD5E1'; ctx.fillRect(0, 0, W, H); }
+
+    // Smoothly shrinks edge-to-edge flat capture into lush padded Screen Studio frame!
+    const padX = lerp(0, 210, trans);
+    const padY = lerp(0, 118, trans);
+    const rad  = lerp(0, 22, trans);
+    const ctrl = drawDemoMacApp(padX, padY, W - padX * 2, H - padY * 2, { radius: rad, shadow: trans > 0.1 });
+
+    // Clean purposeful trajectory from chart center -> Deploy Production button!
+    const p0 = [padX + (W - padX * 2) * 0.34, padY + (H - padY * 2) * 0.60];
+    const p3 = [ctrl.deployBtn[0] - 42, ctrl.deployBtn[1] + 24];
+    const p1 = [lerp(p0[0], p3[0], 0.35), p0[1] - 110];
+    const p2 = [lerp(p0[0], p3[0], 0.72), p3[1] + 95];
+
+    const evalBezier = (u) => {
+      const m = 1 - u;
+      return [
+        m*m*m*p0[0] + 3*m*m*u*p1[0] + 3*m*u*u*p2[0] + u*u*u*p3[0],
+        m*m*m*p0[1] + 3*m*m*u*p1[1] + 3*m*u*u*p2[1] + u*u*u*p3[1]
+      ];
+    };
+    const evalStepped = (u) => {
+      const b = evalBezier(u);
+      // Crisp small stepped raw-input micro-staircase (visualized cleanly as path, NOT frantic wobble!)
+      const zig = Math.sin(u * Math.PI * 5.0) * 18 * Math.sin(u * Math.PI);
+      return [b[0], b[1] + zig];
+    };
+
+    // Draw visual trajectory ribbon morphing cleanly from raw dashed slate -> silky glowing violet spline!
+    const curU = easeInOutCubic(clamp(lt / 2.65, 0, 1));
+    ctx.save();
+    ctx.beginPath();
+    const steps = 42;
+    for (let i = 0; i <= steps; i++) {
+      const u = (i / steps) * curU;
+      const rawPt = evalStepped(u);
+      const smPt  = evalBezier(u);
+      const px = lerp(rawPt[0], smPt[0], smoothP);
+      const py = lerp(rawPt[1], smPt[1], smoothP);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    if (smoothP < 0.5) {
+      ctx.setLineDash([8, 7]);
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.55)';
+      ctx.lineWidth = 3;
+    } else {
+      ctx.setLineDash([]);
+      const lg = ctx.createLinearGradient(p0[0], p0[1], p3[0], p3[1]);
+      lg.addColorStop(0, 'rgba(99, 102, 241, 0.15)');
+      lg.addColorStop(1, 'rgba(139, 92, 246, 0.92)');
+      ctx.strokeStyle = lg;
+      ctx.lineWidth = 5;
+    }
+    ctx.lineCap = 'round'; ctx.stroke(); ctx.setLineDash([]);
+    ctx.restore();
+
+    const curRaw = evalStepped(curU);
+    const curSm  = evalBezier(curU);
+    drawMacCursor(lerp(curRaw[0], curSm[0], smoothP), lerp(curRaw[1], curSm[1], smoothP), lerp(1.0, 1.55, smoothP), 0);
+
+    // Top status comparison pill
+    roundRect(W * 0.5 - 235, 34, 470, 46, 23);
+    ctx.fillStyle = smoothP > 0.5 ? 'rgba(13,12,18,0.88)' : 'rgba(51,65,85,0.92)'; ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 15px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(smoothP > 0.5 ? '✦  SCREEN STUDIO · SMOOTH CURSOR & FRAME' : 'RAW CAPTURE · UNFRAMED & UNSMOOTHED', W * 0.5, 58);
+  }
+
+  // =========================================================================
+  // SHOT 3 (5.35 - 8.30s): HERO AUTO-ZOOM MACRO PUNCH-IN #1 (1.0x -> 2.35x!)
+  // =========================================================================
+  function renderShot3AutoZoom1(t) {
+    const lt = t - S3; // 0 -> 2.95s
+    wallMode = 0; // Violet-Rose Studio Mesh!
+    const deployed = lt >= 1.40; // 6.75s click exact!
+    const clickAge = lt - 1.40;
+    const dip = (clickAge >= -0.05 && clickAge < 0.14) ? Math.sin(((clickAge + 0.05) / 0.19) * Math.PI) : 0;
+
+    // Smooth spring punch-in right onto the Deploy Production button!
+    const zIn = easeOutExpo(clamp((lt - 0.85) / 0.65, 0, 1));
+    const zoom = lerp(1.0, 2.30, zIn);
+    blurAmt = (lt >= 0.85 && lt < 1.30) ? Math.sin(((lt - 0.85) / 0.45) * Math.PI) * 0.009 : 0;
+
+    // Focus interpolates smoothly from center [960,540] -> top-right Deploy button [1555,212]
+    const fx = lerp(W * 0.5, 1520, zIn);
+    const fy = lerp(H * 0.5, 224, zIn);
+
+    withElasticCamera(zoom, fx, fy, zIn * 0.45, () => {
+      const ctrl = drawDemoMacApp(210, 118, 1500, 844, { radius: 22, deployed });
+      const cm = easeInOutCubic(clamp((lt - 0.25) / 1.05, 0, 1));
+      const cx = lerp(960, ctrl.deployBtn[0], cm);
+      const cy = lerp(520, ctrl.deployBtn[1], cm);
+      drawClickRipple(ctrl.deployBtn[0], ctrl.deployBtn[1], clickAge, '#FFFFFF');
+      drawMacCursor(cx, cy, 1.45, dip);
+    });
+
+    // Translucent macOS Keyboard Shortcut Overlay pops cleanly bottom-center!
+    const kA = smoothstep(1.25, 1.50, lt) * (1 - smoothstep(2.55, 2.90, lt));
+    drawKeycapOverlay(W * 0.5, H - 108, ['⌘', '⇧', 'P'], kA);
+  }
+
+  // =========================================================================
+  // SHOT 4 (8.30 - 11.75s — GROOVE LIFT #1): FOLLOW-CURSOR 3D WHIP-PAN!
+  // =========================================================================
+  function renderShot4WhipPan(t) {
+    const lt = t - S4; // 0 -> 3.45s
+    wallMode = 0;
+    const toggleOn = lt >= 1.90; // 10.20s exact!
+    const clickAge = lt - 1.90;
+    const dip = (clickAge >= -0.05 && clickAge < 0.14) ? Math.sin(((clickAge + 0.05) / 0.19) * Math.PI) : 0;
+
+    // Camera pans seamlessly from Chart Peak [1460,520] -> Auto-Scale Toggle [1590,855] -> Zooms Out [960,540]!
+    const panToToggle = easeInOutCubic(clamp((lt - 0.85) / 0.85, 0, 1));
+    const zoomOut = easeInOutCubic(clamp((lt - 2.65) / 0.72, 0, 1));
+
+    const zoom = lerp(lerp(2.25, 2.35, panToToggle), 1.0, zoomOut);
+    const fx = lerp(lerp(1360, 1490, panToToggle), W * 0.5, zoomOut);
+    const fy = lerp(lerp(560, 815, panToToggle), H * 0.5, zoomOut);
+    const tilt = lerp(lerp(-0.4, 0.35, panToToggle), 0, zoomOut);
+
+    blurAmt = ((lt >= 0.85 && lt < 1.65) ? Math.sin(((lt - 0.85) / 0.80) * Math.PI) * 0.008 : 0)
+            + ((lt >= 2.65 && lt < 3.30) ? Math.sin(((lt - 2.65) / 0.65) * Math.PI) * 0.009 : 0);
+
+    withElasticCamera(zoom, fx, fy, tilt, () => {
+      const ctrl = drawDemoMacApp(210, 118, 1500, 844, { radius: 22, deployed: true, hoverChart: lt < 1.1, autoScaleOn: toggleOn });
+      const cx = lerp(ctrl.chartNode[0], ctrl.toggleBtn[0], panToToggle);
+      const cy = lerp(ctrl.chartNode[1], ctrl.toggleBtn[1], panToToggle);
+      drawClickRipple(ctrl.toggleBtn[0], ctrl.toggleBtn[1], clickAge, C_GREEN);
+      drawMacCursor(cx, cy, 1.45, dip);
+    });
+  }
+
+  // =========================================================================
+  // SHOT 5 (11.75 - 15.00s): AUTHENTIC SCREEN STUDIO WALLPAPER INSPECTOR!
+  // =========================================================================
+  function renderShot5Inspector(t) {
+    const lt = t - S5; // 0 -> 3.25s
+    wallMode = -1; blurAmt = 0;
+    ctx.fillStyle = C_DARK; ctx.fillRect(0, 0, W, H);
+
+    // 3 Causal Wallpaper Swatch Clicks at lt = 0.70s, 1.50s, 2.30s!
+    const sel = lt < 0.70 ? 0 : (lt < 1.50 ? 1 : (lt < 2.30 ? 2 : 3));
+    const palettes = [
+      ['#4C1D95', '#EC4899', '#F97316'],
+      ['#0F172A', '#1D4ED8', '#06B6D4'],
+      ['#581C87', '#E11D48', '#FB923C'],
+      ['#064E3B', '#10B981', '#38BDF8']
+    ];
+
+    // Full Screen Studio macOS Editor Window
+    const ex = 76, ey = 54, ew = 1768, eh = 972;
+    roundRect(ex, ey, ew, eh, 20); ctx.fillStyle = C_SURF; ctx.fill();
+    ctx.strokeStyle = C_BORDER; ctx.lineWidth = 2; ctx.stroke();
+
+    // Top bar
+    ctx.fillStyle = '#1B1926'; roundRect(ex + 1, ey + 1, ew - 2, 54, 19); ctx.fill();
+    ctx.fillStyle = C_BORDER; ctx.fillRect(ex, ey + 55, ew, 1);
+    drawScreenStudioIcon(ex + 38, ey + 28, 28);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 17px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Screen Studio  —  product-launch-demo.screenstudio', ex + 64, ey + 28);
+
+    // Left Live Preview Canvas (1280px wide) showing active gradient swatch!
+    const px = ex + 34, py = ey + 86, pw = 1280, ph = 720;
+    roundRect(px, py, pw, ph, 16);
+    const pg = ctx.createLinearGradient(px, py, px + pw, py + ph);
+    pg.addColorStop(0, palettes[sel][0]); pg.addColorStop(0.55, palettes[sel][1]); pg.addColorStop(1, palettes[sel][2]);
+    ctx.fillStyle = pg; ctx.fill();
+
+    // Padded mini demo window inside preview!
+    const pad = lerp(84, 62, smoothstep(0.5, 2.5, lt));
+    ctx.save();
+    roundRect(px, py, pw, ph, 16); ctx.clip();
+    drawDemoMacApp(px + pad, py + pad * 0.65, pw - pad * 2, ph - pad * 1.3, { radius: 16, deployed: true, autoScaleOn: true });
+    ctx.restore();
+
+    // Right Inspector Sidebar (390px wide)
+    const ix = px + pw + 30, iy = py, iw = 390, ih = eh - 120;
+    roundRect(ix, iy, iw, ih, 16); ctx.fillStyle = C_PANEL; ctx.fill();
+    ctx.strokeStyle = C_BORDER; ctx.lineWidth = 1.5; ctx.stroke();
+
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 18px ${SANS}`; ctx.textAlign = 'left';
+    ctx.fillText('Wallpaper & Style', ix + 24, iy + 36);
+
+    // 4 Interactive Wallpaper Swatches
+    const swCenters = [];
+    for (let i = 0; i < 4; i++) {
+      const sx = ix + 24 + i * 88, sy = iy + 68;
+      swCenters.push([sx + 38, sy + 28]);
+      roundRect(sx, sy, 76, 56, 12);
+      const sg = ctx.createLinearGradient(sx, sy, sx + 76, sy + 56);
+      sg.addColorStop(0, palettes[i][0]); sg.addColorStop(1, palettes[i][2]);
+      ctx.fillStyle = sg; ctx.fill();
+      if (i === sel) {
+        ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 3.5; ctx.stroke();
+      }
+    }
+
+    // Inspector sliders (Padding, Rounded Corners, Shadow, Motion Blur)
+    const sliders = [
+      { l: 'Padding',         v: `${Math.round(pad)}px`, p: 0.65 },
+      { l: 'Rounded Corners', v: '22px',                 p: 0.78 },
+      { l: 'Window Shadow',   v: 'High',                 p: 0.85 },
+      { l: 'Motion Blur',     v: 'Ultra 60fps',          p: 0.92 }
+    ];
+    for (let i = 0; i < 4; i++) {
+      const sy = iy + 184 + i * 96;
+      ctx.fillStyle = '#D4D4E2'; ctx.font = `600 15px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText(sliders[i].l, ix + 24, sy);
+      ctx.fillStyle = C_VIOLET; ctx.font = `700 14px ${MONO}`; ctx.textAlign = 'right';
+      ctx.fillText(sliders[i].v, ix + iw - 24, sy);
+      roundRect(ix + 24, sy + 24, iw - 48, 8, 4); ctx.fillStyle = '#2E2B3E'; ctx.fill();
+      roundRect(ix + 24, sy + 24, (iw - 48) * sliders[i].p, 8, 4); ctx.fillStyle = C_VIOLET; ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(ix + 24 + (iw - 48) * sliders[i].p, sy + 28, 9, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Bottom mini timeline preview strip
+    roundRect(px, py + ph + 24, pw, 108, 14); ctx.fillStyle = '#12111A'; ctx.fill();
+    roundRect(px + 20, py + ph + 44, pw - 40, 26, 7); ctx.fillStyle = '#262336'; ctx.fill();
+    roundRect(px + 240, py + ph + 78, 280, 24, 7); ctx.fillStyle = C_VIOLET; ctx.fill();
+    roundRect(px + 680, py + ph + 78, 320, 24, 7); ctx.fillStyle = C_VIOLET; ctx.fill();
+
+    // Causal cursor stepping across Swatches 1 -> 2 -> 3 and clicking each live!
+    let cx = swCenters[1][0], cy = swCenters[1][1];
+    if (lt < 0.70) {
+      const u = easeInOutCubic(clamp(lt / 0.68, 0, 1));
+      cx = lerp(ix + 120, swCenters[1][0], u); cy = lerp(iy + 240, swCenters[1][1], u);
+    } else if (lt < 1.50) {
+      const u = easeInOutCubic(clamp((lt - 0.85) / 0.62, 0, 1));
+      cx = lerp(swCenters[1][0], swCenters[2][0], u); cy = swCenters[1][1];
+    } else {
+      const u = easeInOutCubic(clamp((lt - 1.65) / 0.62, 0, 1));
+      cx = lerp(swCenters[2][0], swCenters[3][0], u); cy = swCenters[1][1];
+    }
+    let dip = 0;
+    for (const ct of [0.70, 1.50, 2.30]) {
+      const a = lt - ct;
+      if (a >= -0.05 && a < 0.14) dip = Math.max(dip, Math.sin(((a + 0.05) / 0.19) * Math.PI));
+      const idx = ct < 1.0 ? 1 : (ct < 2.0 ? 2 : 3);
+      drawClickRipple(swCenters[idx][0], swCenters[idx][1], a, '#FFFFFF');
+    }
+    drawMacCursor(cx, cy, 1.35, dip);
+  }
+
+  // =========================================================================
+  // SHOT 6 (15.00 - 16.50s — CRISP BREATH DIP -21.7 dB): EDITORIAL PAUSE!
+  // =========================================================================
+  function renderShot6Breath(t) {
+    const lt = t - S6;
+    wallMode = -1; blurAmt = 0;
+    ctx.fillStyle = C_DARK; ctx.fillRect(0, 0, W, H);
+    const p = easeOutExpo(clamp(lt / 0.50, 0, 1));
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5 + lerp(24, 0, p));
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `800 104px ${SANS}`;
+    ctx.fillText('Every click.', 0, -56);
+    const g = ctx.createLinearGradient(-380, 0, 380, 0);
+    g.addColorStop(0, '#818CF8'); g.addColorStop(0.5, '#C084FC'); g.addColorStop(1, '#F472B6');
+    ctx.fillStyle = g;
+    ctx.fillText('Automatically framed.', 0, 56);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 7 (16.50 - 20.00s — PEAK GROOVE): PURPLE ZOOM-BLOCK TIMELINE!
+  // =========================================================================
+  function renderShot7Timeline(t) {
+    const lt = t - S7; // 0 -> 3.50s
+    wallMode = -1; blurAmt = 0;
+    ctx.fillStyle = C_DARK; ctx.fillRect(0, 0, W, H);
+
+    // Playhead scrubs smoothly across the timeline (0.12 -> 0.88), physically triggering Zoom Block #2!
+    const playU = lerp(0.12, 0.88, lt / 3.50);
+    const inZoom = smoothstep(0.32, 0.40, playU) * (1 - smoothstep(0.66, 0.74, playU));
+
+    // Top Live Preview Frame reacting in 1:1 lockstep with the purple Zoom Block below!
+    const pw = 1140, ph = 560, px = (W - pw) * 0.5, py = 56;
+    roundRect(px, py, pw, ph, 20);
+    const pg = ctx.createLinearGradient(px, py, px + pw, py + ph);
+    pg.addColorStop(0, '#312E81'); pg.addColorStop(0.55, '#7C3AED'); pg.addColorStop(1, '#EC4899');
+    ctx.fillStyle = pg; ctx.fill();
+
+    ctx.save();
+    roundRect(px, py, pw, ph, 20); ctx.clip();
+    const z = lerp(1.0, 2.05, inZoom);
+    const fx = lerp(px + pw * 0.5, px + pw * 0.72, inZoom);
+    const fy = lerp(py + ph * 0.5, py + ph * 0.34, inZoom);
+    ctx.translate(px + pw * 0.5, py + ph * 0.5);
+    ctx.scale(z, z);
+    ctx.translate(-fx, -fy);
+    drawDemoMacApp(px + 96, py + 48, pw - 192, ph - 96, { radius: 16, deployed: playU > 0.48, hoverChart: true });
+    ctx.restore();
+
+    // Bottom Macro Screen Studio Simplified Timeline Panel!
+    const tx = 110, ty = 656, tw = 1700, th = 360;
+    roundRect(tx, ty, tw, th, 22); ctx.fillStyle = C_SURF; ctx.fill();
+    ctx.strokeStyle = C_BORDER; ctx.lineWidth = 2; ctx.stroke();
+
+    ctx.fillStyle = '#A1A1B5'; ctx.font = `700 15px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('SCREEN STUDIO TIMELINE  ·  CLICK TO ADD ZOOM', tx + 32, ty + 36);
+    ctx.fillStyle = inZoom > 0.2 ? C_VIOLET : '#64748B'; ctx.textAlign = 'right';
+    ctx.fillText(inZoom > 0.2 ? '🔍 ACTIVE ZOOM · 2.2x EASED' : '1.0x FULL FRAME', tx + tw - 32, ty + 36);
+
+    const trackX = tx + 32, trackW = tw - 64;
+    // Track 1: Screen Recording Clip + Waveform
+    roundRect(trackX, ty + 74, trackW, 74, 12); ctx.fillStyle = '#232033'; ctx.fill();
+    ctx.fillStyle = '#94A3B8'; ctx.font = `600 15px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('MAIN SCREEN · 60 FPS', trackX + 18, ty + 98);
+    for (let i = 0; i < 95; i++) {
+      const wx = trackX + 18 + i * 16.8;
+      const wh = 8 + 20 * Math.abs(Math.sin(i * 0.45) * Math.cos(i * 0.18));
+      ctx.fillStyle = 'rgba(139,92,246,0.45)';
+      ctx.fillRect(wx, ty + 138 - wh, 8, wh);
+    }
+
+    // Track 2: Iconic Purple Zoom Blocks!
+    const blocks = [
+      { u0: 0.08, u1: 0.26, lbl: '🔍  2.0x  Auto-Zoom' },
+      { u0: 0.34, u1: 0.72, lbl: '🔍  2.2x  Deploy Focus (Active)' },
+      { u0: 0.78, u1: 0.94, lbl: '🔍  1.8x  Summary' }
+    ];
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i], bx = trackX + b.u0 * trackW, bw = (b.u1 - b.u0) * trackW;
+      const act = (i === 1 && inZoom > 0.15);
+      roundRect(bx, ty + 174, bw, 68, 12);
+      ctx.fillStyle = act ? '#7C3AED' : '#4C1D95'; ctx.fill();
+      ctx.strokeStyle = act ? '#E9D5FF' : '#8B5CF6'; ctx.lineWidth = act ? 2.8 : 1.5; ctx.stroke();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 16px ${SANS}`; ctx.textAlign = 'center';
+      ctx.fillText(b.lbl, bx + bw * 0.5, ty + 209);
+    }
+
+    // Track 3: Auto-Captions track
+    roundRect(trackX, ty + 266, trackW, 56, 12); ctx.fillStyle = '#1B1928'; ctx.fill();
+    ctx.fillStyle = '#38BDF8'; ctx.font = `600 15px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('CC  AUTO-CAPTIONS  ·  SYNCED WORD-BY-WORD', trackX + 20, ty + 295);
+
+    // Crisp White Playhead Needle gliding right across all 3 tracks!
+    const phX = trackX + playU * trackW;
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(phX - 1.5, ty + 62, 3, 274);
+    ctx.beginPath(); ctx.moveTo(phX - 10, ty + 54); ctx.lineTo(phX + 10, ty + 54); ctx.lineTo(phX, ty + 68); ctx.closePath(); ctx.fill();
+  }
+
+  // =========================================================================
+  // SHOT 8 (20.00 - 23.00s): 1-CLICK 16:9 -> 9:16 VERTICAL ASPECT REFRAME!
+  // =========================================================================
+  function renderShot8AspectMorph(t) {
+    const lt = t - S8; // 0 -> 3.00s
+    wallMode = -1; blurAmt = 0;
+    ctx.fillStyle = C_DARK; ctx.fillRect(0, 0, W, H);
+
+    const clicked = lt >= 1.15; // 21.15s click exact!
+    const clickAge = lt - 1.15;
+    const dip = (clickAge >= -0.05 && clickAge < 0.14) ? Math.sin(((clickAge + 0.05) / 0.19) * Math.PI) : 0;
+    const morph = easeOutExpo(clamp((lt - 1.15) / 0.65, 0, 1));
+
+    // Top Aspect Ratio Switcher Pill Bar
+    const barW = 460, barX = (W - barW) * 0.5, barY = 50;
+    roundRect(barX, barY, barW, 56, 28); ctx.fillStyle = C_PANEL; ctx.fill();
+    ctx.strokeStyle = C_BORDER; ctx.lineWidth = 1.5; ctx.stroke();
+
+    const modes = ['16:9  YouTube', '9:16  Reels / X'];
+    const targetBtn = [barX + 345, barY + 28];
+    for (let i = 0; i < 2; i++) {
+      const mx = barX + 8 + i * 224;
+      const act = (i === (clicked ? 1 : 0));
+      if (act) { roundRect(mx, barY + 7, 220, 42, 21); ctx.fillStyle = C_VIOLET; ctx.fill(); }
+      ctx.fillStyle = act ? '#FFFFFF' : '#94A3B8'; ctx.font = `700 16px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(modes[i], mx + 110, barY + 28);
+    }
+
+    // Morphing Video Frame: smoothly animates from 16:9 (1340x754) -> 9:16 Vertical (506x884)!
+    const fw = lerp(1340, 506, morph);
+    const fh = lerp(754, 884, morph);
+    const fx = (W - fw) * 0.5, fy = lerp(180, 146, morph);
+
+    ctx.shadowColor = 'rgba(139,92,246,0.28)'; ctx.shadowBlur = 54; ctx.shadowOffsetY = 20;
+    roundRect(fx, fy, fw, fh, 26);
+    const wg = ctx.createLinearGradient(fx, fy, fx + fw, fy + fh);
+    wg.addColorStop(0, '#0F172A'); wg.addColorStop(0.5, '#1D4ED8'); wg.addColorStop(1, '#06B6D4');
+    ctx.fillStyle = wg; ctx.fill();
+    resetShadow();
+
+    ctx.save(); roundRect(fx, fy, fw, fh, 26); ctx.clip();
+    const apPad = lerp(76, 32, morph);
+    drawDemoMacApp(fx + apPad, fy + lerp(56, 120, morph), fw - apPad * 2, fh - lerp(112, 240, morph), {
+      radius: 18, deployed: true, hoverChart: true, autoScaleOn: true, narrow: morph > 0.45
+    });
+    ctx.restore();
+    roundRect(fx, fy, fw, fh, 26); ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 2; ctx.stroke();
+
+    // Causal cursor clicking "9:16 Reels / X" cleanly at 21.15s!
+    const cm = easeInOutCubic(clamp((lt - 0.35) / 0.78, 0, 1));
+    drawClickRipple(targetBtn[0], targetBtn[1], clickAge, '#FFFFFF');
+    if (lt < 1.90) drawMacCursor(lerp(W * 0.5 - 120, targetBtn[0], cm), lerp(280, targetBtn[1], cm), 1.35, dip);
+  }
+
+  // =========================================================================
+  // SHOT 9 (23.00 - 27.20s — DREAMY BREAKDOWN): WEBCAM BUBBLE + AUTO-CAPTIONS!
+  // =========================================================================
+  function renderShot9WebcamCaptions(t) {
+    const lt = t - S9; // 0 -> 4.20s
+    wallMode = 1; // Midnight Ocean Aurora!
+    const zP = smoothstep(1.15, 1.85, lt) * (1 - smoothstep(3.05, 3.65, lt));
+    const zoom = lerp(1.0, 1.85, zP);
+    blurAmt = 0;
+
+    withElasticCamera(zoom, lerp(W * 0.5, 1340, zP), lerp(H * 0.5, 560, zP), zP * 0.3, () => {
+      drawDemoMacApp(210, 96, 1500, 810, { radius: 22, deployed: true, hoverChart: true, autoScaleOn: true });
+    });
+
+    // Floating Circular Founder Webcam Bubble (auto-shrinks gracefully during zooms!)
+    const camR = lerp(84, 58, zP);
+    drawWebcamBubble(148, H - 148, camR);
+
+    // Snappy Word-by-Word Highlighted Screen Studio Auto-Captions!
+    const words = ['Every', 'zoom', 'feels', 'like', 'After', 'Effects', '—', 'automatically.'];
+    const activeIdx = Math.min(words.length - 1, Math.floor((lt / 3.85) * words.length));
+    ctx.font = `800 34px ${SANS}`;
+    const fullStr = words.join(' ');
+    const pillW = ctx.measureText(fullStr).width + 76;
+    roundRect(W * 0.5 - pillW * 0.5, H - 126, pillW, 76, 22);
+    ctx.fillStyle = 'rgba(13,12,18,0.88)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1.5; ctx.stroke();
+
+    let wx = W * 0.5 - (pillW - 76) * 0.5;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < words.length; i++) {
+      const wTxt = words[i] + (i < words.length - 1 ? ' ' : '');
+      ctx.fillStyle = i === activeIdx ? '#C4B5FD' : (i < activeIdx ? '#FFFFFF' : '#64748B');
+      ctx.fillText(wTxt, wx, H - 87);
+      wx += ctx.measureText(wTxt).width;
+    }
+  }
+
+  // =========================================================================
+  // SHOT 10 (27.20 - 31.80s): 1-CLICK 60FPS EXPORT & SHAREABLE LINK!
+  // =========================================================================
+  function renderShot10Export(t) {
+    const lt = t - S10; // 0 -> 4.60s
+    wallMode = 2; // Warm Sunset Peach-Berry Mesh!
+    blurAmt = 0;
+
+    const started = lt >= 1.25; // 28.45s click!
+    const clickAge = lt - 1.25;
+    const dip = (clickAge >= -0.05 && clickAge < 0.14) ? Math.sin(((clickAge + 0.05) / 0.19) * Math.PI) : 0;
+    const prog = started ? easeOutCubic(clamp((lt - 1.25) / 2.00, 0, 1)) : 0;
+    const done = prog >= 0.99;
+
+    const mw = 860, mh = 520, mx = (W - mw) * 0.5, my = (H - mh) * 0.5;
+    ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 64; ctx.shadowOffsetY = 26;
+    roundRect(mx, my, mw, mh, 28);
+    ctx.fillStyle = 'rgba(18, 17, 26, 0.94)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 2; ctx.stroke();
+    resetShadow();
+
+    drawScreenStudioIcon(mx + 66, my + 68, 54);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `800 32px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(done ? 'Ready to Share!' : 'Export Studio Video', mx + 114, my + 58);
+    ctx.fillStyle = '#A1A1B5'; ctx.font = `600 16px ${MONO}`;
+    ctx.fillText('1080P · 60 FPS · H.264 · MOTION BLUR HIGH', mx + 114, my + 90);
+
+    // Format badges
+    const badges = ['MP4 60fps', 'Shareable Link', 'Copy to Clipboard'];
+    for (let i = 0; i < 3; i++) {
+      const bx = mx + 44 + i * 260, by = my + 162;
+      roundRect(bx, by, 244, 62, 14);
+      ctx.fillStyle = i === 0 ? 'rgba(139,92,246,0.22)' : '#1E1C2B'; ctx.fill();
+      ctx.strokeStyle = i === 0 ? C_VIOLET : C_BORDER; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 17px ${SANS}`; ctx.textAlign = 'center';
+      ctx.fillText(badges[i], bx + 122, by + 32);
+    }
+
+    // Export Progress Bar
+    const pbx = mx + 44, pby = my + 286, pbw = mw - 88;
+    roundRect(pbx, pby, pbw, 16, 8); ctx.fillStyle = '#2B283C'; ctx.fill();
+    roundRect(pbx, pby, Math.max(16, pbw * prog), 16, 8);
+    ctx.fillStyle = done ? C_GREEN : C_VIOLET; ctx.fill();
+
+    ctx.fillStyle = done ? C_GREEN : '#D4D4E2'; ctx.font = `700 18px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText(done ? '✓  screen.studio/share/launch-v2  (Copied!)' : `RENDERING HARDWARE ACCELERATED  ·  ${Math.round(prog * 100)}%`, pbx, pby + 48);
+
+    // Primary CTA Button
+    const btnX = mx + 44, btnY = my + mh - 108, btnW = mw - 88, btnH = 64;
+    roundRect(btnX, btnY, btnW, btnH, 16);
+    ctx.fillStyle = done ? C_GREEN : C_VIOLET; ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `800 22px ${SANS}`; ctx.textAlign = 'center';
+    ctx.fillText(done ? '✓  Link Copied — Open in Browser' : (started ? 'Exporting 60fps Master...' : 'Export & Copy Shareable Link'), btnX + btnW * 0.5, btnY + 33);
+
+    const cm = easeInOutCubic(clamp((lt - 0.45) / 0.78, 0, 1));
+    const tx = btnX + btnW * 0.5, ty = btnY + btnH * 0.5;
+    drawClickRipple(tx, ty, clickAge, '#FFFFFF');
+    if (lt < 1.90) drawMacCursor(lerp(mx + mw - 140, tx, cm), lerp(my + 260, ty, cm), 1.4, dip);
+  }
+
+  // =========================================================================
+  // SHOT 11 (31.80 - 33.75s — EXPLOSIVE FINALE DROP!): 4-BEAT ELASTIC STROBE!
+  // =========================================================================
+  function renderShot11Strobe(t) {
+    const lt = t - S11;
+    const idx = Math.min(3, Math.floor(lt / 0.4875));
+    const beats = [
+      { w: 'RECORD.', wall: 0,  fg: '#FFFFFF' },
+      { w: 'ZOOM.',   wall: -1, fg: '#C4B5FD' },
+      { w: 'POLISH.', wall: 1,  fg: '#FFFFFF' },
+      { w: 'SHARE.',  wall: -1, fg: '#F472B6' }
+    ];
+    const b = beats[idx];
+    const bt = lt - idx * 0.4875;
+    const sc = lerp(1.16, 1.0, easeOutExpo(clamp(bt / 0.16, 0, 1)));
+    wallMode = b.wall; blurAmt = 0;
+    if (wallMode < 0) { ctx.fillStyle = C_DARK; ctx.fillRect(0, 0, W, H); }
+
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.50); ctx.scale(sc, sc);
+    ctx.fillStyle = b.fg; ctx.font = `900 220px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(b.w, 0, 0);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 12 (33.75 - 36.20s — PEAK): 3D MULTI-FORMAT SHOWCASE FAN!
+  // =========================================================================
+  function renderShot12Fan(t) {
+    const lt = t - S12;
+    wallMode = 0; blurAmt = 0;
+    const p = easeOutExpo(clamp(lt / 0.70, 0, 1));
+
+    // Left 9:16 Portrait card
+    ctx.save();
+    ctx.translate(lerp(W * 0.5, 340, p), 560); ctx.rotate(-0.08 * p);
+    roundRect(-180, -310, 360, 620, 24); ctx.fillStyle = '#0F172A'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 2; ctx.stroke();
+    drawDemoMacApp(-158, -230, 316, 460, { radius: 14, deployed: true, narrow: true, shadow: false });
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 15px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText('9:16  SHORTS', 0, 275);
+    ctx.restore();
+
+    // Right 1:1 Square card
+    ctx.save();
+    ctx.translate(lerp(W * 0.5, 1580, p), 560); ctx.rotate(0.08 * p);
+    roundRect(-210, -210, 420, 420, 24); ctx.fillStyle = '#064E3B'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 2; ctx.stroke();
+    drawDemoMacApp(-186, -154, 372, 308, { radius: 14, deployed: true, autoScaleOn: true, narrow: true, shadow: false });
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 15px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText('1:1  SOCIAL', 0, 184);
+    ctx.restore();
+
+    // Center Hero 16:9 Studio Frame
+    drawDemoMacApp(W * 0.5 - 480, 248 + lerp(40, 0, p), 960, 560, { radius: 22, deployed: true, hoverChart: true, autoScaleOn: true });
+    drawWebcamBubble(W * 0.5 - 420, 748, 52);
+  }
+
+  // =========================================================================
+  // SHOT 13 (36.20 - 38.80s — WARM RESOLUTION): SCREEN STUDIO FINALE LOCKUP!
+  // =========================================================================
+  function renderShot13Finale(t) {
+    const lt = t - S13;
+    wallMode = -1; blurAmt = 0;
+    ctx.fillStyle = C_DARK; ctx.fillRect(0, 0, W, H);
+    const p = easeOutExpo(clamp(lt / 0.65, 0, 1));
+    const fadeOut = 1 - smoothstep(1.95, 2.55, lt);
+
+    ctx.save();
+    ctx.globalAlpha = fadeOut;
+    drawScreenStudioIcon(W * 0.5, 312, 168 * lerp(0.92, 1.0, p));
+
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `800 124px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('Screen Studio', W * 0.5, 506);
+    ctx.fillStyle = '#A1A1B5'; ctx.font = `500 34px ${SANS}`;
+    ctx.fillText('Beautiful screen recordings in minutes.', W * 0.5, 596);
+
+    const pills = ['AUTO-ZOOM', 'SMOOTH CURSOR', '60FPS EXPORT', 'MACOS'];
+    const pw = 204, gap = 20, sx = W * 0.5 - (4 * pw + 3 * gap) * 0.5;
+    for (let i = 0; i < 4; i++) {
+      const px = sx + i * (pw + gap);
+      roundRect(px, 686, pw, 48, 24);
+      ctx.fillStyle = C_PANEL; ctx.fill();
+      ctx.strokeStyle = C_BORDER; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = '#E4E4F0'; ctx.font = `700 14px ${MONO}`;
+      ctx.fillText(pills[i], px + pw * 0.5, 711);
+    }
+
+    ctx.fillStyle = '#6B6880'; ctx.font = `600 15px ${MONO}`;
+    ctx.fillText('SCREEN.STUDIO  ·  MADE FOR MACOS  ·  1080P · 60FPS', W * 0.5, 844);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // MASTER FRAME ROUTER + WEBGL2 COMPOSITE PASS
+  // =========================================================================
+  function renderFrame(frameIdx) {
+    const f = clamp(Math.round(frameIdx), 0, TOTAL_FRAMES - 1);
+    const t = f / FPS;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1.0;
+    resetShadow();
+    ctx.clearRect(0, 0, W, H);
+    if      (t < S2)  renderShot1Opening(t);
+    else if (t < S3)  renderShot2BeforeAfter(t);
+    else if (t < S4)  renderShot3AutoZoom1(t);
+    else if (t < S5)  renderShot4WhipPan(t);
+    else if (t < S6)  renderShot5Inspector(t);
+    else if (t < S7)  renderShot6Breath(t);
+    else if (t < S8)  renderShot7Timeline(t);
+    else if (t < S9)  renderShot8AspectMorph(t);
+    else if (t < S10) renderShot9WebcamCaptions(t);
+    else if (t < S11) renderShot10Export(t);
+    else if (t < S12) renderShot11Strobe(t);
+    else if (t < S13) renderShot12Fan(t);
+    else              renderShot13Finale(t);
+
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, stage);
+    gl.uniform1f(uTime, t);
+    gl.uniform1f(uWallMode, wallMode);
+    gl.uniform1f(uBlurAmt, blurAmt);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  window.setFrame = window.renderFrame = window.__RENDER_FRAME = renderFrame;
+  window.TOTAL_FRAMES = TOTAL_FRAMES;
+
+  renderFrame(0);
+  if (!new URLSearchParams(location.search).get('capture')) {
+    let f = 0;
+    const tick = () => { renderFrame(f); f = (f + 1) % TOTAL_FRAMES; requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  }
+})();
+</script>
+</body>
+</html>

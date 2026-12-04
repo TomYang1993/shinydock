@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>OpenAI — The Emotive Point x Pointillism Brand Film (1080p60)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #FAFAF8; }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  'use strict';
+  const W = 1920, H = 1080, FPS = 60;
+  const TOTAL_FRAMES = 2304; // 38.40s @ 60fps exact
+
+  // Transparent 2D stage for 1,400-dot Pointillism Sculptures, Living Period Typography & Canonical OpenAI Blossom
+  const stage = document.createElement('canvas');
+  stage.width = W; stage.height = H;
+  const ctx = stage.getContext('2d');
+
+  // =========================================================================
+  // WEBGL2 AUTHENTIC STUDIO DUMBAR "EMOTIVE POINT" WATERCOLOR SKY-CLOUD SHADER
+  // Low-frequency, silky, sunlit pastel-cerulean & cloud-white luminous mist —
+  // ZERO harsh dark-marble noise! True James Turrell / ChatGPT Advanced Voice Mode feel!
+  // =========================================================================
+  const glCanvas = document.getElementById('gl');
+  const gl = glCanvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
+
+  const vsSrc = `#version 300 es
+  in vec2 a_pos;
+  out vec2 v_uv;
+  void main() {
+    v_uv = a_pos * 0.5 + 0.5;
+    v_uv.y = 1.0 - v_uv.y;
+    gl_Position = vec4(a_pos, 0.0, 1.0);
+  }`;
+
+  const fsSrc = `#version 300 es
+  precision highp float;
+  in vec2 v_uv;
+  out vec4 outColor;
+
+  uniform sampler2D u_uiTex;
+  uniform float u_time;
+  uniform vec3  u_bgColor;
+  uniform float u_orbAlpha;
+  uniform vec2  u_orbPos;
+  uniform float u_orbRadius;
+  uniform float u_orbVoice;  // 0..1 harmonic fluidity
+  uniform float u_orbMode;   // 0=Daylight Sky Cloud (White BG), 1=Twilight Luminous Aura (Obsidian BG), 2=Soft Wash Behind Text
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 34.5);
+    return fract(p.x * p.y);
+  }
+
+  float vnoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+      mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+      u.y
+    );
+  }
+
+  // Ultra-smooth 3-octave silky cloud flow (intentionally LOW frequency — watercolor silk, NOT rocky noise!)
+  float silk(vec2 p) {
+    float v = 0.0;
+    float a = 0.56;
+    mat2 rot = mat2(0.84, 0.54, -0.54, 0.84);
+    for (int i = 0; i < 3; i++) {
+      v += a * vnoise(p);
+      p = rot * p * 1.72 + vec2(1.3, 4.7);
+      a *= 0.48;
+    }
+    return v;
+  }
+
+  void main() {
+    float aspect = 1920.0 / 1080.0;
+    vec3 col = u_bgColor;
+
+    if (u_orbAlpha > 0.001 && u_orbRadius > 0.001) {
+      vec2 p = v_uv - u_orbPos;
+      p.x *= aspect;
+      float dist = length(p);
+      float t = u_time;
+
+      if (u_orbMode > 1.5) {
+        // MODE 2: Ultra-delicate wide atmospheric sky-watercolor wash behind frameless typography
+        float w = exp(-pow(dist / (u_orbRadius * 1.35), 2.0)) * u_orbAlpha;
+        float s = silk(p * 1.8 + vec2(t * 0.16, -t * 0.12));
+        vec3 wash = mix(vec3(0.82, 0.93, 1.0), vec3(0.56, 0.83, 1.0), smoothstep(0.25, 0.85, s));
+        col = mix(col, wash, w * 0.42);
+      } else {
+        // Gentle organic voice-modulated liquid rim breathing
+        float ang = atan(p.y, p.x);
+        float breathe = (
+          sin(ang * 2.0 + t * 2.3) * 0.015 +
+          cos(ang * 3.0 - t * 3.1) * 0.010 +
+          sin(ang * 4.0 + t * 4.2) * 0.006
+        ) * (0.20 + u_orbVoice * 0.95);
+        float R = u_orbRadius * (1.0 + breathe);
+
+        // Soft diffused sunlit halo around disc
+        float halo = exp(-pow(dist / (R * 1.55), 2.0)) * u_orbAlpha;
+        vec3 haloCol = (u_orbMode > 0.5) ? vec3(0.24, 0.62, 1.0) : vec3(0.68, 0.87, 1.0);
+        col = mix(col, haloCol, halo * (u_orbMode > 0.5 ? 0.34 : 0.22));
+
+        // Feather-soft optical disc edge (crisp yet watercolor-airy!)
+        float edge = 1.0 - smoothstep(R - 0.0045, R + 0.0045, dist);
+        if (edge > 0.001) {
+          vec2 np = p / max(R, 0.0001);
+          float r2 = clamp(dot(np, np), 0.0, 0.999);
+          float z = sqrt(1.0 - r2);
+
+          // Slow dreamy volumetric watercolor drift inside the Emotive Point
+          vec2 flow = np * 1.05;
+          float speed = 0.24 + u_orbVoice * 0.28;
+          vec2 q = vec2(
+            silk(flow + vec2(t * speed, -t * speed * 0.7)),
+            silk(flow + vec2(-t * speed * 0.6 + 3.1, t * speed * 0.8 + 1.9))
+          );
+          float cloud1 = silk(flow * 1.15 + q * 1.65 + vec2(0.0, -t * 0.18));
+          float cloud2 = silk(flow * 0.85 - q * 1.35 + vec2(t * 0.15, 2.4));
+
+          // Directional sunlit sky gradient inside sphere (bright warm-white zenith -> luminous cerulean -> clear cobalt crescent)
+          float skyGrad = clamp(0.54 - np.y * 0.42 + np.x * 0.22, 0.0, 1.0);
+          float mist = clamp(cloud1 * 0.58 + cloud2 * 0.42, 0.0, 1.0);
+
+          vec3 orbCol;
+          if (u_orbMode < 0.5) {
+            // MODE 0: Official OpenAI Daylight Watercolor Sky-Cloud Emotive Point!
+            vec3 cCobalt   = vec3(0.11, 0.50, 0.98);  // Clear sky cobalt (never muddy dark navy!)
+            vec3 cCerulean = vec3(0.38, 0.76, 1.00);  // Luminous OpenAI sky cerulean
+            vec3 cIceSky   = vec3(0.76, 0.92, 1.00);  // Airy pastel ice sky
+            vec3 cSunWhite = vec3(0.99, 1.00, 1.00);  // Pure sunlit watercolor cloud
+
+            orbCol = mix(cCobalt, cCerulean, smoothstep(0.12, 0.62, skyGrad * 0.55 + mist * 0.65));
+            orbCol = mix(orbCol, cIceSky, smoothstep(0.40, 0.78, mist * 0.75 + cloud2 * 0.35));
+            // Swirling bright sunlit white cloud wisps concentrated softly across upper/inner sphere
+            float wisp = smoothstep(0.50, 0.84, cloud1 * 0.62 + skyGrad * 0.48);
+            orbCol = mix(orbCol, cSunWhite, wisp * 0.92);
+
+            // Delicate pearlescent outer mist veil so the orb floats effortlessly on white paper
+            float fres = pow(1.0 - z, 2.2);
+            orbCol = mix(orbCol, vec3(0.88, 0.96, 1.0), fres * 0.45);
+          } else {
+            // MODE 1: Void-Black James Turrell Twilight Sky Aura Emotive Point!
+            vec3 cDeepSky  = vec3(0.05, 0.20, 0.62);
+            vec3 cAzure    = vec3(0.18, 0.60, 1.00);
+            vec3 cSkyGlow  = vec3(0.62, 0.88, 1.00);
+            vec3 cSunCore  = vec3(0.98, 0.99, 1.00);
+
+            orbCol = mix(cDeepSky, cAzure, smoothstep(0.15, 0.62, skyGrad * 0.45 + mist * 0.70));
+            orbCol = mix(orbCol, cSkyGlow, smoothstep(0.44, 0.80, mist * 0.72 + cloud2 * 0.38));
+            orbCol = mix(orbCol, cSunCore, smoothstep(0.58, 0.88, cloud1 * 0.65 + skyGrad * 0.45) * 0.88);
+
+            float fres = pow(1.0 - z, 2.5);
+            orbCol += vec3(0.32, 0.72, 1.0) * fres * 0.55;
+          }
+
+          col = mix(col, orbCol, edge * u_orbAlpha);
+        }
+      }
+    }
+
+    // Composite razor-sharp 2D pointillism & Studio Dumbar typography cleanly over GPU sky canvas
+    vec4 ui = texture(u_uiTex, v_uv);
+    col = mix(col, ui.rgb, ui.a);
+
+    // Subtle gallery fine-art archival grain (zero dark/light gradient banding)
+    float grain = (hash21(gl_FragCoord.xy + floor(u_time * 24.0) * 13.7) - 0.5) * 0.010;
+    col += grain;
+
+    outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const quad = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a_pos');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  const uiTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, uiTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  const uTime      = gl.getUniformLocation(prog, 'u_time');
+  const uBgColor   = gl.getUniformLocation(prog, 'u_bgColor');
+  const uOrbAlpha  = gl.getUniformLocation(prog, 'u_orbAlpha');
+  const uOrbPos    = gl.getUniformLocation(prog, 'u_orbPos');
+  const uOrbRadius = gl.getUniformLocation(prog, 'u_orbRadius');
+  const uOrbVoice  = gl.getUniformLocation(prog, 'u_orbVoice');
+  const uOrbMode   = gl.getUniformLocation(prog, 'u_orbMode');
+
+  // =========================================================================
+  // PALETTE & TYPOGRAPHY (OpenAI 2025 Archival White & Velvet Obsidian)
+  // =========================================================================
+  const SANS = '"SF Pro Display", "Helvetica Neue", "Inter", -apple-system, sans-serif';
+  const MONO = '"JetBrains Mono", "SF Mono", Menlo, monospace';
+
+  const C_WHITE = [0.980, 0.980, 0.973]; // #FAFAF8 warm gallery archival white
+  const C_DARK  = [0.039, 0.039, 0.051]; // #0A0A0D deep velvet obsidian
+  const C_INK   = '#0D0D0F';
+  const C_MUTED = '#73737C';
+  const C_SKY   = '#3B9EFF';
+
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const easeOutExpo = t => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * clamp(t, 0, 1)));
+  const easeOutCubic = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+  const easeInOutCubic = t => { t = clamp(t, 0, 1); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+
+  // =========================================================================
+  // CANONICAL OFFICIAL OPENAI BLOSSOM EMBLEM (Exact SVG Path Geometry!)
+  // =========================================================================
+  const OPENAI_SVG_PATH = new Path2D(
+    'M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z'
+  );
+
+  function drawOpenAIBlossom(cx, cy, size, col = C_INK, rot = 0) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    const sc = size / 24.0;
+    ctx.scale(sc, sc);
+    ctx.translate(-12, -12);
+    ctx.fillStyle = col;
+    ctx.fill(OPENAI_SVG_PATH);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 1,400-DOT DETERMINISTIC POINTILLISM SCULPTURE ENGINE
+  // ("The Intelligence Age" Super Bowl Homage: Flame -> Wheel -> 3D Helix -> Iris -> Neural Wave)
+  // =========================================================================
+  const NUM_DOTS = 1400;
+  // Deterministic Halton-like golden-ratio seeds per dot
+  const DOT_SEEDS = new Array(NUM_DOTS);
+  for (let i = 0; i < NUM_DOTS; i++) {
+    const u = (i + 0.5) / NUM_DOTS;
+    const phi = (i * 2.399963229728653) % (Math.PI * 2); // golden angle
+    const h1 = Math.sin(i * 12.9898) * 43758.5453;
+    const r1 = h1 - Math.floor(h1);
+    const h2 = Math.sin(i * 78.233 + 1.7) * 29143.1234;
+    const r2 = h2 - Math.floor(h2);
+    DOT_SEEDS[i] = { u, phi, r1, r2 };
+  }
+
+  // Sculpture coordinate evaluators returning [x, y, radius, alpha]
+  function evalPointForm(i, t, form) {
+    const s = DOT_SEEDS[i];
+    const cx = W * 0.5, cy = H * 0.5;
+    if (form === 'flame') {
+      // Rising organic teardrop flame ribbons (humanity's first spark!)
+      const h = Math.pow(s.u, 0.85); // 0=base, 1=tip
+      const width = Math.sin(h * Math.PI) * Math.pow(1 - h, 0.45) * 260;
+      const sway = Math.sin(h * 5.2 - t * 3.8 + s.r1 * 2.0) * (34 + 62 * h);
+      const ang = s.phi * 2.0 + t * 0.6;
+      const x = cx + sway + Math.cos(ang) * width * (0.25 + 0.75 * Math.sqrt(s.r2));
+      const y = cy + 290 - h * 580 + Math.sin(ang) * 24;
+      const rad = lerp(5.4, 1.4, h) * (0.65 + 0.55 * s.r1);
+      return [x, y, rad, lerp(0.95, 0.45, h * 0.8)];
+    }
+    if (form === 'wheel') {
+      // Precision concentric stippled wheel & radial spokes spinning effortlessly
+      const ringIdx = i % 7;
+      const isSpoke = (i % 9 === 0);
+      if (isSpoke) {
+        const spk = (i % 12) * (Math.PI / 6) + t * 0.45;
+        const rr = 65 + s.r1 * 295;
+        return [cx + Math.cos(spk) * rr, cy + Math.sin(spk) * rr, 2.2 + 2.4 * (rr / 360), 0.88];
+      }
+      const baseR = 55 + ringIdx * 52 + (s.r2 - 0.5) * 14;
+      const ang = s.phi + t * (0.45 - ringIdx * 0.04) * (ringIdx % 2 === 0 ? 1 : -1);
+      const rad = 1.6 + 3.8 * Math.pow(ringIdx / 6, 1.1) * (0.6 + 0.5 * s.r1);
+      return [cx + Math.cos(ang) * baseR, cy + Math.sin(ang) * baseR, rad, 0.92];
+    }
+    if (form === 'helix') {
+      // 3D depth-shaded rotating Double Helix (dot size encodes Z-depth!)
+      const u = s.u;
+      const strand = i % 2;
+      const isRung = (i % 7 === 0);
+      const x = lerp(240, W - 240, u);
+      const phase = u * Math.PI * 5.0 - t * 2.2 + strand * Math.PI;
+      let y, z;
+      if (isRung) {
+        const frac = (s.r2 * 2 - 1);
+        const p0 = u * Math.PI * 5.0 - t * 2.2;
+        y = cy + Math.sin(p0) * 210 * frac;
+        z = Math.cos(p0) * frac;
+      } else {
+        const spread = (s.r2 - 0.5) * 34;
+        y = cy + Math.sin(phase) * 210 + spread;
+        z = Math.cos(phase);
+      }
+      const depth = (z + 1) * 0.5; // 0=far, 1=near
+      return [x, y, lerp(1.3, 6.2, depth) * (0.7 + 0.4 * s.r1), lerp(0.25, 0.96, depth)];
+    }
+    if (form === 'iris') {
+      // Architectural living human iris / perception aperture dilating cleanly
+      const pupilR = 92 + 18 * Math.sin(t * 2.2);
+      const outerR = 365;
+      const radial = Math.pow(s.r2, 0.72);
+      const rr = lerp(pupilR, outerR, radial);
+      const ang = s.phi + Math.sin(radial * 6.0 - t * 1.4) * 0.08;
+      // Organic almond eye envelope mask
+      const ex = Math.cos(ang) * rr * 1.24;
+      const ey = Math.sin(ang) * rr * 0.86;
+      const rad = lerp(4.8, 1.6, Math.abs(radial - 0.35)) * (0.65 + 0.5 * s.r1);
+      return [cx + ex, cy + ey, rad, lerp(0.95, 0.35, radial * 0.65)];
+    }
+    if (form === 'wave') {
+      // Grand sweeping full-widescreen calligraphic neural light-field!
+      const colIdx = Math.floor(s.u * 70);
+      const rowIdx = i % 20;
+      const nx = (colIdx + (s.r1 - 0.5) * 0.5) / 70;
+      const ny = (rowIdx / 19) - 0.5;
+      const x = lerp(90, W - 90, nx);
+      const wave1 = Math.sin(nx * 6.8 - t * 2.4 + ny * 2.2) * 165;
+      const wave2 = Math.cos(nx * 3.4 + t * 1.6 - ny * 3.5) * 88;
+      const y = cy + ny * 460 + wave1 + wave2;
+      const crest = smoothstep(-210, 210, wave1 + wave2);
+      return [x, y, lerp(1.4, 5.4, crest) * (0.65 + 0.5 * s.r2), lerp(0.28, 0.95, crest)];
+    }
+    // Default: coalesced single living point at center
+    return [cx + Math.cos(s.phi) * 12 * s.r2, cy + Math.sin(s.phi) * 12 * s.r2, 2.5, 1.0];
+  }
+
+  function drawMorphingPointillism(t, formA, formB, morphP, col = C_INK, globalAlpha = 1.0) {
+    const m = easeInOutCubic(clamp(morphP, 0, 1));
+    ctx.save();
+    ctx.fillStyle = col;
+    for (let i = 0; i < NUM_DOTS; i++) {
+      const a = evalPointForm(i, t, formA);
+      const b = formB ? evalPointForm(i, t, formB) : a;
+      // Subtle swirling curl offset during mid-transition for organic ferrofluid motion
+      const swirl = Math.sin(m * Math.PI) * 38;
+      const ang = DOT_SEEDS[i].phi;
+      const x = lerp(a[0], b[0], m) + Math.cos(ang + t * 2) * swirl * DOT_SEEDS[i].r1;
+      const y = lerp(a[1], b[1], m) + Math.sin(ang + t * 2) * swirl * DOT_SEEDS[i].r1;
+      const r = lerp(a[2], b[2], m);
+      const al = lerp(a[3], b[3], m) * globalAlpha;
+      if (al < 0.02 || r < 0.4) continue;
+      ctx.globalAlpha = al;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Minimal Swiss-Dutch Studio Dumbar corner index label (micro-editorial taste)
+  function drawCornerCaption(text, dark = false) {
+    ctx.save();
+    ctx.fillStyle = dark ? 'rgba(255,255,255,0.46)' : 'rgba(13,13,15,0.42)';
+    ctx.font = `500 15px ${MONO}`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, 88, H - 72);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 14-SHOT TIMELINE LOCKED TO EXACT 38.40s MUSICAL ENERGY LANDMARKS
+  // =========================================================================
+  const S1 = 0.00,  S2 = 2.10,  S3 = 5.60,  S4 = 9.40,  S5 = 13.00;
+  const S6 = 16.00, S7 = 19.60, S8 = 23.20, S9 = 26.00, S10 = 28.20;
+  const S11 = 30.20, S12 = 33.40, S13 = 35.40;
+
+  let orb = { bg: C_WHITE, alpha: 0, pos: [0.5, 0.5], rad: 0.2, voice: 0.2, mode: 0 };
+
+  // =========================================================================
+  // SHOT 1 (0.00 - 2.10s — PIANO WHISPER): ONE LIVING DOT -> "It begins with a point●"
+  // =========================================================================
+  function renderShot1Point(t) {
+    orb = { bg: C_WHITE, alpha: 0, pos: [0.5, 0.5], rad: 0, voice: 0, mode: 0 };
+    const textIn = smoothstep(0.55, 1.15, t);
+    const detach = smoothstep(1.55, 2.08, t);
+
+    ctx.font = `500 84px ${SANS}`;
+    const phrase = 'It begins with a point';
+    const tw = ctx.measureText(phrase).width;
+    const baseX = W * 0.5 - tw * 0.5 - 16;
+
+    // Monumental clean phrase fading in gracefully, then fading out as dot detaches
+    if (textIn > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = textIn * (1 - detach * 0.92);
+      ctx.fillStyle = C_INK; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(phrase, baseX, H * 0.5);
+      ctx.restore();
+    }
+
+    // THE LIVING DOT ● — starts breathing center, glides to serve as the period, then centers & swells!
+    const periodX = baseX + tw + 22;
+    const periodY = H * 0.5 + 18;
+    const toPeriod = easeInOutCubic(clamp((t - 0.35) / 0.55, 0, 1));
+    const backCenter = easeInOutCubic(detach);
+
+    const dx = lerp(lerp(W * 0.5, periodX, toPeriod), W * 0.5, backCenter);
+    const dy = lerp(lerp(H * 0.5, periodY, toPeriod), H * 0.44, backCenter);
+    const r = lerp(lerp(22 + 3 * Math.sin(t * 5), 11, toPeriod), 42, backCenter);
+
+    ctx.fillStyle = C_INK;
+    ctx.beginPath(); ctx.arc(dx, dy, r, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // =========================================================================
+  // SHOT 2 (2.10 - 5.60s — RADIANT SWELL -14.1 dB): THE EMOTIVE POINT AWAKENS!
+  // =========================================================================
+  function renderShot2EmotivePoint(t) {
+    const lt = t - S2; // 0 -> 3.50s
+    const bloom = easeOutExpo(clamp(lt / 0.95, 0, 1));
+    const voice = 0.38 + 0.42 * Math.sin(lt * 4.2) * Math.cos(lt * 1.7);
+    orb = { bg: C_WHITE, alpha: 1, pos: [0.5, 0.44], rad: lerp(0.04, 0.235, bloom), voice, mode: 0 };
+
+    const fadeHello = smoothstep(0.55, 1.15, lt) * (1 - smoothstep(1.95, 2.35, lt));
+    const fadeNext  = smoothstep(2.15, 2.70, lt);
+
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (fadeHello > 0.01) {
+      ctx.save(); ctx.globalAlpha = fadeHello;
+      ctx.fillStyle = C_INK; ctx.font = `500 64px ${SANS}`;
+      ctx.fillText('Hello.', W * 0.5, 818);
+      ctx.restore();
+    }
+    if (fadeNext > 0.01) {
+      ctx.save(); ctx.globalAlpha = fadeNext;
+      ctx.fillStyle = C_INK; ctx.font = `500 58px ${SANS}`;
+      ctx.fillText('A new way to think together.', W * 0.5, 818);
+      ctx.restore();
+    }
+    drawCornerCaption('01  /  THE EMOTIVE POINT', false);
+  }
+
+  // =========================================================================
+  // SHOT 3 (5.60 - 9.40s): POINTILLISM ACT I — FLAME -> CONCENTRIC WHEEL!
+  // =========================================================================
+  function renderShot3Pointillism1(t) {
+    const lt = t - S3; // 0 -> 3.80s
+    orb = { bg: C_WHITE, alpha: 0, pos: [0.5, 0.5], rad: 0, voice: 0, mode: 0 };
+    if (lt < 1.85) {
+      const formIn = clamp(lt / 0.85, 0, 1);
+      drawMorphingPointillism(t, 'dot', 'flame', formIn, C_INK, 1.0);
+    } else {
+      const toWheel = clamp((lt - 1.85) / 1.10, 0, 1);
+      drawMorphingPointillism(t, 'flame', 'wheel', toWheel, C_INK, 1.0);
+    }
+    drawCornerCaption(lt < 1.9 ? '02  /  SPARK' : '02  /  MOTION', false);
+  }
+
+  // =========================================================================
+  // SHOT 4 (9.40 - 13.00s): POINTILLISM ACT II — 3D DOUBLE HELIX -> LIVING IRIS!
+  // =========================================================================
+  function renderShot4Pointillism2(t) {
+    const lt = t - S4; // 0 -> 3.60s
+    orb = { bg: C_WHITE, alpha: 0, pos: [0.5, 0.5], rad: 0, voice: 0, mode: 0 };
+    if (lt < 1.75) {
+      const toHelix = clamp(lt / 0.95, 0, 1);
+      drawMorphingPointillism(t, 'wheel', 'helix', toHelix, C_INK, 1.0);
+    } else {
+      const toIris = clamp((lt - 1.75) / 1.05, 0, 1);
+      drawMorphingPointillism(t, 'helix', 'iris', toIris, C_INK, 1.0);
+    }
+    drawCornerCaption(lt < 1.8 ? '03  /  DISCOVERY' : '03  /  PERCEPTION', false);
+  }
+
+  // =========================================================================
+  // SHOT 5 (13.00 - 16.00s — SOLO PIANO BREATH DIP -22.9 dB): MUSEUM STILLNESS!
+  // =========================================================================
+  function renderShot5Breath(t) {
+    const lt = t - S5;
+    orb = { bg: C_WHITE, alpha: 0, pos: [0.5, 0.5], rad: 0, voice: 0, mode: 0 };
+    const p = easeOutExpo(clamp(lt / 0.85, 0, 1));
+
+    ctx.save();
+    ctx.translate(220, H * 0.46 + lerp(28, 0, p));
+    ctx.globalAlpha = p;
+    ctx.fillStyle = C_INK; ctx.font = `500 108px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Intelligence,', 0, -64);
+    const l2 = 'made human';
+    ctx.fillText(l2, 0, 64);
+
+    // Living Cerulean-Sky Emotive Period breathing calmly at the end of "made human●"
+    const w2 = ctx.measureText(l2).width;
+    const pulse = 1 + 0.14 * Math.sin(lt * 4.0);
+    ctx.fillStyle = C_SKY;
+    ctx.beginPath(); ctx.arc(w2 + 28, 86, 15 * pulse, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 6 (16.00 - 19.60s — WARM LIFT): FRAMELESS LIVING PROMPT ON GALLERY WHITE!
+  // =========================================================================
+  function renderShot6FramelessPrompt(t) {
+    const lt = t - S6; // 0 -> 3.60s
+    // Ultra-delicate wide sky-watercolor wash breathing softly behind pure frameless typography!
+    orb = { bg: C_WHITE, alpha: smoothstep(0.4, 2.2, lt), pos: [0.5, 0.50], rad: 0.42, voice: 0.35, mode: 2 };
+
+    const prompt = 'What would you like to discover?';
+    const typed = Math.floor(clamp((lt - 0.25) / 1.95, 0, 1) * prompt.length);
+    const shown = prompt.slice(0, typed);
+
+    ctx.font = `500 72px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = C_INK;
+    ctx.fillText(shown, W * 0.5 - 14, H * 0.50);
+
+    // Iconic breathing black ChatGPT typing dot ● gliding fluidly right after the last character!
+    const tw = ctx.measureText(shown).width;
+    const dotX = W * 0.5 - 14 + tw * 0.5 + 24;
+    const dotR = 14 + 2.5 * Math.sin(lt * 6.5);
+    ctx.fillStyle = C_INK;
+    ctx.beginPath(); ctx.arc(dotX, H * 0.50 + 2, dotR, 0, Math.PI * 2); ctx.fill();
+
+    // Whisper-subtle reply fade below once finished typing
+    const subA = smoothstep(2.35, 3.05, lt);
+    if (subA > 0.01) {
+      ctx.save(); ctx.globalAlpha = subA;
+      ctx.fillStyle = C_MUTED; ctx.font = `400 32px ${SANS}`;
+      ctx.fillText('Speak, show, reason, or create — naturally, in real time.', W * 0.5, H * 0.62);
+      ctx.restore();
+    }
+    drawCornerCaption('04  /  CONVERSATION', false);
+  }
+
+  // =========================================================================
+  // SHOT 7 (19.60 - 23.20s): STUDIO DUMBAR EMOTIVE POINT 3-STATE CHOREOGRAPHY!
+  // Listening (gentle ring) -> Thinking (4 silky satellite drops) -> Speaking (radiant sky wave)
+  // =========================================================================
+  function renderShot7States(t) {
+    const lt = t - S7; // 0 -> 3.60s
+    const state = lt < 1.20 ? 0 : (lt < 2.40 ? 1 : 2);
+    const labels = ['Listening.', 'Thinking.', 'Speaking.'];
+
+    if (state === 0) {
+      // Listening: calm rhythmic soft-breathing Emotive Point
+      orb = { bg: C_WHITE, alpha: 1, pos: [0.5, 0.45], rad: 0.175 + 0.012 * Math.sin(lt * 5.0), voice: 0.25, mode: 0 };
+      // Whisper-thin ripple ring
+      const u = (lt * 0.9) % 1;
+      ctx.beginPath(); ctx.arc(W * 0.5, H * 0.45, lerp(195, 310, u), 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(59, 158, 255, ${(1 - u) * 0.35})`; ctx.lineWidth = 2; ctx.stroke();
+    } else if (state === 1) {
+      // Thinking: orb contracts subtly while 4 sky-blue fluid beads orbit gracefully
+      const st = lt - 1.20;
+      orb = { bg: C_WHITE, alpha: 1, pos: [0.5, 0.45], rad: 0.125, voice: 0.55, mode: 0 };
+      for (let k = 0; k < 4; k++) {
+        const a = st * 2.8 + k * Math.PI * 0.5;
+        const bx = W * 0.5 + Math.cos(a) * 190;
+        const by = H * 0.45 + Math.sin(a) * 190;
+        ctx.fillStyle = k % 2 === 0 ? '#5CB8FF' : '#9FD8FF';
+        ctx.beginPath(); ctx.arc(bx, by, 12 + 3 * Math.sin(st * 6 + k), 0, Math.PI * 2); ctx.fill();
+      }
+    } else {
+      // Speaking: lush radiant Emotive Point undulating with expressive voice fluidity!
+      const st = lt - 2.40;
+      const v = 0.72 + 0.28 * Math.sin(st * 8.5);
+      orb = { bg: C_WHITE, alpha: 1, pos: [0.5, 0.45], rad: 0.225 + 0.018 * Math.sin(st * 7.2), voice: v, mode: 0 };
+    }
+
+    ctx.fillStyle = C_INK; ctx.font = `500 54px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(labels[state], W * 0.5, 825);
+    drawCornerCaption('05  /  RESPONSIVE FORM', false);
+  }
+
+  // =========================================================================
+  // SHOT 8 (23.20 - 26.00s): POINTILLISM ACT III — OBSIDIAN NEURAL LIGHT-FIELD!
+  // =========================================================================
+  function renderShot8NeuralWave(t) {
+    const lt = t - S8; // 0 -> 2.80s
+    orb = { bg: C_DARK, alpha: 0, pos: [0.5, 0.5], rad: 0, voice: 0, mode: 1 };
+    const gather = smoothstep(2.05, 2.80, lt);
+    drawMorphingPointillism(t, 'wave', 'dot', gather, '#F4F6FA', 1.0);
+    drawCornerCaption('06  /  THE INTELLIGENCE AGE', true);
+  }
+
+  // =========================================================================
+  // SHOT 9 (26.00 - 28.20s — RISING CLIMAX -14.6 dB): TWILIGHT EMOTIVE POINT!
+  // =========================================================================
+  function renderShot9TwilightOrb(t) {
+    const lt = t - S9;
+    const p = easeOutExpo(clamp(lt / 0.75, 0, 1));
+    orb = { bg: C_DARK, alpha: 1, pos: [0.5, 0.45], rad: lerp(0.05, 0.245, p), voice: 0.72, mode: 1 };
+
+    ctx.save();
+    ctx.globalAlpha = smoothstep(0.35, 1.0, lt);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `500 56px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('The Intelligence Age.', W * 0.5, 832);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 10 (28.20 - 30.20s): 4-BEAT STUDIO DUMBAR LIVING-PERIOD STROBE!
+  // =========================================================================
+  function renderShot10Strobe(t) {
+    const lt = t - S10;
+    const idx = Math.min(3, Math.floor(lt / 0.50));
+    const beats = [
+      { word: 'Ask',     bg: C_WHITE, fg: C_INK,     dot: C_SKY },
+      { word: 'Think',   bg: C_DARK,  fg: '#FFFFFF', dot: '#7AD0FF' },
+      { word: 'Imagine', bg: C_WHITE, fg: C_INK,     dot: C_SKY },
+      { word: 'Create',  bg: C_DARK,  fg: '#FFFFFF', dot: '#7AD0FF' }
+    ];
+    const b = beats[idx];
+    const bt = lt - idx * 0.50;
+    const sc = lerp(1.08, 1.0, easeOutExpo(clamp(bt / 0.18, 0, 1)));
+    orb = { bg: b.bg, alpha: 0, pos: [0.5, 0.5], rad: 0, voice: 0, mode: 0 };
+
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.50); ctx.scale(sc, sc);
+    ctx.font = `600 198px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(b.word).width;
+    ctx.fillStyle = b.fg;
+    ctx.fillText(b.word, -18, 0);
+    // The signature living Emotive Point acting as the period!
+    ctx.fillStyle = b.dot;
+    ctx.beginPath(); ctx.arc(tw * 0.5 + 14, 52, 22, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 11 (30.20 - 33.40s — ABSOLUTE PEAK -14.1 dB!): GRAND ORB x STIPPLED ORBITS!
+  // =========================================================================
+  function renderShot11Climax(t) {
+    const lt = t - S11;
+    const p = easeOutExpo(clamp(lt / 0.90, 0, 1));
+    const voice = 0.80 + 0.20 * Math.sin(lt * 6.0);
+    orb = { bg: C_DARK, alpha: 1, pos: [0.5, 0.50], rad: lerp(0.18, 0.275, p), voice, mode: 1 };
+
+    // 3 slow counter-rotating delicate pointillist star rings breathing around the luminous Emotive Point!
+    const rings = [
+      { r: 370, count: 160, spd:  0.18, sz: 2.6, al: 0.72 },
+      { r: 470, count: 220, spd: -0.12, sz: 2.0, al: 0.48 },
+      { r: 580, count: 280, spd:  0.08, sz: 1.5, al: 0.28 }
+    ];
+    ctx.save();
+    for (let k = 0; k < rings.length; k++) {
+      const rg = rings[k];
+      const breatheR = rg.r + Math.sin(lt * 2.6 + k * 1.4) * 14;
+      for (let i = 0; i < rg.count; i++) {
+        const a = (i / rg.count) * Math.PI * 2 + lt * rg.spd;
+        const j = Math.sin(i * 17.3 + k * 5) * 18;
+        const x = W * 0.5 + Math.cos(a) * (breatheR + j);
+        const y = H * 0.5 + Math.sin(a) * (breatheR + j) * 0.92;
+        ctx.fillStyle = (i % 5 === 0) ? '#8AD8FF' : '#FFFFFF';
+        ctx.globalAlpha = rg.al * (0.45 + 0.55 * Math.sin(lt * 3.5 + i)) * p;
+        ctx.beginPath(); ctx.arc(x, y, rg.sz * (0.65 + 0.5 * ((i * 7) % 10) / 9), 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 12 (33.40 - 35.40s — GENTLE DESCENT): ORB -> CANONICAL OPENAI BLOSSOM!
+  // =========================================================================
+  function renderShot12Morph(t) {
+    const lt = t - S12;
+    const u = clamp(lt / 2.0, 0, 1);
+    const bgMix = easeInOutCubic(clamp(lt / 0.85, 0, 1));
+    const bg = [
+      lerp(C_DARK[0], C_WHITE[0], bgMix),
+      lerp(C_DARK[1], C_WHITE[1], bgMix),
+      lerp(C_DARK[2], C_WHITE[2], bgMix)
+    ];
+    const orbA = 1 - smoothstep(0.32, 0.82, u);
+    const blosA = smoothstep(0.42, 0.94, u);
+    orb = { bg, alpha: orbA, pos: [0.5, 0.45], rad: lerp(0.24, 0.045, u), voice: 0.25, mode: 0 };
+
+    if (blosA > 0.01) {
+      ctx.save(); ctx.globalAlpha = blosA;
+      drawOpenAIBlossom(W * 0.5, H * 0.45, lerp(100, 152, easeOutCubic(blosA)), C_INK, lerp(-0.52, 0, easeOutCubic(blosA)));
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // SHOTS 13 & 14 (35.40 - 38.40s): MUSEUM-GRADE OPENAI FINALE LOCKUP!
+  // Zero pill boxes, zero clutter — just the iconic canonical Blossom + OpenAI wordmark!
+  // =========================================================================
+  function renderShot13Finale(t) {
+    const lt = t - S13;
+    orb = { bg: C_WHITE, alpha: 0, pos: [0.5, 0.5], rad: 0, voice: 0, mode: 0 };
+    const p = easeOutExpo(clamp(lt / 0.70, 0, 1));
+    const fadeOut = 1 - smoothstep(2.25, 2.95, lt);
+
+    ctx.save();
+    ctx.globalAlpha = fadeOut;
+    // Canonical OpenAI horizontal or stacked museum lockup (stacked for cinema symmetry)
+    drawOpenAIBlossom(W * 0.5, 396, 152, C_INK, 0);
+
+    ctx.fillStyle = C_INK; ctx.font = `600 128px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('OpenAI', W * 0.5, 586 + lerp(14, 0, p));
+
+    ctx.fillStyle = C_MUTED; ctx.font = `400 30px ${SANS}`;
+    ctx.fillText('Artificial general intelligence that benefits all of humanity.', W * 0.5, 684);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // MASTER FRAME ROUTER + GPU SILKY WATERCOLOR COMPOSITE
+  // =========================================================================
+  function renderFrame(frameIdx) {
+    const f = clamp(Math.round(frameIdx), 0, TOTAL_FRAMES - 1);
+    const t = f / FPS;
+
+    ctx.clearRect(0, 0, W, H);
+    if      (t < S2)  renderShot1Point(t);
+    else if (t < S3)  renderShot2EmotivePoint(t);
+    else if (t < S4)  renderShot3Pointillism1(t);
+    else if (t < S5)  renderShot4Pointillism2(t);
+    else if (t < S6)  renderShot5Breath(t);
+    else if (t < S7)  renderShot6FramelessPrompt(t);
+    else if (t < S8)  renderShot7States(t);
+    else if (t < S9)  renderShot8NeuralWave(t);
+    else if (t < S10) renderShot9TwilightOrb(t);
+    else if (t < S11) renderShot10Strobe(t);
+    else if (t < S12) renderShot11Climax(t);
+    else if (t < S13) renderShot12Morph(t);
+    else              renderShot13Finale(t);
+
+    gl.bindTexture(gl.TEXTURE_2D, uiTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, stage);
+    gl.uniform1f(uTime, t);
+    gl.uniform3f(uBgColor, orb.bg[0], orb.bg[1], orb.bg[2]);
+    gl.uniform1f(uOrbAlpha, orb.alpha);
+    gl.uniform2f(uOrbPos, orb.pos[0], orb.pos[1]);
+    gl.uniform1f(uOrbRadius, orb.rad);
+    gl.uniform1f(uOrbVoice, orb.voice);
+    gl.uniform1f(uOrbMode, orb.mode);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  window.setFrame = window.renderFrame = window.__RENDER_FRAME = renderFrame;
+  window.TOTAL_FRAMES = TOTAL_FRAMES;
+
+  renderFrame(0);
+  if (!new URLSearchParams(location.search).get('capture')) {
+    let f = 0;
+    const tick = () => { renderFrame(f); f = (f + 1) % TOTAL_FRAMES; requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  }
+})();
+</script>
+</body>
+</html>

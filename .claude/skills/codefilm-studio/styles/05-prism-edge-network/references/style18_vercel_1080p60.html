@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Style 18 — Vercel Ship Optical Prism Dispersion & Live Edge-Deploy Film: APEX. (39.30s · 1080p60)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background: #000000;
+  }
+  canvas#gl { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  'use strict';
+
+  // Exact sync to 40s Suno V6 Track A (126.3 BPM, A minor, 5 sections · DUR = 39.30s = 2,358 frames @ 60fps)
+  const W = 1920, H = 1080, FPS = 60.0, TOTAL_FRAMES = 2358;
+
+  // 14-Shot Vercel Ship Cut Map (locked to 11.0s, 19.0s, 30.0s drops & 34.4s shimmering decay!)
+  const S2  = 3.50;  // Geist Grid Keynote Thesis: "You can just ship things."
+  const S3  = 4.90;  // 1:1 v0 Pure-White Polarity Cut: Floating Black Pill Slot-Machine Wheel!
+  const S4  = 7.90;  // Pitch-Black Terminal: $ git push origin main -> Turbopack Compile
+  const S5  = 11.00; // FIRST DROP (-13.5 dB): Parallel Build DAG Pipeline (312ms -> Live in 0.8s!)
+  const S6  = 13.40; // Next.js Conf 25 Cobalt-Blue (#0055FF) Checkerboard Dithered Pixel Flash: ZERO COLD STARTS
+  const S7  = 14.80; // Fluid Compute Auto-Scaling Traffic Surge (480k req/s · 0ms Cold Start!)
+  const S8  = 17.60; // Pre-Drop Tension over Prismatic Horizon Beam: "GLOBAL BY DEFAULT."
+  const S9  = 19.00; // SECOND DROP (-14.7 dB): Global Dot-Matrix Edge Network Map (118 PoPs · 14ms p99!)
+  const S10 = 23.00; // Next.js Conf 25 Cobalt Dithered Pixel Flash: INSTANT ROLLBACK (40ms)
+  const S11 = 24.30; // Live Atomic Rollback Dashboard + Cursor Click -> 40ms Pointer Swap!
+  const S12 = 27.00; // 3-Column Platform Bento Matrix on 1px '+' Crosshair Geist Grid
+  const S13 = 29.80; // FINAL CLIMAX (30.0s): Full-Spectrum WebGL2 Triangle Prism Super-Refraction!
+  const S14 = 34.40; // 4.9s Shimmering Crystalline Chord Decay Finale ("▲ APEX.")
+
+  const SANS = '"SF Pro Display", -apple-system, "Helvetica Neue", sans-serif';
+  const MONO = '"SF Mono", "Menlo", monospace';
+
+  const COL_BLUE    = '#0070F3';
+  const COL_COBALT  = '#0055FF';
+  const COL_CYAN    = '#00E5FF';
+  const COL_MINT    = '#00E58F';
+  const COL_AMBER   = '#F5A623';
+  const COL_CRIMSON = '#FF2E54';
+  const COL_VIOLET  = '#8B5CF6';
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function smoothstep(a, b, x) {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+  function easeOutCubic(x) { const t = clamp(x, 0, 1); return 1 - Math.pow(1 - t, 3); }
+  function easeOutExpo(x) { const t = clamp(x, 0, 1); return t >= 1 ? 1 : 1 - Math.pow(2, -10 * t); }
+  function easeInOutCubic(x) { const t = clamp(x, 0, 1); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+
+  // =========================================================================
+  // 1. 2D GEIST ARCHITECTURAL UI & EDGE NETWORK CANVAS (1920 x 1080)
+  // =========================================================================
+  const uiCanvas = document.createElement('canvas');
+  uiCanvas.width = W; uiCanvas.height = H;
+  const ctx = uiCanvas.getContext('2d');
+
+  function roundRect(x, y, w, h, r) {
+    const rr = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function resetShadow() {
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+  }
+
+  // Signature Vercel Geist 1px Architectural Engineering Grid with '+' Crosshairs!
+  function drawGeistGrid(dark = true, alpha = 0.10, step = 120) {
+    ctx.save();
+    ctx.strokeStyle = dark ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha})`;
+    ctx.lineWidth = 1;
+    for (let x = step; x < W; x += step) {
+      ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); ctx.stroke();
+    }
+    for (let y = step; y < H; y += step) {
+      ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); ctx.stroke();
+    }
+    // Crisp '+' architectural intersection marks!
+    ctx.strokeStyle = dark ? `rgba(255,255,255,${alpha * 2.8})` : `rgba(0,0,0,${alpha * 2.5})`;
+    for (let x = step; x < W; x += step * 2) {
+      for (let y = step; y < H; y += step * 2) {
+        ctx.beginPath();
+        ctx.moveTo(x - 6, y + 0.5); ctx.lineTo(x + 7, y + 0.5);
+        ctx.moveTo(x + 0.5, y - 6); ctx.lineTo(x + 0.5, y + 7);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // Authentic Sculpted Equilateral Triangle Logo (▲)
+  function drawTriangleMark(cx, cy, r, fillCol = '#FFFFFF', strokeCol = null) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.beginPath();
+    ctx.moveTo(0, -r);
+    ctx.lineTo(r * 0.92, r * 0.65);
+    ctx.lineTo(-r * 0.92, r * 0.65);
+    ctx.closePath();
+    if (fillCol) { ctx.fillStyle = fillCol; ctx.fill(); }
+    if (strokeCol) { ctx.strokeStyle = strokeCol; ctx.lineWidth = 2.5; ctx.stroke(); }
+    ctx.restore();
+  }
+
+  // Authentic Next.js Conf 25 Cobalt-Blue (#0055FF) Checkerboard Dithered Pixel Flash Cut!
+  function renderCobaltDitherCut(badge, headline, sub, lt) {
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+    drawGeistGrid(false, 0.06, 120);
+
+    // Draw signature Cobalt-Blue solid + 1-bit checkerboard dithered pixel blocks on right & left!
+    const p = easeOutExpo(clamp(lt / 0.45, 0, 1));
+    const blocks = [
+      { x: 1440, y: 0,   s: 160, dither: true },
+      { x: 1600, y: 160, s: 160, dither: false },
+      { x: 1760, y: 0,   s: 160, dither: true },
+      { x: 1440, y: 320, s: 160, dither: true },
+      { x: 1600, y: 640, s: 160, dither: false },
+      { x: 1760, y: 800, s: 160, dither: true },
+      { x: 1280, y: 920, s: 160, dither: true },
+      { x: 0,    y: 760, s: 160, dither: true },
+      { x: 160,  y: 920, s: 160, dither: false }
+    ];
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      ctx.save();
+      ctx.globalAlpha = clamp((lt - i * 0.03) * 4, 0, 1);
+      if (!b.dither) {
+        ctx.fillStyle = COL_COBALT;
+        ctx.fillRect(b.x, b.y, b.s, b.s);
+      } else {
+        ctx.fillStyle = COL_COBALT;
+        const cell = 10;
+        for (let r = 0; r < b.s / cell; r++) {
+          for (let c = 0; c < b.s / cell; c++) {
+            if ((r + c) % 2 === 0) ctx.fillRect(b.x + c * cell, b.y + r * cell, cell, cell);
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    // Crisp left-aligned Geist headline + boxed monospace badge (exact thumb_nextjs_conf!)
+    ctx.save();
+    ctx.translate(160, H * 0.5 + lerp(28, 0, p));
+    roundRect(0, -140, 260, 48, 10);
+    ctx.strokeStyle = '#000000'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.fillStyle = '#000000'; ctx.font = `700 22px ${MONO}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(badge, 130, -115);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#000000'; ctx.font = `700 108px ${SANS}`;
+    ctx.fillText(headline, 0, -10);
+
+    ctx.fillStyle = '#52525B'; ctx.font = `500 32px ${MONO}`;
+    ctx.fillText(sub, 4, 84);
+    ctx.restore();
+  }
+
+  function drawCursor(x, y, clickP = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    const sc = 1.0 - clickP * 0.14;
+    ctx.scale(sc, sc);
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(0, 30); ctx.lineTo(7.5, 24);
+    ctx.lineTo(13.5, 35); ctx.lineTo(18, 32.5); ctx.lineTo(12, 21.5); ctx.lineTo(22, 21.5);
+    ctx.closePath();
+    ctx.fillStyle = '#000000'; ctx.fill();
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 1 (0.00 - 3.50s): TRANSPARENT OVER WEBGL2 OPTICAL PRISM DISPERSION!
+  // =========================================================================
+  function renderShot1PrismTitle(t) {
+    drawGeistGrid(true, 0.08, 120);
+    // Subtle top architectural metadata
+    ctx.fillStyle = 'rgba(255,255,255,0.48)'; ctx.font = `600 16px ${MONO}`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('▲  APEX SHIP  [26]', 72, 62);
+    ctx.textAlign = 'right';
+    ctx.fillText('GLOBAL EDGE INFRASTRUCTURE', W - 72, 62);
+
+    // Bottom crisp subtitle emerging right as rainbow refraction fans out!
+    const a = smoothstep(1.25, 2.15, t);
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `600 44px ${SANS}`; ctx.textAlign = 'center';
+    ctx.fillText('Ship at the speed of light.', W * 0.5, H - 148);
+    ctx.fillStyle = 'rgba(255,255,255,0.52)'; ctx.font = `500 18px ${MONO}`;
+    ctx.fillText('OPTICAL EDGE NETWORK  ·  118 GLOBAL POPS  ·  14MS P99', W * 0.5, H - 94);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 2 (3.50 - 4.90s): VERCEL SHIP KEYNOTE THESIS ("You can just ship things.")
+  // =========================================================================
+  function renderShot2Thesis(t) {
+    const lt = t - S2;
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+    drawGeistGrid(true, 0.10, 120);
+
+    // Subtle framed center stage box (1:1 Vercel Ship 25 keynote stage!)
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1.5;
+    ctx.strokeRect(240, 240, 1440, 600);
+
+    const p = easeOutExpo(clamp(lt / 0.52, 0, 1));
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5 + lerp(24, 0, p));
+    ctx.globalAlpha = smoothstep(0.0, 0.22, lt);
+    drawTriangleMark(0, -118, 28, '#FFFFFF');
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 94px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('You can just ship things.', 0, 16);
+    ctx.fillStyle = 'rgba(255,255,255,0.48)'; ctx.font = `500 22px ${MONO}`;
+    ctx.fillText('ZERO CONFIG  ·  ZERO FRICTION  ·  GLOBAL SCALE', 0, 112);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 3 (4.90 - 7.90s): 1:1 INTRODUCING v0 FLOATING BLACK COMMAND PILL!
+  // (Calibrated directly from ref_vercel_v0_By9wCB9IZp0.jpg!)
+  // =========================================================================
+  function renderShot3V0Pill(t) {
+    const lt = t - S3;
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+    drawGeistGrid(false, 0.055, 120);
+
+    // Top-center minimalist monochrome triangle emblem
+    drawTriangleMark(W * 0.5, 220, 34, '#000000');
+
+    const prompts = [
+      'What will you ship?',
+      'A sleek SaaS pricing page',
+      'A Global Edge API in 14ms',
+      'An AI Agent Cloud Platform'
+    ];
+    const rollPos = clamp((lt - 0.35) / 1.95, 0, 3.0);
+    const curIdx = Math.round(rollPos);
+
+    // Faded previous & next slot-machine prompt lines cleanly outside the pitch-black pill!
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = `500 34px ${SANS}`;
+    for (let i = 0; i < prompts.length; i++) {
+      const dy = (i - rollPos) * 126;
+      const ady = Math.abs(dy);
+      if (ady < 78 || ady > 228) continue;
+      ctx.save();
+      const vis = smoothstep(78, 108, ady) * (1.0 - smoothstep(148, 228, ady));
+      ctx.globalAlpha = vis * 0.30;
+      ctx.fillStyle = '#000000';
+      ctx.fillText(prompts[i], W * 0.5 - 394, H * 0.5 + dy);
+      ctx.restore();
+    }
+
+    // Iconic Pitch-Black Floating Pill Dead-Center!
+    const pw = 980, ph = 104, px = (W - pw) * 0.5, py = (H - ph) * 0.5;
+    ctx.shadowColor = 'rgba(0,0,0,0.22)'; ctx.shadowBlur = 38; ctx.shadowOffsetY = 16;
+    roundRect(px, py, pw, ph, 52);
+    ctx.fillStyle = '#0A0A0C'; ctx.fill();
+    resetShadow();
+
+    // Left sparkle/triangle icon
+    drawTriangleMark(px + 54, py + ph * 0.5 + 2, 16, '#FFFFFF');
+
+    // Active prompt text inside pill
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `600 36px ${SANS}`;
+    ctx.fillText(prompts[curIdx], px + 96, py + ph * 0.5 + 1);
+
+    // Right circular Enter / Ship button flashing Cobalt Blue on submit (lt >= 2.55s)!
+    const sub = lt >= 2.55;
+    ctx.beginPath(); ctx.arc(px + pw - 52, py + ph * 0.5, 34, 0, Math.PI * 2);
+    ctx.fillStyle = sub ? COL_COBALT : '#26262A'; ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 28px ${SANS}`; ctx.textAlign = 'center';
+    ctx.fillText('↵', px + pw - 52, py + ph * 0.5 + 2);
+  }
+
+  // =========================================================================
+  // SHOT 4 (7.90 - 11.00s): PITCH-BLACK TERMINAL — git push -> TURBOPACK!
+  // =========================================================================
+  function renderShot4Terminal(t) {
+    const lt = t - S4;
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+    drawGeistGrid(true, 0.09, 120);
+
+    const tw = 1440, th = 720, tx = (W - tw) * 0.5, ty = (H - th) * 0.5;
+    roundRect(tx, ty, tw, th, 18);
+    ctx.fillStyle = '#0A0A0C'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1.5; ctx.stroke();
+
+    // Header bar
+    ctx.fillStyle = '#111114';
+    ctx.fillRect(tx + 1, ty + 1, tw - 2, 52);
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(tx, ty + 53); ctx.lineTo(tx + tw, ty + 53); ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255,255,255,0.52)'; ctx.font = `600 16px ${MONO}`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('▲  apex-cli  —  zsh', tx + 32, ty + 27);
+    ctx.textAlign = 'right';
+    ctx.fillText('TURBOPACK v3.2  ·  RUST ENGINE', tx + tw - 32, ty + 27);
+
+    // Live command typing & build streaming!
+    const cmd = 'git push origin main';
+    const typed = Math.floor(clamp((lt - 0.15) / 0.95, 0, 1) * cmd.length);
+    ctx.textAlign = 'left'; ctx.font = `600 32px ${MONO}`;
+    ctx.fillStyle = COL_CYAN; ctx.fillText('$', tx + 48, ty + 124);
+    ctx.fillStyle = '#FFFFFF'; ctx.fillText(cmd.slice(0, typed), tx + 86, ty + 124);
+
+    if (lt < 1.25 && Math.floor(lt * 5) % 2 === 0) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(tx + 92 + ctx.measureText(cmd.slice(0, typed)).width, ty + 106, 14, 34);
+    }
+
+    const logs = [
+      { t0: 1.25, col: '#A1A1AA', txt: 'Enumerating objects: 42, done. Pushing to apex/production…' },
+      { t0: 1.65, col: COL_CYAN,  txt: '▲  Turbopack compiling 1,428 modules in parallel… (312ms)' },
+      { t0: 2.05, col: COL_MINT,  txt: '✓  Static & Edge Functions bundled cleanly (190ms · 0 warnings)' },
+      { t0: 2.45, col: COL_MINT,  txt: '✓  Propagating immutable deployment to 118 Global Edge PoPs…' },
+      { t0: 2.80, col: '#FFFFFF', txt: '●  READY   https://apex.dev   (Total deploy time: 0.8s)', bold: true }
+    ];
+    for (let i = 0; i < logs.length; i++) {
+      const a = smoothstep(logs[i].t0, logs[i].t0 + 0.18, lt);
+      if (a <= 0.01) continue;
+      ctx.save(); ctx.globalAlpha = a;
+      ctx.fillStyle = logs[i].col;
+      ctx.font = `${logs[i].bold ? 700 : 500} 25px ${MONO}`;
+      ctx.fillText(logs[i].txt, tx + 48, ty + 216 + i * 74);
+      ctx.restore();
+    }
+
+    // Bottom progress beam filling into the 11.00s DROP!
+    const pBar = easeOutCubic(clamp((lt - 1.25) / 1.75, 0, 1));
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fillRect(tx + 48, ty + th - 64, tw - 96, 6);
+    const pg = ctx.createLinearGradient(tx + 48, 0, tx + tw - 48, 0);
+    pg.addColorStop(0.0, COL_COBALT); pg.addColorStop(0.5, COL_CYAN); pg.addColorStop(1.0, COL_MINT);
+    ctx.fillStyle = pg;
+    ctx.fillRect(tx + 48, ty + th - 64, (tw - 96) * pBar, 6);
+  }
+
+  // =========================================================================
+  // SHOT 5 (11.00 - 13.40s): FIRST DROP — PARALLEL BUILD DAG PIPELINE!
+  // =========================================================================
+  function renderShot5BuildDAG(t) {
+    const lt = t - S5;
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+    drawGeistGrid(true, 0.10, 120);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.52)'; ctx.font = `600 18px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('01  /  BUILD PIPELINE', 120, 84);
+    ctx.textAlign = 'right'; ctx.fillStyle = COL_MINT;
+    ctx.fillText('TOTAL DURATION  ·  0.80s', W - 120, 84);
+
+    ctx.textAlign = 'center'; ctx.fillStyle = '#FFFFFF'; ctx.font = `700 66px ${SANS}`;
+    ctx.fillText('From git push to global live in 800ms.', W * 0.5, 224);
+
+    const nodes = [
+      { x: 260,  t0: 0.05, title: 'Git Push',      ms: '0ms',   col: '#FFFFFF',  sub: 'commit 9a4f2c' },
+      { x: 720,  t0: 0.50, title: 'Turbopack',     ms: '312ms', col: COL_CYAN,   sub: '1,428 modules' },
+      { x: 1180, t0: 1.05, title: 'Edge Bundle',   ms: '190ms', col: COL_VIOLET, sub: 'Zero-config SSR' },
+      { x: 1640, t0: 1.55, title: '118 Edge PoPs', ms: '298ms', col: COL_MINT,   sub: 'Global Live ✓' }
+    ];
+
+    // Connecting glowing pipeline rails + traveling optical photon pulses!
+    for (let i = 0; i < 3; i++) {
+      const a = nodes[i], b = nodes[i + 1];
+      const prog = easeOutCubic(clamp((lt - a.t0) / 0.50, 0, 1));
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(a.x + 150, 560); ctx.lineTo(b.x - 150, 560); ctx.stroke();
+
+      if (prog > 0.01) {
+        const px = lerp(a.x + 150, b.x - 150, prog);
+        ctx.strokeStyle = b.col; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(a.x + 150, 560); ctx.lineTo(px, 560); ctx.stroke();
+        ctx.beginPath(); ctx.arc(px, 560, 7, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFFFF'; ctx.fill();
+      }
+    }
+
+    for (const n of nodes) {
+      const active = lt >= n.t0;
+      const nw = 300, nh = 230;
+      roundRect(n.x - nw * 0.5, 560 - nh * 0.5, nw, nh, 18);
+      ctx.fillStyle = active ? '#0E0E13' : '#08080A'; ctx.fill();
+      ctx.strokeStyle = active ? n.col : 'rgba(255,255,255,0.14)';
+      ctx.lineWidth = active ? 2.5 : 1.2; ctx.stroke();
+
+      ctx.fillStyle = active ? n.col : 'rgba(255,255,255,0.35)';
+      ctx.font = `700 44px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(n.ms, n.x, 515);
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 28px ${SANS}`;
+      ctx.fillText(n.title, n.x, 578);
+      ctx.fillStyle = 'rgba(255,255,255,0.52)'; ctx.font = `500 18px ${MONO}`;
+      ctx.fillText(n.sub, n.x, 624);
+    }
+  }
+
+  // =========================================================================
+  // SHOT 7 (14.80 - 17.60s): FLUID COMPUTE AUTO-SCALING TRAFFIC SURGE!
+  // =========================================================================
+  function renderShot7FluidCompute(t) {
+    const lt = t - S7;
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+    drawGeistGrid(true, 0.10, 120);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.52)'; ctx.font = `600 18px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('02  /  FLUID COMPUTE', 120, 84);
+    ctx.textAlign = 'right'; ctx.fillStyle = COL_CYAN;
+    ctx.fillText('CONCURRENT INVOCATIONS  ·  ZERO COLD STARTS', W - 120, 84);
+
+    // Top-left live surging RPS counter!
+    const rps = Math.round(lerp(12400, 482000, easeInOutCubic(clamp(lt / 2.2, 0, 1))));
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 84px ${MONO}`;
+    ctx.fillText(`${rps.toLocaleString()} req/s`, 120, 212);
+    ctx.fillStyle = COL_MINT; ctx.font = `600 26px ${MONO}`;
+    ctx.fillText('COLD START LATENCY: 0.0 ms   ·   IDLE WASTE: -68%', 124, 286);
+
+    // Live Traffic Surge Curve + Smooth Elastic Compute Envelope
+    const gx = 120, gy = 360, gw = W - 240, gh = 560;
+    roundRect(gx, gy, gw, gh, 20);
+    ctx.fillStyle = '#09090C'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 1.5; ctx.stroke();
+
+    const drawP = easeOutCubic(clamp(lt / 2.1, 0, 1));
+    const maxX = gw * drawP;
+
+    // Shaded Cobalt-Cyan area under surge wave
+    ctx.save();
+    roundRect(gx, gy, gw, gh, 20); ctx.clip();
+    ctx.beginPath();
+    ctx.moveTo(gx, gy + gh - 74);
+    for (let x = 0; x <= maxX; x += 8) {
+      const u = x / gw;
+      const spike = Math.exp(-Math.pow((u - 0.58) / 0.14, 2)) * 0.62 + Math.exp(-Math.pow((u - 0.84) / 0.12, 2)) * 0.46;
+      const wave = 0.26 + spike + Math.sin(u * 26 + lt * 4) * 0.022;
+      ctx.lineTo(gx + x, gy + gh - wave * (gh - 90));
+    }
+    ctx.lineTo(gx + maxX, gy + gh - 74);
+    ctx.closePath();
+    const ag = ctx.createLinearGradient(0, gy, 0, gy + gh - 74);
+    ag.addColorStop(0.0, 'rgba(0, 112, 243, 0.45)');
+    ag.addColorStop(0.5, 'rgba(0, 229, 255, 0.18)');
+    ag.addColorStop(1.0, 'rgba(0, 229, 255, 0.0)');
+    ctx.fillStyle = ag; ctx.fill();
+
+    // Glowing Cyan Demand Curve
+    ctx.strokeStyle = COL_CYAN; ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    for (let x = 0; x <= maxX; x += 8) {
+      const u = x / gw;
+      const spike = Math.exp(-Math.pow((u - 0.58) / 0.14, 2)) * 0.62 + Math.exp(-Math.pow((u - 0.84) / 0.12, 2)) * 0.46;
+      const wave = 0.26 + spike + Math.sin(u * 26 + lt * 4) * 0.022;
+      const py = gy + gh - wave * (gh - 90);
+      if (x === 0) ctx.moveTo(gx + x, py); else ctx.lineTo(gx + x, py);
+    }
+    ctx.stroke();
+
+    // Flat Mint Green 0ms Cold-Start Baseline cleanly below curve!
+    ctx.strokeStyle = COL_MINT; ctx.lineWidth = 2.6; ctx.setLineDash([10, 8]);
+    ctx.beginPath(); ctx.moveTo(gx + 32, gy + gh - 74); ctx.lineTo(gx + gw - 32, gy + gh - 74); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = COL_MINT; ctx.font = `600 18px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('P99 COLD START: 0ms  (WARM FLUID INSTANCES)', gx + 36, gy + gh - 36);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 8 (17.60 - 19.00s): PRE-DROP PRISMATIC HORIZON CARD ("GLOBAL BY DEFAULT.")
+  // =========================================================================
+  function renderShot8PreDrop(t) {
+    const lt = t - S8;
+    drawGeistGrid(true, 0.08, 120);
+    const p = easeOutExpo(clamp(lt / 0.45, 0, 1));
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5 + lerp(24, 0, p));
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 108px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('GLOBAL BY DEFAULT.', 0, -14);
+    ctx.fillStyle = 'rgba(255,255,255,0.62)'; ctx.font = `500 24px ${MONO}`;
+    ctx.fillText('118 EDGE REGIONS  ·  ANYCAST ROUTING', 0, 74);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 9 (19.00 - 23.00s): SECOND DROP — GLOBAL DOT-MATRIX EDGE NETWORK MAP!
+  // =========================================================================
+  // Clean stylized world landmass boxes (normalized 0..1) for crisp dot-matrix globe map!
+  const LAND_BOXES = [
+    [0.10, 0.22, 0.27, 0.48], [0.16, 0.48, 0.24, 0.56], // N America
+    [0.25, 0.58, 0.36, 0.86],                           // S America
+    [0.44, 0.20, 0.58, 0.44],                           // Europe
+    [0.45, 0.45, 0.60, 0.78],                           // Africa
+    [0.58, 0.20, 0.84, 0.54], [0.68, 0.52, 0.80, 0.62], // Asia + SE Asia
+    [0.77, 0.68, 0.90, 0.84]                            // Australia
+  ];
+  function isLand(u, v) {
+    for (const [x0, y0, x1, y1] of LAND_BOXES) {
+      if (u >= x0 && u <= x1 && v >= y0 && v <= y1) {
+        const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5;
+        const rx = (x1 - x0) * 0.54, ry = (y1 - y0) * 0.56;
+        if (((u - cx) / rx) ** 2 + ((v - cy) / ry) ** 2 <= 1.05) return true;
+      }
+    }
+    return false;
+  }
+
+  const EDGE_POPS = [
+    { code: 'SFO', u: 0.13, v: 0.37, ms: '14ms', t0: 0.10, side: 'right' },
+    { code: 'IAD', u: 0.24, v: 0.39, ms: '11ms', t0: 0.35, side: 'right' },
+    { code: 'GRU', u: 0.32, v: 0.74, ms: '18ms', t0: 0.70, side: 'right' },
+    { code: 'LHR', u: 0.46, v: 0.29, ms: '11ms', t0: 0.95, side: 'left'  },
+    { code: 'FRA', u: 0.52, v: 0.33, ms: '10ms', t0: 1.20, side: 'right' },
+    { code: 'DXB', u: 0.61, v: 0.46, ms: '15ms', t0: 1.50, side: 'right' },
+    { code: 'SIN', u: 0.74, v: 0.58, ms: '12ms', t0: 1.80, side: 'right' },
+    { code: 'HND', u: 0.83, v: 0.39, ms: '9ms',  t0: 2.05, side: 'right' },
+    { code: 'SYD', u: 0.85, v: 0.78, ms: '13ms', t0: 2.35, side: 'left'  }
+  ];
+
+  function renderShot9EdgeMap(t) {
+    const lt = t - S9;
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+    drawGeistGrid(true, 0.08, 120);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.52)'; ctx.font = `600 18px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('03  /  GLOBAL EDGE NETWORK', 96, 72);
+    ctx.textAlign = 'right'; ctx.fillStyle = COL_MINT;
+    ctx.fillText('118 POPS ONLINE  ·  GLOBAL P99: 14ms', W - 96, 72);
+
+    // Dot-Matrix World Map
+    const mx = 110, my = 130, mw = W - 220, mh = 760;
+    for (let r = 0; r < 42; r++) {
+      for (let c = 0; c < 92; c++) {
+        const u = c / 91, v = r / 41;
+        if (!isLand(u, v)) continue;
+        const px = mx + u * mw, py = my + v * mh;
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.beginPath(); ctx.arc(px, py, 2.6, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // Sweeping Luminous Great-Circle Arcs connecting Edge PoPs!
+    const links = [[0,1], [1,3], [3,4], [4,5], [5,6], [6,7], [6,8], [1,2], [0,7]];
+    for (let i = 0; i < links.length; i++) {
+      const a = EDGE_POPS[links[i][0]], b = EDGE_POPS[links[i][1]];
+      const p = easeOutCubic(clamp((lt - Math.max(a.t0, b.t0)) / 0.75, 0, 1));
+      if (p <= 0.01) continue;
+      const x1 = mx + a.u * mw, y1 = my + a.v * mh;
+      const x2 = mx + b.u * mw, y2 = my + b.v * mh;
+      const cx = (x1 + x2) * 0.5, cy = Math.min(y1, y2) - 88;
+
+      const lg = ctx.createLinearGradient(x1, y1, x2, y2);
+      lg.addColorStop(0.0, COL_COBALT); lg.addColorStop(0.5, COL_CYAN); lg.addColorStop(1.0, COL_MINT);
+      ctx.strokeStyle = lg; ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      const steps = Math.max(2, Math.floor(p * 28));
+      for (let s = 0; s <= steps; s++) {
+        const u = (s / 28);
+        const qx = (1-u)*(1-u)*x1 + 2*(1-u)*u*cx + u*u*x2;
+        const qy = (1-u)*(1-u)*y1 + 2*(1-u)*u*cy + u*u*y2;
+        if (s === 0) ctx.moveTo(qx, qy); else ctx.lineTo(qx, qy);
+      }
+      ctx.stroke();
+    }
+
+    // Glowing Edge PoP Beacons + Crisp Latency Badges!
+    for (const pop of EDGE_POPS) {
+      if (lt < pop.t0) continue;
+      const age = lt - pop.t0;
+      const px = mx + pop.u * mw, py = my + pop.v * mh;
+
+      // Expanding pulse ring
+      const ringR = 10 + (age % 1.4) * 32;
+      ctx.strokeStyle = `rgba(0, 229, 255, ${Math.max(0, 0.75 - (age % 1.4) * 0.55)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(px, py, ringR, 0, Math.PI * 2); ctx.stroke();
+
+      ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF'; ctx.fill();
+
+      // Pill badge beside node (left or right to guarantee zero badge collision!)
+      const bx = pop.side === 'left' ? px - 128 : px + 14;
+      roundRect(bx, py - 18, 114, 34, 8);
+      ctx.fillStyle = 'rgba(10, 10, 14, 0.92)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(0, 229, 255, 0.48)'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 15px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(pop.code, bx + 10, py - 1);
+      ctx.fillStyle = COL_MINT; ctx.textAlign = 'right';
+      ctx.fillText(pop.ms, bx + 104, py - 1);
+    }
+
+    // Bottom live metric strip
+    const pills = ['118 GLOBAL POPS', '14ms GLOBAL P99 TTFB', '99.999% UPTIME SLA', 'DDoS SHIELD ACTIVE'];
+    for (let i = 0; i < 4; i++) {
+      const bx = 110 + i * 435;
+      roundRect(bx, H - 108, 405, 58, 12);
+      ctx.fillStyle = '#0D0D11'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `600 18px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText(pills[i], bx + 202, H - 78);
+    }
+  }
+
+  // =========================================================================
+  // SHOT 11 (24.30 - 27.00s): LIVE 40ms ATOMIC ROLLBACK DASHBOARD + CURSOR CLICK!
+  // =========================================================================
+  function renderShot11Rollback(t) {
+    const lt = t - S11;
+    const swapped = lt >= 1.35; // Exact click at t = 25.65s!
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+    drawGeistGrid(true, 0.10, 120);
+
+    const cx = 200, cy = 148, cw = 1520, ch = 784;
+    roundRect(cx, cy, cw, ch, 20);
+    ctx.fillStyle = '#0A0A0D'; ctx.fill();
+    ctx.strokeStyle = swapped ? 'rgba(0, 229, 143, 0.48)' : 'rgba(255, 46, 84, 0.45)';
+    ctx.lineWidth = 2; ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255,255,255,0.52)'; ctx.font = `600 16px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('PRODUCTION DEPLOYMENTS  /  APEX.DEV', cx + 48, cy + 56);
+    ctx.fillStyle = swapped ? COL_MINT : COL_CRIMSON; ctx.textAlign = 'right';
+    ctx.fillText(swapped ? '●  ATOMIC POINTER SWAPPED IN 40ms' : '▲  ERROR SPIKE DETECTED ON v2.14.1', cx + cw - 48, cy + 56);
+
+    ctx.textAlign = 'left'; ctx.fillStyle = '#FFFFFF'; ctx.font = `700 48px ${SANS}`;
+    ctx.fillText('Instant Atomic Rollback', cx + 48, cy + 124);
+
+    // Deployment Row 1: v2.14.1 (faulty -> demoted)
+    const r1y = cy + 200;
+    roundRect(cx + 48, r1y, cw - 96, 170, 16);
+    ctx.fillStyle = swapped ? '#0F0F13' : 'rgba(255, 46, 84, 0.10)'; ctx.fill();
+    ctx.strokeStyle = swapped ? 'rgba(255,255,255,0.12)' : COL_CRIMSON; ctx.lineWidth = 1.8; ctx.stroke();
+
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 32px ${MONO}`;
+    ctx.fillText('v2.14.1  ·  dpl_8f2a9c', cx + 88, r1y + 58);
+    ctx.fillStyle = swapped ? 'rgba(255,255,255,0.42)' : COL_CRIMSON; ctx.font = `600 22px ${MONO}`;
+    ctx.fillText(swapped ? 'ROLLED BACK  ·  ISOLATED' : '⚠  500 ERROR RATE: 4.8%  ·  DEGRADED', cx + 88, r1y + 114);
+
+    // Deployment Row 2: v2.14.0 (healthy -> promoted to Production!)
+    const r2y = cy + 412;
+    roundRect(cx + 48, r2y, cw - 96, 170, 16);
+    ctx.fillStyle = swapped ? 'rgba(0, 229, 143, 0.12)' : '#121217'; ctx.fill();
+    ctx.strokeStyle = swapped ? COL_MINT : 'rgba(255,255,255,0.24)'; ctx.lineWidth = 2; ctx.stroke();
+
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 32px ${MONO}`;
+    ctx.fillText('v2.14.0  ·  dpl_7c1e4b', cx + 88, r2y + 58);
+    ctx.fillStyle = COL_MINT; ctx.font = `600 22px ${MONO}`;
+    ctx.fillText(swapped ? '✓  CURRENT PRODUCTION  ·  99.999% HEALTHY  ·  14ms P99' : '✓  VERIFIED IMMUTABLE SNAPSHOT  ·  READY', cx + 88, r2y + 114);
+
+    // Promote Button inside Row 2 + Cursor Click at lt = 1.35s!
+    const bx = cx + cw - 390, by = r2y + 50, bw = 300, bh = 70;
+    const clickDip = (lt >= 1.30 && lt < 1.46) ? Math.sin(((lt - 1.30) / 0.16) * Math.PI) : 0;
+    ctx.save();
+    ctx.translate(bx + bw * 0.5, by + bh * 0.5);
+    ctx.scale(1.0 - clickDip * 0.05, 1.0 - clickDip * 0.05);
+    roundRect(-bw * 0.5, -bh * 0.5, bw, bh, 12);
+    ctx.fillStyle = swapped ? COL_MINT : '#FFFFFF'; ctx.fill();
+    ctx.fillStyle = '#000000'; ctx.font = `700 22px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(swapped ? '✓  Live in 40ms' : 'Instant Rollback', 0, 1);
+    ctx.restore();
+
+    // Bottom zero-downtime confirmation strip
+    ctx.fillStyle = swapped ? COL_MINT : 'rgba(255,255,255,0.48)';
+    ctx.font = `600 20px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText(swapped ? 'ZERO REBUILD  ·  ZERO DOWNTIME  ·  118 EDGE POPS UPDATED ATOMICALLY' : 'CLICK TO REVERT GLOBAL TRAFFIC POINTER WITHOUT REBUILDING', W * 0.5, cy + ch - 78);
+
+    const cm = easeInOutCubic(clamp((lt - 0.35) / 0.90, 0, 1));
+    drawCursor(lerp(cx + 880, bx + 260, cm), lerp(cy + 670, by + 48, cm), clickDip);
+  }
+
+  // =========================================================================
+  // SHOT 12 (27.00 - 29.80s): 3-COLUMN GEIST PLATFORM BENTO MATRIX!
+  // =========================================================================
+  function renderShot12Bento(t) {
+    const lt = t - S12;
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+    drawGeistGrid(true, 0.10, 120);
+
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `700 68px ${SANS}`; ctx.textAlign = 'center';
+    ctx.fillText('One unified platform for the AI web.', W * 0.5, 186);
+
+    const cards = [
+      { tag: '01 / EDGE NETWORK',  stat: '118 PoPs',  col: COL_CYAN,   title: 'Global Anycast',  body: '14ms median global TTFB with automatic regional failover.' },
+      { tag: '02 / FLUID COMPUTE', stat: '0ms',       col: COL_MINT,   title: 'Zero Cold Starts', body: 'Multi-concurrency compute scaling cleanly from 1 to 1M req/s.' },
+      { tag: '03 / AI GATEWAY',    stat: '184 tok/s', col: COL_VIOLET, title: 'Unified Models',   body: 'Route Claude, GPT, Gemini & local endpoints behind one key.' }
+    ];
+    for (let i = 0; i < 3; i++) {
+      const p = easeOutExpo(clamp((lt - i * 0.18) / 0.55, 0, 1));
+      const x = 120 + i * 576, y = 292 + lerp(36, 0, p), cw = 528, ch = 620;
+      ctx.save(); ctx.globalAlpha = p;
+      roundRect(x, y, cw, ch, 20);
+      ctx.fillStyle = '#0B0B0F'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1.5; ctx.stroke();
+
+      // Colored top accent bar
+      ctx.fillStyle = cards[i].col; ctx.fillRect(x + 36, y, 120, 4);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = cards[i].col; ctx.font = `700 17px ${MONO}`;
+      ctx.fillText(cards[i].tag, x + 40, y + 66);
+
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 76px ${MONO}`;
+      ctx.fillText(cards[i].stat, x + 40, y + 206);
+
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 38px ${SANS}`;
+      ctx.fillText(cards[i].title, x + 40, y + 324);
+
+      // Clean sequential 2-line description
+      const words = cards[i].body.split(' ');
+      let l1 = '', l2 = '', on2 = false;
+      for (const w of words) {
+        if (!on2 && (l1 ? l1.length + 1 + w.length : w.length) <= 30) l1 = l1 ? l1 + ' ' + w : w;
+        else { on2 = true; l2 = l2 ? l2 + ' ' + w : w; }
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.62)'; ctx.font = `500 24px ${SANS}`;
+      ctx.fillText(l1, x + 40, y + 402);
+      ctx.fillText(l2, x + 40, y + 440);
+
+      // Mini status footer
+      ctx.fillStyle = 'rgba(255,255,255,0.38)'; ctx.font = `600 16px ${MONO}`;
+      ctx.fillText('●  PRODUCTION READY', x + 40, y + ch - 46);
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // SHOTS 13 & 14 (29.80 - 39.30s): FULL-SPECTRUM PRISM CLIMAX -> "▲ APEX." FINALE!
+  // =========================================================================
+  function renderShot13PrismClimax(t) {
+    const lt = t - S13;
+    drawGeistGrid(true, 0.08, 120);
+    const a = smoothstep(0.25, 0.95, lt);
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `800 84px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('DEVELOP.   PREVIEW.   SHIP.', W * 0.5, H - 154);
+    ctx.fillStyle = 'rgba(255,255,255,0.62)'; ctx.font = `600 20px ${MONO}`;
+    ctx.fillText('REFRACTING CODE INTO GLOBAL EXPERIENCES', W * 0.5, H - 90);
+    ctx.restore();
+  }
+
+  function renderShot14Finale(t) {
+    const lt = t - S14; // 0.00 -> 4.90s natural shimmering decay!
+    const fadeOut = 1.0 - smoothstep(4.35, 4.90, lt);
+    drawGeistGrid(true, 0.08 * fadeOut, 120);
+
+    ctx.save(); ctx.globalAlpha = smoothstep(0.0, 0.45, lt) * fadeOut;
+
+    // Centered crisp sculpted pure-white equilateral triangle + monumental "APEX."
+    drawTriangleMark(W * 0.5, 392, 68, '#FFFFFF');
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `800 128px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('APEX.', W * 0.5, 560);
+
+    // Subtle prismatic horizontal accent rule
+    const rw = 340 * easeOutCubic(clamp(lt / 0.85, 0, 1));
+    const rg = ctx.createLinearGradient(W * 0.5 - rw * 0.5, 0, W * 0.5 + rw * 0.5, 0);
+    rg.addColorStop(0.0, COL_CRIMSON); rg.addColorStop(0.35, COL_AMBER);
+    rg.addColorStop(0.65, COL_CYAN);   rg.addColorStop(1.0, COL_COBALT);
+    ctx.fillStyle = rg;
+    ctx.fillRect(W * 0.5 - rw * 0.5, 646, rw, 3);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.74)'; ctx.font = `500 32px ${SANS}`;
+    ctx.fillText('The Frontend Cloud.  Ship at the speed of light.', W * 0.5, 712);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.44)'; ctx.font = `600 18px ${MONO}`;
+    ctx.fillText('APEX.DEV  ·  118 GLOBAL EDGE POPS  ·  1080P · 60FPS', W * 0.5, 892);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 2. WEBGL2 PHYSICAL TRIANGLE PRISM OPTICAL DISPERSION SHADER!
+  // =========================================================================
+  const glCanvas = document.getElementById('gl');
+  const gl = glCanvas.getContext('webgl2', {
+    antialias: false, alpha: false, preserveDrawingBuffer: true
+  });
+  if (!gl) throw new Error('WebGL2 unavailable');
+
+  const VERT_SRC = `#version 300 es
+  in vec2 aPos;
+  out vec2 vUv;
+  void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+  }`;
+
+  const FRAG_SRC = `#version 300 es
+  precision highp float;
+
+  in vec2 vUv;
+  out vec4 fragColor;
+
+  uniform sampler2D u_tex;
+  uniform vec2 u_res;
+  uniform float u_time;
+  uniform float u_prismMode; // 0: Off, 1: Hero Opening Prism, 2: Horizon Prismatic Beam, 3: Climax Super-Refraction, 4: Finale Rim Aura
+  uniform float u_prismP;    // 0..1 animation progress
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  // Exact SDF of an Equilateral Triangle Prism (▲)
+  float sdEqTriangle(vec2 p, float r) {
+    const float k = 1.7320508;
+    p.x = abs(p.x) - r;
+    p.y = p.y + r / k;
+    if (p.x + k * p.y > 0.0) p = vec2(p.x - k * p.y, -k * p.x - p.y) / 2.0;
+    p.x -= clamp(p.x, -2.0 * r, 0.0);
+    return -length(p) * sign(p.y);
+  }
+
+  // Spectral wavelength RGB palette (Red -> Orange -> Yellow -> Green -> Cyan -> Blue -> Violet)
+  vec3 spectrumCol(float u) {
+    vec3 c0 = vec3(1.00, 0.18, 0.33); // Crimson Red
+    vec3 c1 = vec3(1.00, 0.58, 0.08); // Amber Orange
+    vec3 c2 = vec3(1.00, 0.88, 0.18); // Solar Yellow
+    vec3 c3 = vec3(0.05, 0.92, 0.56); // Emerald
+    vec3 c4 = vec3(0.00, 0.85, 1.00); // Cyan
+    vec3 c5 = vec3(0.08, 0.38, 1.00); // Vercel Cobalt
+    vec3 c6 = vec3(0.56, 0.30, 1.00); // Violet
+    float x = clamp(u, 0.0, 1.0) * 6.0;
+    if (x < 1.0) return mix(c0, c1, x);
+    if (x < 2.0) return mix(c1, c2, x - 1.0);
+    if (x < 3.0) return mix(c2, c3, x - 2.0);
+    if (x < 4.0) return mix(c3, c4, x - 3.0);
+    if (x < 5.0) return mix(c4, c5, x - 4.0);
+    return mix(c5, c6, x - 5.0);
+  }
+
+  // Full Physical Triangle Prism Optical Dispersion Renderer!
+  vec3 renderPrism(vec2 ndc, float t, float prog, float boost) {
+    vec2 p = ndc - vec2(0.0, 0.04);
+    float dTri = sdEqTriangle(p, 0.34);
+
+    vec3 col = vec3(0.004, 0.005, 0.008);
+
+    // 1. Incoming razor-sharp pure-white collimated laser ray hitting left prism face!
+    float beamGrow = smoothstep(0.0, 0.32, prog);
+    float leftEdgeX = -0.17;
+    if (p.x <= leftEdgeX + 0.02) {
+      float rayY = -0.02 + (p.x - leftEdgeX) * 0.24;
+      float distRay = abs(p.y - rayY);
+      float xMask = smoothstep(-1.85, -1.85 + 1.9 * beamGrow, p.x);
+      float core = exp(-distRay * 190.0) * 1.4 + exp(-distRay * 24.0) * 0.35;
+      col += vec3(0.96, 0.98, 1.0) * core * xMask * boost;
+    }
+
+    // 2. Outgoing 7-wavelength Snell-refracted rainbow caustic spectrum fan out right face!
+    float fanGrow = smoothstep(0.24, 0.72, prog);
+    float rightEdgeX = 0.14;
+    if (p.x >= rightEdgeX - 0.06 && fanGrow > 0.001) {
+      float dx = max(0.0, p.x - rightEdgeX);
+      float xMask = smoothstep(rightEdgeX + 1.85 * fanGrow, rightEdgeX + 1.25 * fanGrow, p.x) * smoothstep(rightEdgeX - 0.05, rightEdgeX + 0.03, p.x);
+      float sweep = sin(t * 1.4) * 0.035;
+      for (int i = 0; i < 14; i++) {
+        float u = float(i) / 13.0;
+        float slope = mix(0.22, -0.44, u) + sweep;
+        float y0 = mix(0.04, -0.08, u);
+        float targetY = y0 + dx * slope;
+        float width = 0.012 + dx * 0.052;
+        float band = exp(-pow((p.y - targetY) / width, 2.0));
+        col += spectrumCol(u) * band * 0.24 * xMask * fanGrow * boost;
+      }
+      // Subtle atmospheric rainbow scatter halo behind right half
+      float ang = atan(p.y + 0.02, max(0.001, p.x - 0.05));
+      float fanMask = smoothstep(-0.62, -0.25, ang) * smoothstep(0.45, 0.10, ang);
+      col += spectrumCol(clamp(0.42 - ang * 1.1, 0.0, 1.0)) * fanMask * exp(-dx * 1.25) * 0.28 * fanGrow * boost;
+    }
+
+    // 3. Internal crystalline refraction beam passing through glass triangle!
+    if (dTri < 0.0) {
+      float internalY = mix(-0.02, -0.01, clamp((p.x + 0.2) / 0.4, 0.0, 1.0));
+      float spread = 0.014 + clamp(p.x + 0.2, 0.0, 0.4) * 0.16;
+      float beam = exp(-pow((p.y - internalY) / spread, 2.0));
+      vec3 glassBody = vec3(0.04, 0.045, 0.06) + vec3(0.18, 0.20, 0.26) * smoothstep(-0.34, 0.0, dTri);
+      vec3 intSpec = mix(vec3(1.0), spectrumCol(clamp(0.5 - (p.y - internalY) * 4.5, 0.0, 1.0)), smoothstep(-0.15, 0.18, p.x));
+      col = glassBody + intSpec * beam * 0.95 * beamGrow * boost;
+    }
+
+    // 4. Razor-crisp beveled glass specular edge highlight around equilateral triangle!
+    float rim = exp(-abs(dTri) * 165.0) * 1.15 + exp(-abs(dTri) * 26.0) * 0.28;
+    float facetLight = 0.55 + 0.45 * clamp(dot(normalize(p), normalize(vec2(-0.5, 0.8))), 0.0, 1.0);
+    col += vec3(0.95, 0.97, 1.0) * rim * facetLight * boost;
+
+    return col;
+  }
+
+  void main() {
+    vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+    vec2 ndc = (vUv - 0.5) * vec2(u_res.x / u_res.y, 1.0) * 2.0;
+
+    vec3 bg = vec3(0.0);
+    if (u_prismMode > 0.5 && u_prismMode < 1.5) {
+      bg = renderPrism(ndc, u_time, u_prismP, 1.05);
+    } else if (u_prismMode >= 1.5 && u_prismMode < 2.5) {
+      // Shot 8: Sleek Prismatic Horizon Beam sweeping behind "GLOBAL BY DEFAULT."
+      float d = abs(ndc.y + 0.02);
+      float beam = exp(-d * 48.0) * 0.85 + exp(-d * 9.0) * 0.26;
+      bg = spectrumCol(clamp(vUv.x, 0.0, 1.0)) * beam;
+    } else if (u_prismMode >= 2.5 && u_prismMode < 3.5) {
+      // Shot 13: Super-Refraction Climax (intense full-spectrum caustic bloom!)
+      bg = renderPrism(ndc * 0.92, u_time * 1.35, 1.0, 1.32);
+    } else if (u_prismMode >= 3.5) {
+      // Shot 14: Delicate Prismatic Halo behind final ▲ APEX. lockup!
+      float r = length(ndc - vec2(0.0, 0.22));
+      float ang = atan(ndc.y - 0.22, ndc.x);
+      float aura = exp(-r * 2.8) * 0.30 * u_prismP;
+      bg = spectrumCol(fract(ang / 6.283 + u_time * 0.06)) * aura;
+    }
+
+    vec4 fg = texture(u_tex, uv);
+    vec3 col = mix(bg, fg.rgb, fg.a);
+
+    // Subtle 12fps studio grain (anti-banding on dark optical gradients, compact bitrate!)
+    float qTime = floor(u_time * 12.0);
+    float luma = dot(col, vec3(0.299, 0.587, 0.114));
+    float grain = (hash12(floor(gl_FragCoord.xy * 0.5) + vec2(qTime * 17.1, qTime * 31.3)) - 0.5) * mix(0.011, 0.004, luma);
+    col += grain;
+
+    fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('GLSL: ' + gl.getShaderInfoLog(s));
+    return s;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT_SRC));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG_SRC));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('Link: ' + gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, uiCanvas);
+
+  const U = {
+    tex:       gl.getUniformLocation(prog, 'u_tex'),
+    res:       gl.getUniformLocation(prog, 'u_res'),
+    time:      gl.getUniformLocation(prog, 'u_time'),
+    prismMode: gl.getUniformLocation(prog, 'u_prismMode'),
+    prismP:    gl.getUniformLocation(prog, 'u_prismP')
+  };
+  gl.uniform1i(U.tex, 0);
+
+  function renderFrame(frameIdx) {
+    const t = clamp(frameIdx / FPS, 0, TOTAL_FRAMES / FPS);
+    ctx.clearRect(0, 0, W, H);
+
+    let prismMode = 0.0, prismP = 1.0;
+
+    if (t < S2) {
+      prismMode = 1.0; prismP = clamp(t / 2.4, 0, 1);
+      renderShot1PrismTitle(t);
+    } else if (t < S3) {
+      renderShot2Thesis(t);
+    } else if (t < S4) {
+      renderShot3V0Pill(t);
+    } else if (t < S5) {
+      renderShot4Terminal(t);
+    } else if (t < S6) {
+      renderShot5BuildDAG(t);
+    } else if (t < S7) {
+      renderCobaltDitherCut('FLUID COMPUTE', 'ZERO COLD STARTS.', 'ELASTIC MULTI-CONCURRENCY  ·  INSTANT WAKE', t - S6);
+    } else if (t < S8) {
+      renderShot7FluidCompute(t);
+    } else if (t < S9) {
+      prismMode = 2.0;
+      renderShot8PreDrop(t);
+    } else if (t < S10) {
+      renderShot9EdgeMap(t);
+    } else if (t < S11) {
+      renderCobaltDitherCut('ATOMIC SWITCH', 'INSTANT ROLLBACK.', 'REVERT 118 EDGE POPS IN 40 MILLISECONDS', t - S10);
+    } else if (t < S12) {
+      renderShot11Rollback(t);
+    } else if (t < S13) {
+      renderShot12Bento(t);
+    } else if (t < S14) {
+      prismMode = 3.0; prismP = 1.0;
+      renderShot13PrismClimax(t);
+    } else {
+      prismMode = 4.0; prismP = 1.0 - smoothstep(38.75, 39.30, t);
+      renderShot14Finale(t);
+    }
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, uiCanvas);
+
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(prog);
+    gl.uniform2f(U.res, W, H);
+    gl.uniform1f(U.time, t);
+    gl.uniform1f(U.prismMode, prismMode);
+    gl.uniform1f(U.prismP, prismP);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  window.setFrame = function(frameIdx) {
+    renderFrame(frameIdx);
+  };
+
+  const params = new URLSearchParams(location.search);
+  if (!params.get('capture')) {
+    let f = 0;
+    function loop() {
+      renderFrame(f % TOTAL_FRAMES);
+      f++;
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  } else {
+    renderFrame(0);
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Mochi — Friday 18:00 · Escape the Week (Story-First 3D Ceramic Film)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    background: #F4EFE6;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  canvas {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 1920px;
+    height: 1080px;
+    display: block;
+  }
+  #gl { z-index: 1; }
+  #hud { z-index: 2; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<canvas id="hud" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  const W = 1920, H = 1080, FPS = 60, TOTAL_FRAMES = 1920; // 32.00s @ 120.0 BPM
+  const glCanvas = document.getElementById('gl');
+  const hudCanvas = document.getElementById('hud');
+  const gl = glCanvas.getContext('webgl2', {
+    antialias: true,
+    preserveDrawingBuffer: true,
+    alpha: false,
+    powerPreference: 'high-performance'
+  });
+  const ctx = hudCanvas.getContext('2d');
+  if (!gl) throw new Error('WebGL2 unavailable');
+
+  const VS = `#version 300 es
+  in vec2 a_pos;
+  void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }`;
+
+  const FS = `#version 300 es
+  precision highp float;
+  out vec4 fragColor;
+
+  uniform vec2 u_res;
+  uniform float u_time;
+  uniform int u_act;       // 0: Office->Escape, 1: Suitcase Pack, 2: Cloud Flight, 3: Cottage Unlock, 4: Finale
+  uniform float u_at;      // local act time
+  uniform vec4 u_p0;
+  uniform vec4 u_p1;
+  uniform vec3 u_lightDir;
+  uniform vec3 u_camPos;
+  uniform vec3 u_camTarget;
+  uniform float u_fov;
+  uniform vec3 u_bgLo;     // dynamic emotional backdrop horizon
+  uniform vec3 u_bgHi;     // dynamic emotional backdrop zenith
+  uniform vec3 u_floorCol; // dynamic floor tint
+  uniform float u_lit;     // cottage lantern glow [0..1]
+
+  // --- Curated Tactile Matte Ceramic Swatches ---
+  const vec3 COL_SLATE   = vec3(0.56, 0.59, 0.64);
+  const vec3 COL_SLATE2  = vec3(0.68, 0.71, 0.75);
+  const vec3 COL_BISQUE  = vec3(1.04, 1.00, 0.94);
+  const vec3 COL_SAND    = vec3(0.95, 0.87, 0.74);
+  const vec3 COL_CORAL   = vec3(0.92, 0.35, 0.24);
+  const vec3 COL_SAGE    = vec3(0.41, 0.64, 0.52);
+  const vec3 COL_SEA     = vec3(0.48, 0.72, 0.70);
+  const vec3 COL_COBALT  = vec3(0.25, 0.46, 0.80);
+  const vec3 COL_OCHRE   = vec3(0.96, 0.70, 0.22);
+  const vec3 COL_BRASS   = vec3(0.88, 0.72, 0.40);
+  const vec3 COL_DARK    = vec3(0.08, 0.08, 0.09);
+  const vec3 COL_GLOW    = vec3(2.35, 1.28, 0.36); // rich cozy golden lantern glow
+
+  mat2 rot2(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+
+  float hash31(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+  }
+  float noise3(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(mix(hash31(i), hash31(i+vec3(1,0,0)), f.x),
+          mix(hash31(i+vec3(0,1,0)), hash31(i+vec3(1,1,0)), f.x), f.y),
+      mix(mix(hash31(i+vec3(0,0,1)), hash31(i+vec3(1,0,1)), f.x),
+          mix(hash31(i+vec3(0,1,1)), hash31(i+vec3(1,1,1)), f.x), f.y), f.z
+    );
+  }
+
+  float sdSphere(vec3 p, float r) { return length(p) - r; }
+  float sdRoundBox(vec3 p, vec3 b, float r) {
+    vec3 q = abs(p) - b;
+    return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
+  }
+  float sdTorus(vec3 p, vec2 t) { return length(vec2(length(p.xz) - t.x, p.y)) - t.y; }
+  float sdCapsule(vec3 p, vec3 a, vec3 b, float r) {
+    vec3 pa = p - a, ba = b - a;
+    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    return length(pa - ba * h) - r;
+  }
+  float sdCylinder(vec3 p, float r, float h, float cr) {
+    vec2 d = abs(vec2(length(p.xz), p.y)) - vec2(r, h);
+    return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - cr;
+  }
+  float sdEllipsoid(vec3 p, vec3 r) {
+    float k0 = length(p / r);
+    float k1 = length(p / (r * r));
+    return k0 * (k0 - 1.0) / max(0.0001, k1);
+  }
+
+  // mat: 0=floor, 1=matte clay, 2=brushed brass, 3=obsidian glass, 4=emissive warm lantern
+  struct Hit { float d; vec3 col; float mat; };
+
+  Hit opU(Hit a, Hit b) {
+    if (a.d < b.d) return a;
+    return b;
+  }
+  Hit opSU(Hit a, Hit b, float k) {
+    float h = clamp(0.5 + 0.5 * (b.d - a.d) / k, 0.0, 1.0);
+    return Hit(mix(b.d, a.d, h) - k * h * (1.0 - h), mix(b.col, a.col, h), mix(b.mat, a.mat, h));
+  }
+  Hit opSub(Hit a, float dSub, vec3 cSub, float mSub) {
+    if (-dSub > a.d) return Hit(-dSub, cSub, mSub);
+    return a;
+  }
+
+  vec3 squashP(vec3 p, float sy) {
+    float invSy = 1.0 / max(0.42, sy);
+    float sxz = sqrt(max(0.42, sy));
+    return vec3(p.x * sxz, p.y * invSy, p.z * sxz);
+  }
+
+  // --- Shared Character Props ---
+
+  // 1. Charming Ceramic Seaside Cottage (used in Act 1 Finale, Act 4 Unlock, Act 5 Portrait!)
+  Hit mapCottage(vec3 p, float litGlow) {
+    // Bisque cushion walls
+    float dWalls = sdRoundBox(p - vec3(0.0, -0.18, 0.0), vec3(0.48, 0.36, 0.42), 0.14);
+    Hit h = Hit(dWalls, COL_BISQUE, 1.0);
+
+    // Coral pitched gabled roof (^ shape)
+    vec3 prL = p - vec3(-0.29, 0.40, 0.0);
+    prL.xy *= rot2(-0.70);
+    float dRoofL = sdRoundBox(prL, vec3(0.44, 0.095, 0.50), 0.11);
+
+    vec3 prR = p - vec3(0.29, 0.40, 0.0);
+    prR.xy *= rot2(0.70);
+    float dRoofR = sdRoundBox(prR, vec3(0.44, 0.095, 0.50), 0.11);
+
+    Hit roof = opSU(Hit(dRoofL, COL_CORAL, 1.0), Hit(dRoofR, COL_CORAL, 1.0), 0.09);
+    h = opU(h, roof);
+
+    // Brushed brass chimney on right slope
+    float dChim = sdRoundBox(p - vec3(0.32, 0.54, -0.08), vec3(0.085, 0.19, 0.085), 0.045);
+    h = opU(h, Hit(dChim, COL_BRASS, 2.0));
+
+    // Arched front doorway — dark when locked, glowing warm honey lantern when unlocked!
+    vec3 doorCol = mix(COL_DARK, COL_GLOW, litGlow);
+    float doorMat = (litGlow > 0.15) ? 4.0 : 1.0;
+    float dDoor = sdCapsule(p - vec3(0.0, -0.34, 0.52), vec3(0.0, -0.18, 0.0), vec3(0.0, 0.09, 0.0), 0.17);
+    h = opSub(h, dDoor, doorCol, doorMat);
+
+    // Cozy side circular porthole window (glows warm amber too!)
+    float dWin = sdSphere(p - vec3(0.56, -0.08, 0.10), 0.15);
+    h = opSub(h, dWin, doorCol, doorMat);
+
+    // Subtle brass rim around side porthole
+    vec3 pw = p - vec3(0.56, -0.08, 0.10);
+    pw.xy *= rot2(1.5708);
+    float dWrim = sdTorus(pw, vec2(0.145, 0.024));
+    h = opU(h, Hit(dWrim, COL_BRASS, 2.0));
+    return h;
+  }
+
+  // 2. Chunky Sage Ceramic Camera (used in Act 2 Packing & Act 5 Shutter Snapshot!)
+  Hit mapCamera(vec3 p) {
+    float dBody = sdRoundBox(p, vec3(0.36, 0.24, 0.16), 0.11);
+    float dTop  = sdRoundBox(p - vec3(-0.05, 0.25, -0.01), vec3(0.14, 0.08, 0.12), 0.06);
+    Hit h = opSU(Hit(dBody, COL_SAGE, 1.0), Hit(dTop, COL_SAGE, 1.0), 0.07);
+    // Coral shutter button
+    h = opU(h, Hit(sdCylinder(p - vec3(0.25, 0.30, 0.0), 0.06, 0.04, 0.025), COL_CORAL, 1.0));
+    // Bisque lens ring
+    vec3 pl = p - vec3(0.0, 0.0, 0.23);
+    pl.yz *= rot2(1.5708);
+    h = opU(h, Hit(sdCylinder(pl, 0.18, 0.065, 0.04), COL_BISQUE, 1.0));
+    // Glossy obsidian glass lens
+    h = opU(h, Hit(sdSphere(p - vec3(0.0, 0.0, 0.28), 0.135), COL_DARK, 3.0));
+    return h;
+  }
+
+  // 3. Cute Plump Ceramic Suitcase (visible coral leather straps, brass buckles, attached handle!)
+  Hit mapSuitcase(vec3 p, float lidOpen, float puff) {
+    vec3 b = vec3(0.72 + puff * 0.08, 0.46 + puff * 0.05, 0.30 + puff * 0.06);
+    float rad = 0.16;
+    // Main cream-bisque body (outer extent = b + rad)
+    float dBody = sdRoundBox(p, b, rad);
+    Hit h = Hit(dBody, COL_BISQUE, 1.0);
+
+    // Two protruding coral leather-clay vertical straps wrapping cleanly over body
+    float strapY = b.y + rad - 0.015;
+    float strapZ = b.z + rad - 0.015;
+    float dS1 = sdRoundBox(p - vec3(-0.40, 0.0, 0.0), vec3(0.065, strapY, strapZ), 0.035);
+    float dS2 = sdRoundBox(p - vec3( 0.40, 0.0, 0.0), vec3(0.065, strapY, strapZ), 0.035);
+    h = opU(h, Hit(min(dS1, dS2), COL_CORAL, 1.0));
+
+    // Brushed brass buckle clasps proudly sitting on front straps
+    float buckZ = b.z + rad + 0.032;
+    float dB1 = sdRoundBox(p - vec3(-0.40, 0.14, buckZ), vec3(0.085, 0.075, 0.024), 0.02);
+    float dB2 = sdRoundBox(p - vec3( 0.40, 0.14, buckZ), vec3(0.085, 0.075, 0.024), 0.02);
+    h = opU(h, Hit(min(dB1, dB2), COL_BRASS, 2.0));
+
+    // Cute colorful travel sticker badge on front-center-right
+    float dStick = sdCylinder(vec3(p.x - 0.06, p.z - (b.z + rad + 0.012), p.y + 0.12), 0.14, 0.012, 0.01);
+    h = opU(h, Hit(dStick, COL_SAGE, 1.0));
+
+    // Recessed opening slot carved BEFORE adding arch handle so handle legs stay unbroken!
+    if (lidOpen > 0.05) {
+      float dSlot = sdRoundBox(p - vec3(0.0, b.y + rad + 0.02, 0.04), vec3(0.52, 0.14 * lidOpen, 0.15), 0.05);
+      h = opSub(h, dSlot, vec3(0.24, 0.20, 0.18), 1.0);
+    }
+
+    // Rounded coral top arch handle firmly anchored on rear rim of suitcase top
+    vec3 ph = p - vec3(0.0, b.y + rad - 0.02, -0.18 - lidOpen * 0.08);
+    ph.yz *= rot2(-lidOpen * 0.28);
+    float dArch = max(sdTorus(vec3(ph.x, ph.z, ph.y), vec2(0.24, 0.058)), -ph.y - 0.04);
+    h = opU(h, Hit(dArch, COL_CORAL, 1.0));
+    return h;
+  }
+
+  // 4. Adorable Chubby Ceramic Toy Plane
+  Hit mapClayPlane(vec3 p, float propSpin) {
+    // Plump rounded bisque fuselage (pointing +X)
+    float dFuse = sdEllipsoid(p, vec3(0.95, 0.36, 0.36));
+    Hit h = Hit(dFuse, COL_BISQUE, 1.0);
+
+    // Coral nose cone cap
+    float dNose = sdSphere(p - vec3(0.84, 0.0, 0.0), 0.22);
+    h = opSU(h, Hit(dNose, COL_CORAL, 1.0), 0.10);
+
+    // Swept plump coral wings
+    vec3 pw = p - vec3(0.08, -0.04, 0.0);
+    float dWing = sdRoundBox(pw, vec3(0.24, 0.055, 1.08), 0.08);
+    h = opSU(h, Hit(dWing, COL_CORAL, 1.0), 0.12);
+
+    // Cute rounded tail fin + horizontal stabilizer
+    float dTailV = sdRoundBox(p - vec3(-0.78, 0.34, 0.0), vec3(0.18, 0.24, 0.04), 0.07);
+    float dTailH = sdRoundBox(p - vec3(-0.78, 0.08, 0.0), vec3(0.14, 0.04, 0.42), 0.06);
+    h = opSU(h, Hit(min(dTailV, dTailH), COL_CORAL, 1.0), 0.09);
+
+    // Glossy dark windshield bubble on top
+    float dGlass = sdEllipsoid(p - vec3(0.26, 0.24, 0.0), vec3(0.26, 0.16, 0.21));
+    h = opU(h, Hit(dGlass, COL_DARK, 3.0));
+
+    // Spinning butter-ochre propeller blades on nose!
+    vec3 pp = p - vec3(1.06, 0.0, 0.0);
+    pp.yz *= rot2(propSpin);
+    float dP1 = sdCapsule(pp, vec3(0.0, -0.34, 0.0), vec3(0.0, 0.34, 0.0), 0.048);
+    float dP2 = sdCapsule(pp, vec3(0.0, 0.0, -0.34), vec3(0.0, 0.0, 0.34), 0.048);
+    h = opU(h, Hit(min(dP1, dP2), COL_OCHRE, 1.0));
+    h = opU(h, Hit(sdSphere(pp, 0.095), COL_BRASS, 2.0));
+    return h;
+  }
+
+  // 5. Fluffy Bisque Metaball Cloud
+  Hit mapCloud(vec3 p, float sc) {
+    vec3 q = p / sc;
+    float d1 = sdSphere(q - vec3(-0.42, -0.08, 0.0), 0.44);
+    float d2 = sdSphere(q - vec3( 0.02,  0.14, 0.04), 0.54);
+    float d3 = sdSphere(q - vec3( 0.48, -0.06, -0.02), 0.40);
+    float d4 = sdSphere(q - vec3(-0.02, -0.18, 0.0), 0.42);
+    Hit h = opSU(Hit(d1, COL_BISQUE, 1.0), Hit(d2, COL_BISQUE, 1.0), 0.25);
+    h = opSU(h, Hit(d3, COL_BISQUE, 1.0), 0.25);
+    h = opSU(h, Hit(d4, COL_BISQUE, 1.0), 0.25);
+    h.d *= sc;
+    return h;
+  }
+
+  // 6. Brushed Champagne-Brass Key
+  Hit mapBrassKey(vec3 p) {
+    // Round ring bow at +X, shaft along -X, two cute teeth pointing -Y
+    vec3 pr = p - vec3(0.32, 0.0, 0.0);
+    pr.yz *= rot2(1.5708);
+    float dRing = sdTorus(pr, vec2(0.16, 0.048));
+    float dShaft = sdCapsule(p, vec3(0.16, 0.0, 0.0), vec3(-0.42, 0.0, 0.0), 0.046);
+    float dT1 = sdCapsule(p, vec3(-0.24, 0.0, 0.0), vec3(-0.24, -0.14, 0.0), 0.04);
+    float dT2 = sdCapsule(p, vec3(-0.37, 0.0, 0.0), vec3(-0.37, -0.17, 0.0), 0.04);
+    float d = min(min(dRing, dShaft), min(dT1, dT2));
+    return Hit(d, COL_BRASS, 2.0);
+  }
+
+  // --- ACT 0 (0–6s): FRI 17:59 Gray Office Slabs -> 18:00 Burst into Warm Coral Cottage ---
+  Hit mapAct0(vec3 p) {
+    float burst = u_p0.x;    // 0 before t=2.0, springs 0->1 after t=2.0
+    float scatter = u_p0.y;  // 0->1 outward scatter of grey slabs
+    float jitter = u_p0.z;   // anxious micro-jitter before 18:00
+
+    Hit res = Hit(1e5, COL_BISQUE, 1.0);
+
+    // 3 heavy dull-grey office task slabs stacked before 18:00 -> flung outward & shrink after 18:00!
+    if (scatter < 0.99) {
+      float sc = 1.0 - smoothstep(0.35, 0.98, scatter);
+      for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        vec3 fly = vec3((fi - 1.0) * 2.6 * scatter, (0.6 + fi * 0.4) * scatter, (fi - 1.0) * -1.4 * scatter);
+        vec3 q = p - vec3(0.05 * sin(jitter + fi * 2.1), -0.78 + fi * 0.28, 0.0) - fly;
+        q.xz *= rot2(0.18 * (fi - 1.0) + scatter * 1.4 * (fi - 1.0));
+        q.xy *= rot2(scatter * 0.9 * (fi - 1.0));
+        q /= max(0.05, sc);
+        float dSlab = sdRoundBox(q, vec3(0.88, 0.075, 0.62), 0.05) * sc;
+        Hit hs = Hit(dSlab, (i == 1) ? COL_SLATE2 : COL_SLATE, 1.0);
+        // Anxious red notification badge sitting on top slab corner
+        if (i == 2) {
+          float dDot = sdSphere(q - vec3(0.76, 0.14, 0.48), 0.13) * sc;
+          hs = opU(hs, Hit(dDot, COL_CORAL, 1.0));
+        }
+        res = opU(res, hs);
+      }
+    }
+
+    // After t=2.0s: Warm Coral Cottage inflates & rises cleanly below top clock pill!
+    if (burst > 0.01) {
+      float bSc = max(0.05, burst) * 0.90;
+      vec3 qc = p - vec3(0.0, -0.52 + burst * 0.28, 0.0);
+      qc.xz *= rot2(-0.26 + sin(u_at * 1.0) * 0.14);
+      qc /= bSc;
+      Hit cot = mapCottage(qc, 0.0);
+      cot.d *= bSc * 0.85;
+      res = opU(res, cot);
+
+      // Tiny butter-ochre sun floating cheerfully beside the roof
+      float sunR = smoothstep(0.3, 1.0, burst) * 0.23;
+      if (sunR > 0.01) {
+        res = opU(res, Hit(sdSphere(p - vec3(1.06, 0.44 + sin(u_at * 2.2) * 0.08, -0.25), sunR), COL_OCHRE, 1.0));
+      }
+    }
+    return res;
+  }
+
+  // --- ACT 1 (6–12s): Suitcase Drops, Packs Sun + Camera + Tag, Launches Upward! ---
+  Hit mapAct1(vec3 p) {
+    float caseY = u_p0.x;
+    float caseSy = u_p0.y;
+    float lidOpen = u_p0.z;
+    float puff = u_p0.w;
+
+    // Suitcase at center
+    vec3 q = p - vec3(0.0, -1.10 + caseY, 0.0);
+    q = squashP(q, caseSy);
+    q -= vec3(0.0, 0.68, 0.0);
+    q.xz *= rot2(-0.18 + sin(u_at * 1.1) * 0.10);
+    Hit res = mapSuitcase(q, lidOpen, puff);
+    res.d *= min(caseSy, 1.0 / sqrt(max(0.42, caseSy))) * 0.85;
+
+    // 3 Cheerful Props hopping in parabolic arcs into the open suitcase!
+    // Prop 1: Butter-Ochre Sun (u_p1.x in [0..1])
+    float a1 = u_p1.x;
+    if (a1 > 0.01 && a1 < 0.99) {
+      float sc1 = 1.0 - smoothstep(0.76, 0.99, a1);
+      vec3 pos1 = vec3(mix(-2.1, 0.0, a1), mix(0.95, 0.10, a1) + sin(a1 * 3.14159) * 1.25, 0.15);
+      res = opU(res, Hit(sdSphere(p - pos1, 0.30 * sc1), COL_OCHRE, 1.0));
+    }
+    // Prop 2: Sage Ceramic Camera (u_p1.y in [0..1])
+    float a2 = u_p1.y;
+    if (a2 > 0.01 && a2 < 0.99) {
+      float sc2 = max(0.06, 1.0 - smoothstep(0.76, 0.99, a2));
+      vec3 pos2 = vec3(mix(2.2, 0.0, a2), mix(1.05, 0.12, a2) + sin(a2 * 3.14159) * 1.30, 0.20);
+      vec3 qc = (p - pos2) / sc2;
+      qc.xz *= rot2(-0.4 + a2 * 2.2);
+      Hit hc = mapCamera(qc);
+      hc.d *= sc2;
+      res = opU(res, hc);
+    }
+    // Prop 3: Cobalt Boarding Tag Pill (u_p1.z in [0..1])
+    float a3 = u_p1.z;
+    if (a3 > 0.01 && a3 < 0.99) {
+      float sc3 = max(0.06, 1.0 - smoothstep(0.76, 0.99, a3));
+      vec3 pos3 = vec3(mix(-1.8, 0.0, a3), mix(1.35, 0.14, a3) + sin(a3 * 3.14159) * 1.15, 0.25);
+      vec3 qt = (p - pos3) / sc3;
+      qt.xy *= rot2(0.5 - a3 * 2.5);
+      float dTag = sdRoundBox(qt, vec3(0.32, 0.17, 0.06), 0.06) * sc3;
+      res = opU(res, Hit(dTag, COL_COBALT, 1.0));
+    }
+    return res;
+  }
+
+  // --- ACT 2 (12–18s): Inflatable Clay Plane Soaring Through Soft Clouds! ---
+  Hit mapAct2(vec3 p) {
+    float flyT = u_at; // 0..6s
+    // Plane smoothly banks and bobs slightly left-of-center heading +X
+    vec3 planePos = vec3(-0.35 + sin(flyT * 0.9) * 0.18, 0.12 + sin(flyT * 2.2) * 0.12 - smoothstep(4.6, 6.0, flyT) * 0.75, 0.0);
+    vec3 qp = p - planePos;
+    qp.xy *= rot2(sin(flyT * 1.4) * 0.08 - smoothstep(4.6, 6.0, flyT) * 0.35);
+    qp.yz *= rot2(0.22 + sin(flyT * 1.1) * 0.16);
+    qp.xz *= rot2(-0.32);
+    Hit res = mapClayPlane(qp, flyT * 18.0);
+
+    // 3 Fluffy Clay Clouds drifting past (+X -> -X) and parting softly as the plane passes!
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i);
+      float cx = 4.6 - mod(flyT * 1.95 + fi * 3.1, 9.2);
+      // Soft radial parting repulsion near plane x=0!
+      float nearPlane = exp(-cx * cx * 0.85);
+      float sideDir = (i == 1) ? -1.0 : 1.0;
+      vec3 cPos = vec3(cx, (fi - 1.0) * 0.65 + sideDir * nearPlane * 0.55, -0.65 + fi * 0.45 - nearPlane * 0.45);
+      Hit cl = mapCloud(p - cPos, 0.72 + 0.14 * mod(fi, 2.0));
+      res = opU(res, cl);
+    }
+
+    // Warm distant golden sun hovering upper-right
+    res = opU(res, Hit(sdSphere(p - vec3(2.85, 1.35, -3.2), 0.72), COL_OCHRE, 1.0));
+    return res;
+  }
+
+  // --- ACT 3 & 4 (18–32s): Seaside Ceramic Cottage Island + Brass Key Unlock + Chimney Puffs + Snapshot ---
+  Hit mapSeasideScene(vec3 p, float islandShiftX, float keyIn, float keyTurn, float smokeT, float camIn) {
+    vec3 baseP = p - vec3(islandShiftX, -0.18, 0.0);
+    // Gentle circular sandy-bisque coastal island pebble (seamless 360 deg fit with wave ring!)
+    float dIsl = sdEllipsoid(baseP - vec3(0.0, -0.78, 0.0), vec3(1.52, 0.34, 1.52));
+    Hit res = Hit(dIsl, COL_SAND, 1.0);
+
+    // Calm sage-teal ceramic coastal wave ring hugging the circular shore seamlessly
+    float dWave = sdTorus(baseP - vec3(0.0, -0.88, 0.0), vec2(1.48, 0.12 + 0.015 * sin(u_time * 3.0 + atan(baseP.z, baseP.x) * 4.0)));
+    res = opSU(res, Hit(dWave, COL_SEA, 1.0), 0.14);
+
+    // Little round sage ceramic bush beside cottage left
+    Hit bush = opSU(
+      Hit(sdSphere(baseP - vec3(-0.88, -0.40, 0.25), 0.26), COL_SAGE, 1.0),
+      Hit(sdSphere(baseP - vec3(-0.66, -0.45, 0.42), 0.19), COL_SAGE, 1.0),
+      0.12
+    );
+    res = opU(res, bush);
+
+    // Hero Seaside Cottage!
+    vec3 qc = baseP - vec3(0.0, -0.02, 0.0);
+    qc.xz *= rot2(-0.24);
+    Hit cot = mapCottage(qc, u_lit);
+    res = opU(res, cot);
+
+    // Brushed Brass Key gliding in to unlock the door (Act 3)
+    if (keyIn > 0.01 && keyIn < 0.99) {
+      float fade = 1.0 - smoothstep(0.84, 0.99, keyIn);
+      float glide = smoothstep(0.0, 0.55, keyIn);
+      vec3 kp = baseP - vec3(mix(2.2, 0.36, glide), -0.34 + sin(keyIn * 6.0) * 0.03, mix(0.75, 0.72, glide));
+      kp.yz *= rot2(keyTurn * 1.5708);
+      kp /= max(0.08, fade);
+      Hit hk = mapBrassKey(kp);
+      hk.d *= max(0.08, fade);
+      res = opU(res, hk);
+    }
+
+    // 3 Adorable Round Bisque Clay Smoke Puffs rising out of the brass chimney after unlock!
+    if (smokeT > 0.0) {
+      for (int i = 0; i < 3; i++) {
+        float st = smokeT - float(i) * 1.0;
+        if (st > 0.0) {
+          float cyc = mod(st, 3.2);
+          float life = cyc / 3.2;
+          float r = sin(life * 3.14159) * (0.14 + 0.08 * life);
+          if (r > 0.01) {
+            vec3 sp = baseP - vec3(0.32 + sin(life * 5.0 + float(i)) * 0.12 + life * 0.28, 0.76 + life * 1.25, -0.06);
+            res = opU(res, Hit(sdSphere(sp, r), COL_BISQUE, 1.0));
+          }
+        }
+      }
+    }
+
+    // Act 4 Snapshot Moment: Sage Ceramic Camera pops into right-foreground briefly to snap the photo!
+    if (camIn > 0.01) {
+      vec3 camPropPos = vec3(mix(3.2, 1.35, camIn), mix(-1.2, 0.05, camIn), 1.35);
+      vec3 qcam = p - camPropPos;
+      qcam.xz *= rot2(-0.62);
+      qcam.xy *= rot2(0.08);
+      res = opU(res, mapCamera(qcam));
+    }
+
+    return res;
+  }
+
+  Hit mapObjects(vec3 p) {
+    if (u_act == 0) return mapAct0(p);
+    if (u_act == 1) return mapAct1(p);
+    if (u_act == 2) return mapAct2(p);
+    return mapSeasideScene(p, u_p0.x, u_p0.y, u_p0.z, u_p0.w, u_p1.x);
+  }
+
+  Hit mapWorld(vec3 p) {
+    Hit obj = mapObjects(p);
+    // Act 2 is mid-air in the sky (no floor!); all other acts sit on seamless studio sweep
+    if (u_act == 2) return obj;
+    Hit fl = Hit(p.y + 1.10, u_floorCol, 0.0);
+    return opU(obj, fl);
+  }
+
+  vec3 calcNormal(vec3 p) {
+    const float e = 0.0014;
+    const vec2 k = vec2(1.0, -1.0);
+    return normalize(
+      k.xyy * mapWorld(p + k.xyy * e).d +
+      k.yyx * mapWorld(p + k.yyx * e).d +
+      k.yxy * mapWorld(p + k.yxy * e).d +
+      k.xxx * mapWorld(p + k.xxx * e).d
+    );
+  }
+
+  float calcSoftShadow(vec3 ro, vec3 rd, float mint, float maxt, float k) {
+    float res = 1.0, t = mint;
+    for (int i = 0; i < 28; i++) {
+      float h = mapObjects(ro + rd * t).d;
+      res = min(res, k * h / t);
+      t += clamp(h, 0.03, 0.35);
+      if (res < 0.004 || t > maxt) break;
+    }
+    return clamp(res, 0.0, 1.0);
+  }
+
+  float calcAO(vec3 pos, vec3 nor) {
+    float occ = 0.0, sca = 1.0;
+    for (int i = 0; i < 5; i++) {
+      float h = 0.03 + 0.14 * float(i);
+      occ += (h - mapWorld(pos + h * nor).d) * sca;
+      sca *= 0.72;
+    }
+    return clamp(1.0 - 1.9 * occ, 0.0, 1.0);
+  }
+
+  vec3 acesFilm(vec3 x) {
+    const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
+    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+  }
+
+  vec3 studioBackdrop(vec3 rd) {
+    float g = smoothstep(-0.22, 0.58, rd.y);
+    return mix(u_bgLo, u_bgHi, g);
+  }
+
+  vec3 shadeSample(vec2 fc) {
+    vec2 uv = (fc - 0.5 * u_res) / u_res.y;
+    vec3 ww = normalize(u_camTarget - u_camPos);
+    vec3 uu = normalize(cross(ww, vec3(0.0, 1.0, 0.0)));
+    vec3 vv = cross(uu, ww);
+    vec3 rd = normalize(uv.x * uu + uv.y * vv + u_fov * ww);
+
+    vec3 bg = studioBackdrop(rd);
+    float t = 0.0, tmax = 18.0;
+    Hit h = Hit(tmax, bg, -1.0);
+    bool hit = false;
+
+    for (int i = 0; i < 84; i++) {
+      h = mapWorld(u_camPos + rd * t);
+      if (h.d < 0.0012) { hit = true; break; }
+      t += h.d * 0.92;
+      if (t > tmax) break;
+    }
+    if (!hit) return bg;
+
+    vec3 pos = u_camPos + rd * t;
+    vec3 nor = calcNormal(pos);
+    vec3 V = -rd;
+    vec3 L = normalize(u_lightDir);
+    vec3 Lfill = normalize(vec3(0.75, 0.45, 0.40));
+    vec3 Lrim  = normalize(vec3(0.15, 0.65, -0.85));
+
+    // Tactile micro-bisque grain on matte clay
+    if (h.mat > 0.5 && h.mat < 1.5) {
+      float g1 = noise3(pos * 46.0) - 0.5;
+      float g2 = noise3(pos * 46.0 + vec3(7.3, 1.9, 4.1)) - 0.5;
+      float g3 = noise3(pos * 46.0 + vec3(2.1, 8.4, 5.7)) - 0.5;
+      nor = normalize(nor + vec3(g1, g2, g3) * 0.022);
+    }
+
+    float sh = calcSoftShadow(pos + nor * 0.015, L, 0.03, 9.0, 4.2);
+    float ao = calcAO(pos, nor);
+
+    // Warm indoor cottage lantern point-light spill onto doorstep & sandy island!
+    vec3 lanternSpill = vec3(0.0);
+    if (u_lit > 0.01 && u_act >= 3) {
+      vec3 doorPos = vec3(u_p0.x + 0.12, -0.45, 0.62);
+      float dist = length(pos - doorPos);
+      lanternSpill = vec3(1.15, 0.72, 0.28) * exp(-dist * 1.45) * u_lit * 0.65;
+    }
+
+    vec3 col;
+    if (h.mat > 3.5) {
+      // Glowing warm lantern doorway / window interior
+      col = h.col;
+    } else if (h.mat < 0.5) {
+      // Seamless Studio Sweep Floor
+      float ndl = max(0.0, dot(nor, L));
+      vec3 shadowTint = mix(vec3(0.83, 0.80, 0.76), vec3(1.0), sh);
+      vec3 lit = u_floorCol * (0.76 + 0.34 * ndl) * shadowTint * mix(0.72, 1.0, ao) + lanternSpill * 0.55;
+      float fog = smoothstep(4.2, 12.0, length(pos.xz));
+      col = mix(lit, bg, fog);
+    } else if (h.mat < 1.5) {
+      // Matte Ceramic Clay / Soft-Touch Silicone BRDF
+      float wrapDiff = clamp((dot(nor, L) + 0.38) / 1.38, 0.0, 1.0);
+      float keyLight = wrapDiff * mix(0.42, 1.0, sh);
+      float fillDiff = clamp((dot(nor, Lfill) + 0.30) / 1.30, 0.0, 1.0);
+      float groundBounce = clamp(0.5 - 0.5 * nor.y, 0.0, 1.0);
+      float fresnel = pow(clamp(1.0 - max(dot(nor, V), 0.0), 0.0, 1.0), 2.3);
+      vec3 sssCol = mix(h.col, vec3(1.0, 0.94, 0.86), 0.35);
+      vec3 Hkey = normalize(L + V);
+      float spec = pow(max(dot(nor, Hkey), 0.0), 11.0) * 0.13 * mix(0.35, 1.0, sh);
+      float rim = pow(clamp(1.0 - max(dot(nor, V), 0.0), 0.0, 1.0), 3.0) * max(0.0, dot(nor, Lrim) * 0.5 + 0.5);
+
+      vec3 lighting =
+        vec3(1.02, 0.985, 0.935) * keyLight * 0.88 +
+        vec3(0.84, 0.90, 0.98) * fillDiff * 0.34 +
+        vec3(0.95, 0.91, 0.84) * groundBounce * 0.24 +
+        vec3(0.98, 0.96, 0.93) * 0.20;
+
+      col = h.col * (lighting + lanternSpill) * mix(0.55, 1.0, ao);
+      col += sssCol * fresnel * 0.20 * mix(0.6, 1.0, ao);
+      col += vec3(1.0, 0.98, 0.95) * (spec + rim * 0.16);
+    } else if (h.mat < 2.5) {
+      // Brushed Champagne Brass
+      vec3 Hkey = normalize(L + V);
+      float ndl = max(0.0, dot(nor, L)) * mix(0.45, 1.0, sh);
+      float spec = pow(max(dot(nor, Hkey), 0.0), 38.0) * 0.72;
+      float fres = pow(1.0 - max(dot(nor, V), 0.0), 3.0);
+      col = h.col * (0.48 + 0.72 * ndl) * mix(0.65, 1.0, ao) + vec3(1.0, 0.95, 0.84) * (spec + fres * 0.25);
+    } else {
+      // Glossy Obsidian Camera Lens / Plane Windshield
+      vec3 Hkey = normalize(L + V);
+      vec3 R = reflect(-V, nor);
+      float spec = pow(max(dot(nor, Hkey), 0.0), 96.0) * 0.95;
+      float fres = pow(1.0 - max(dot(nor, V), 0.0), 4.0);
+      col = mix(h.col * 0.65, studioBackdrop(R) * 0.95, 0.18 + 0.62 * fres) + vec3(1.0) * spec;
+    }
+    return col;
+  }
+
+  void main() {
+    vec2 fc = gl_FragCoord.xy;
+    vec3 col = 0.5 * (shadeSample(fc + vec2(-0.25, 0.25)) + shadeSample(fc + vec2(0.25, -0.25)));
+    col = acesFilm(col * 1.15);
+    col = pow(col, vec3(0.92));
+    float dith = (fract(sin(dot(fc, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+    fragColor = vec4(clamp(col + dith, 0.0, 1.0), 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, 'a_pos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const U = {};
+  ['u_res','u_time','u_act','u_at','u_p0','u_p1','u_lightDir','u_camPos','u_camTarget','u_fov','u_bgLo','u_bgHi','u_floorCol','u_lit']
+    .forEach(k => U[k] = gl.getUniformLocation(prog, k));
+
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+  const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const easeOutCubic = x => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
+  const spring = (t, f = 10.0, d = 5.0) => (t <= 0 ? 0 : 1 - Math.exp(-d * t) * Math.cos(f * t));
+
+  function rr(c, x, y, w, h, r) {
+    const rad = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
+    c.beginPath();
+    c.moveTo(x + rad, y);
+    c.arcTo(x + w, y, x + w, y + h, rad);
+    c.arcTo(x + w, y + h, x, y + h, rad);
+    c.arcTo(x, y + h, x, y, rad);
+    c.arcTo(x, y, x + w, y, rad);
+    c.closePath();
+  }
+
+  // --- Emotional Story Subtitles & Clock Pill (ZERO tech jargon!) ---
+  function drawStoryOverlay(t) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    // Subtle shutter flash at t = 26.20s when Sage Camera snaps the seaside cottage!
+    if (t >= 26.15 && t <= 26.75) {
+      const fl = Math.exp(-Math.pow((t - 26.22) / 0.12, 2)) * 0.65;
+      ctx.fillStyle = `rgba(255, 250, 240, ${fl})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // Act 1 Top-Center Emotional Clock Pill: FRI 17:59 -> pops to coral FRI 18:00 at t=2.00s!
+    if (t < 5.75) {
+      const isOffWork = t >= 2.0;
+      const pop = isOffWork ? (1.0 + Math.exp(-(t - 2.0) * 8.0) * 0.14) : 1.0;
+      const a = smooth(0.15, 0.45, t) * (1.0 - smooth(5.35, 5.75, t));
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.translate(W * 0.5, 66);
+      ctx.scale(pop, pop);
+      const label = isOffWork ? 'FRI  18:00' : 'FRI  17:59';
+      ctx.font = '600 22px "SF Mono", ui-monospace, Menlo, monospace';
+      const tw = ctx.measureText(label).width;
+      const bw = tw + 64, bh = 50;
+      ctx.shadowColor = isOffWork ? 'rgba(232,111,82,0.22)' : 'rgba(29,27,26,0.08)';
+      ctx.shadowBlur = 24; ctx.shadowOffsetY = 8;
+      rr(ctx, -bw * 0.5, -bh * 0.5, bw, bh, 25);
+      ctx.fillStyle = isOffWork ? '#E86F52' : 'rgba(255, 255, 255, 0.86)';
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      // Small status dot
+      ctx.fillStyle = isOffWork ? '#FFF5EB' : '#9AA1AC';
+      ctx.beginPath(); ctx.arc(-bw * 0.5 + 24, 0, 5.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = isOffWork ? '#FFFFFF' : '#4E545E';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, 8, 1);
+      ctx.restore();
+    }
+
+    // Quiet, poetic single-line story captions bottom-left (Acts 1..4)
+    const captions = [
+      { t0: 2.30, t1: 5.75, title: 'Close the tabs.', sub: 'Friday, 18:00.' },
+      { t0: 6.50, t1: 11.45, title: 'Pack only what glows.', sub: 'Sun, lens, and a boarding pass.' },
+      { t0: 12.40, t1: 17.55, title: 'Above the noise.', sub: 'Soft clouds, golden hour.' },
+      { t0: 18.60, t1: 24.75, title: 'Home, away.', sub: 'One turn of a warm brass key.' }
+    ];
+    for (const c of captions) {
+      if (t >= c.t0 && t <= c.t1) {
+        const fi = smooth(c.t0, c.t0 + 0.45, t);
+        const fo = 1.0 - smooth(c.t1 - 0.35, c.t1, t);
+        const dy = (1.0 - easeOutCubic(clamp((t - c.t0) / 0.55, 0, 1))) * 18;
+        ctx.save();
+        ctx.globalAlpha = fi * fo;
+        ctx.fillStyle = '#1D1B1A';
+        ctx.font = '600 58px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        ctx.fillText(c.title, 92, 922 + dy);
+        ctx.fillStyle = '#6B655D';
+        ctx.font = '400 26px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+        ctx.fillText(c.sub, 94, 968 + dy);
+        ctx.restore();
+      }
+    }
+
+    // Act 5 Serene Brand Lockup (Right side, balancing the glowing seaside island on the left!)
+    if (t >= 27.10) {
+      const e1 = smooth(27.15, 27.95, t);
+      const e2 = smooth(27.55, 28.35, t);
+      const e3 = smooth(28.05, 28.85, t);
+      const lx = 1020;
+
+      ctx.save(); ctx.globalAlpha = e1;
+      ctx.fillStyle = '#1D1B1A';
+      ctx.font = '700 122px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      ctx.fillText('mochi', lx, 470 + (1 - e1) * 22);
+      ctx.restore();
+
+      ctx.save(); ctx.globalAlpha = e2;
+      ctx.fillStyle = '#4B453F';
+      ctx.font = '400 38px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      ctx.fillText('Weekends should feel real.', lx + 4, 542 + (1 - e2) * 16);
+      ctx.restore();
+
+      ctx.save(); ctx.globalAlpha = e3;
+      const pill = 'Friday 18:00  ·  Escape the week';
+      ctx.font = '500 18px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      const bw = ctx.measureText(pill).width + 44;
+      rr(ctx, lx + 4, 590 + (1 - e3) * 12, bw, 42, 21);
+      ctx.fillStyle = 'rgba(255, 252, 246, 0.86)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(29, 27, 26, 0.10)';
+      ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = '#6B655D';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(pill, lx + 26, 611 + (1 - e3) * 12);
+      ctx.restore();
+    }
+  }
+
+  function renderFrame(frame) {
+    const f = clamp(Math.floor(frame), 0, TOTAL_FRAMES - 1);
+    const t = f / FPS;
+
+    // Determine Narrative Act (0..4)
+    let act = 0, at = t;
+    if (t < 6.0)       { act = 0; at = t; }
+    else if (t < 12.0) { act = 1; at = t - 6.0; }
+    else if (t < 18.0) { act = 2; at = t - 12.0; }
+    else if (t < 25.0) { act = 3; at = t - 18.0; }
+    else               { act = 4; at = t - 25.0; }
+
+    let p0 = [0, 0, 0, 0], p1 = [0, 0, 0, 0];
+    let lightDir = [-0.50, 0.90, 0.62];
+    let camPos = [0.0, 0.72, 4.9];
+    let camTarget = [0.0, -0.05, 0.0];
+    let fov = 1.65;
+    let bgLo = [1.24, 1.21, 1.16];
+    let bgHi = [1.48, 1.46, 1.41];
+    let floorCol = [1.18, 1.15, 1.10];
+    let lit = 0.0;
+
+    if (act === 0) {
+      // FRI 17:59 Cool Overcast Office -> 18:00 Warm Sunlit Burst!
+      const warm = smooth(1.95, 2.85, at);
+      bgLo = lerp3([1.08, 1.12, 1.18], [1.26, 1.21, 1.14], warm);
+      bgHi = lerp3([1.22, 1.26, 1.32], [1.50, 1.46, 1.39], warm);
+      floorCol = lerp3([1.04, 1.07, 1.12], [1.20, 1.16, 1.10], warm);
+
+      const burst = (at < 2.02) ? 0.0 : spring(at - 2.02, 9.5, 4.4);
+      const scatter = smooth(2.00, 3.05, at);
+      const jitter = at * 16.0;
+      p0 = [burst, scatter, jitter, 0];
+      camPos = [0.0, lerp(1.15, 0.68, warm), lerp(4.85, 4.35, smooth(2.0, 5.8, at))];
+      camTarget = [0.0, -0.10, 0.0];
+    } else if (act === 1) {
+      // Act 2: Suitcase Drops (at=0.28s), Packs 3 Props (at=1.45, 2.25, 3.05), Snaps Shut (4.20), Launches (5.15)!
+      const dropU = clamp(at / 0.28, 0, 1);
+      let caseY = (at < 0.28) ? 3.2 * (1 - dropU * dropU) : Math.max(0, Math.sin((at - 0.28) * 11.0)) * Math.exp(-(at - 0.28) * 5.0) * 0.45;
+      let caseSy = (at < 0.28) ? 1.0 + 0.14 * dropU : 1.0 - Math.cos((at - 0.28) * 14.0) * Math.exp(-(at - 0.28) * 5.5) * 0.28;
+
+      // Packing impact squishes at 1.45, 2.25, 3.05
+      for (const tp of [1.45, 2.25, 3.05]) {
+        if (at >= tp) caseSy -= Math.sin((at - tp) * 16.0) * Math.exp(-(at - tp) * 8.0) * 0.14;
+      }
+      // Anticipation crouch (4.70..5.15) -> upward rocket takeoff (5.15..6.0)!
+      const crouch = Math.exp(-Math.pow((at - 4.92) / 0.22, 2));
+      caseSy -= crouch * 0.24;
+      const launch = smooth(5.12, 5.95, at);
+      caseY += launch * launch * 5.2;
+      caseSy += launch * 0.22;
+
+      const lidOpen = smooth(0.65, 1.05, at) * (1.0 - smooth(4.05, 4.28, at));
+      const puff = smooth(1.40, 3.20, at) * 0.85;
+
+      const a1 = clamp((at - 0.72) / 0.85, 0, 1);
+      const a2 = clamp((at - 1.52) / 0.85, 0, 1);
+      const a3 = clamp((at - 2.32) / 0.85, 0, 1);
+
+      p0 = [caseY, clamp(caseSy, 0.65, 1.28), lidOpen, puff];
+      p1 = [a1, a2, a3, 0];
+      camPos = [Math.sin(at * 0.4) * 0.28, 0.72, 4.95];
+      camTarget = [0.0, -0.15 + launch * 0.6, 0.0];
+    } else if (act === 2) {
+      // Act 3: Golden-Hour Cloud Flight!
+      bgLo = [1.42, 1.22, 1.04]; // warm sunset apricot horizon
+      bgHi = [0.95, 1.18, 1.42]; // clear airy sky blue zenith
+      lightDir = [0.55, 0.72, 0.65];
+      camPos = [0.15, 0.42, 4.85];
+      camTarget = [-0.15, 0.05, 0.0];
+    } else if (act === 3) {
+      // Act 4: Seaside Cottage + Brass Key Unlock (at=2.88s) -> Warm Honey Lantern Glow + Chimney Puffs!
+      lit = smooth(2.92, 3.45, at);
+      bgLo = lerp3([1.32, 1.18, 1.08], [1.28, 1.14, 1.02], lit);
+      bgHi = lerp3([1.22, 1.28, 1.38], [1.14, 1.20, 1.34], lit);
+      floorCol = [1.16, 1.10, 1.03];
+      lightDir = [-0.58, 0.76, 0.58];
+
+      const keyIn = clamp((at - 0.55) / 3.25, 0, 1);
+      const keyTurn = smooth(2.55, 3.00, at);
+      const smokeT = Math.max(0.0, at - 3.60);
+      p0 = [0.0, keyIn, keyTurn, smokeT];
+      p1 = [0.0, 0, 0, 0];
+      camPos = [lerp(0.55, 0.15, smooth(0.0, 6.5, at)), 0.62, lerp(4.85, 4.35, smooth(0.0, 5.0, at))];
+      camTarget = [0.0, -0.12, 0.0];
+    } else {
+      // Act 5: Sage Camera Pops In & Snaps Photo (at=1.20s) -> Settles Into Serene Left-Island Brand Lockup!
+      lit = 1.0;
+      bgLo = [1.34, 1.24, 1.14];
+      bgHi = [1.48, 1.44, 1.36];
+      floorCol = [1.20, 1.15, 1.09];
+      lightDir = [-0.48, 0.85, 0.62];
+
+      const shiftLeft = smooth(1.65, 3.10, at);
+      const islandX = lerp(0.0, -1.28, shiftLeft);
+      const camIn = smooth(0.15, 0.85, at) * (1.0 - smooth(1.55, 2.20, at));
+      const smokeT = 3.40 + at;
+      p0 = [islandX, 0.0, 0.0, smokeT];
+      p1 = [camIn, 0, 0, 0];
+      camPos = [0.10, 0.62, lerp(4.45, 5.05, shiftLeft)];
+      camTarget = [0.0, -0.12, 0.0];
+    }
+
+    gl.viewport(0, 0, W, H);
+    gl.uniform2f(U.u_res, W, H);
+    gl.uniform1f(U.u_time, t);
+    gl.uniform1i(U.u_act, act);
+    gl.uniform1f(U.u_at, at);
+    gl.uniform4f(U.u_p0, p0[0], p0[1], p0[2], p0[3]);
+    gl.uniform4f(U.u_p1, p1[0], p1[1], p1[2], p1[3]);
+    gl.uniform3f(U.u_lightDir, lightDir[0], lightDir[1], lightDir[2]);
+    gl.uniform3f(U.u_camPos, camPos[0], camPos[1], camPos[2]);
+    gl.uniform3f(U.u_camTarget, camTarget[0], camTarget[1], camTarget[2]);
+    gl.uniform1f(U.u_fov, fov);
+    gl.uniform3f(U.u_bgLo, bgLo[0], bgLo[1], bgLo[2]);
+    gl.uniform3f(U.u_bgHi, bgHi[0], bgHi[1], bgHi[2]);
+    gl.uniform3f(U.u_floorCol, floorCol[0], floorCol[1], floorCol[2]);
+    gl.uniform1f(U.u_lit, lit);
+
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    drawStoryOverlay(t);
+  }
+
+  window.__RENDER_FRAME = renderFrame;
+  window.renderFrame = renderFrame;
+  window.setFrame = renderFrame;
+  renderFrame(1300);
+})();
+</script>
+</body>
+</html>
