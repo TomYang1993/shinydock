@@ -174,8 +174,6 @@ private struct AppsTab: View {
                                   alignment: .leading, spacing: 12) {
                             ForEach(section.apps, id: \.providerID) { app in
                                 catalogRow(app)
-                                    .padding(.horizontal, 14).padding(.vertical, 12)
-                                    .glassCard()
                                     .draggable(app.bundleID) {
                                         AppIcon(bundleID: app.bundleID).frame(width: 40, height: 40)
                                     }
@@ -204,7 +202,7 @@ private struct AppsTab: View {
         let health = health(for: app)
         let parts = sections(for: app)
         let isConnected = parts.contains { delegate.entry(for: $0)?.enabled ?? false }
-        return AppRow(app: app, subtitle: requirement(app)) {
+        return CatalogRow(app: app, subtitle: requirement(app), open: { path = [.app(app.providerID)] }) {
             // On turns on the app's main section; off turns every section off.
             Toggle("", isOn: Binding(get: { isConnected }, set: { on in
                 // The first card that can run here: the app's own info, else CPU & memory.
@@ -217,7 +215,6 @@ private struct AppsTab: View {
                 .labelsHidden()
                 .disabled(health.state == .notInstalled)
         }
-        .onTapGesture { path = [.app(app.providerID)] }
     }
 
     /// Only when the app needs a step before it can be turned on (e.g. installing agy).
@@ -380,6 +377,80 @@ private struct AppsTab: View {
 }
 
 /// Icon and name (plus an optional status line), with a trailing accessory.
+/// A catalog row that says what it does only when pointed at: the card tints and lifts, a
+/// grip fades in on the left (it can be dragged to another category) and a small round arrow
+/// button by the switch says a click opens the app's page. At rest it's just icon, name, switch.
+private struct CatalogRow<Accessory: View>: View {
+    let app: SupportedApp
+    var subtitle: String?
+    let open: () -> Void
+    @ViewBuilder let accessory: Accessory
+    @State private var hovering = false
+
+    init(app: SupportedApp, subtitle: String? = nil, open: @escaping () -> Void,
+         @ViewBuilder accessory: () -> Accessory) {
+        self.app = app
+        self.subtitle = subtitle
+        self.open = open
+        self.accessory = accessory()
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Grip()
+                .opacity(hovering ? 0.5 : 0)
+                .onHover { inside in
+                    if inside { NSCursor.openHand.push() } else { NSCursor.pop() }
+                }
+                .help("Drag to another category")
+            AppRow(app: app, subtitle: subtitle) {
+                HStack(spacing: 10) {
+                    Button(action: open) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Color.accentColor)
+                            .frame(width: 24, height: 24)
+                            .background(Circle().fill(Color.accentColor.opacity(0.14)))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Open \(app.name)")
+                    .opacity(hovering ? 1 : 0)
+                    accessory
+                }
+            }
+        }
+        .padding(.leading, 6).padding(.trailing, 14).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(Color.accentColor.opacity(hovering ? 0.07 : 0)))
+        .glassCard()
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .strokeBorder(Color.accentColor.opacity(hovering ? 0.35 : 0), lineWidth: 1))
+        .shadow(color: Color.accentColor.opacity(hovering ? 0.14 : 0), radius: 10, y: 4)
+        .offset(y: hovering ? -1 : 0)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture(perform: open)
+        .animation(.easeOut(duration: 0.15), value: hovering)
+    }
+}
+
+/// Six small dots, the usual "you can drag this" handle.
+private struct Grip: View {
+    var body: some View {
+        VStack(spacing: 3) {
+            ForEach(0..<3, id: \.self) { _ in
+                HStack(spacing: 3) {
+                    Circle().frame(width: 3, height: 3)
+                    Circle().frame(width: 3, height: 3)
+                }
+            }
+        }
+        .foregroundStyle(.primary)
+        .frame(width: 12, height: 24)
+        .contentShape(Rectangle())
+    }
+}
+
 private struct AppRow<Accessory: View>: View {
     let app: SupportedApp
     var subtitle: String?
