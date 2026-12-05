@@ -35,6 +35,8 @@ struct PreviewIcon: View {
     var memoryBytes: Double? = Double(ProcessInfo.processInfo.physicalMemory) * 0.18
     var text = "Working"
     var size: CGFloat = 64
+    /// Draw the fill in this look instead of the app's saved one (Settings' design picker).
+    var style: OverlayStyle?
 
     var body: some View {
         VStack(spacing: size * 0.06) {
@@ -76,7 +78,7 @@ struct PreviewIcon: View {
         case .fill, .storage:
             LevelOverlay(windows: [UsageWindow(label: look == .storage ? "Used" : "5h", fraction: used,
                                                resetsAt: nil, minutes: 300)],
-                         bundleID: bundleID)
+                         bundleID: bundleID, style: style)
         case .rings:
             ActivityRings(cpuPercent: cpu, memoryBytes: memoryBytes)
         case .cpu:

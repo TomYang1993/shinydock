@@ -174,8 +174,6 @@ private struct AppsTab: View {
                                   alignment: .leading, spacing: 12) {
                             ForEach(section.apps, id: \.providerID) { app in
                                 catalogRow(app)
-                                    .padding(.horizontal, 14).padding(.vertical, 12)
-                                    .glassCard()
                                     .draggable(app.bundleID) {
                                         AppIcon(bundleID: app.bundleID).frame(width: 40, height: 40)
                                     }
@@ -204,7 +202,7 @@ private struct AppsTab: View {
         let health = health(for: app)
         let parts = sections(for: app)
         let isConnected = parts.contains { delegate.entry(for: $0)?.enabled ?? false }
-        return AppRow(app: app, subtitle: requirement(app)) {
+        return CatalogRow(app: app, subtitle: requirement(app), open: { path = [.app(app.providerID)] }) {
             // On turns on the app's main section; off turns every section off.
             Toggle("", isOn: Binding(get: { isConnected }, set: { on in
                 // The first card that can run here: the app's own info, else CPU & memory.
@@ -217,7 +215,6 @@ private struct AppsTab: View {
                 .labelsHidden()
                 .disabled(health.state == .notInstalled)
         }
-        .onTapGesture { path = [.app(app.providerID)] }
     }
 
     /// Only when the app needs a step before it can be turned on (e.g. installing agy).
@@ -380,6 +377,80 @@ private struct AppsTab: View {
 }
 
 /// Icon and name (plus an optional status line), with a trailing accessory.
+/// A catalog row that says what it does only when pointed at: the card tints and lifts, a
+/// grip fades in on the left (it can be dragged to another category) and a blue gear by the
+/// switch says a click opens the app's settings page. At rest it's just icon, name, switch.
+private struct CatalogRow<Accessory: View>: View {
+    let app: SupportedApp
+    var subtitle: String?
+    let open: () -> Void
+    @ViewBuilder let accessory: Accessory
+    @State private var hovering = false
+
+    init(app: SupportedApp, subtitle: String? = nil, open: @escaping () -> Void,
+         @ViewBuilder accessory: () -> Accessory) {
+        self.app = app
+        self.subtitle = subtitle
+        self.open = open
+        self.accessory = accessory()
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Grip()
+                .opacity(hovering ? 0.5 : 0)
+                .onHover { inside in
+                    if inside { NSCursor.openHand.push() } else { NSCursor.pop() }
+                }
+                .help("Drag to another category")
+            AppRow(app: app, subtitle: subtitle) {
+                HStack(spacing: 10) {
+                    Button(action: open) {
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color.accentColor)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("\(app.name) settings")
+                    .opacity(hovering ? 1 : 0)
+                    accessory
+                }
+            }
+        }
+        .padding(.leading, 6).padding(.trailing, 14).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(Color.accentColor.opacity(hovering ? 0.07 : 0)))
+        .glassCard()
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .strokeBorder(Color.accentColor.opacity(hovering ? 0.35 : 0), lineWidth: 1))
+        .shadow(color: Color.accentColor.opacity(hovering ? 0.14 : 0), radius: 10, y: 4)
+        .offset(y: hovering ? -1 : 0)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture(perform: open)
+        .animation(.easeOut(duration: 0.15), value: hovering)
+    }
+}
+
+/// Six small dots, the usual "you can drag this" handle.
+private struct Grip: View {
+    var body: some View {
+        VStack(spacing: 3) {
+            ForEach(0..<3, id: \.self) { _ in
+                HStack(spacing: 3) {
+                    Circle().frame(width: 3, height: 3)
+                    Circle().frame(width: 3, height: 3)
+                }
+            }
+        }
+        .foregroundStyle(.primary)
+        .frame(width: 12, height: 24)
+        .contentShape(Rectangle())
+    }
+}
+
 private struct AppRow<Accessory: View>: View {
     let app: SupportedApp
     var subtitle: String?
@@ -667,8 +738,8 @@ private struct SectionCard: View {
             }
             if enabled {
                 previewPanel
-                if app.category == .aiTools, look == .fill {
-                    LowQuotaOptions(app: app, delegate: delegate)
+                if look == .fill || look == .storage {
+                    OverlayStyleOptions(app: app, delegate: delegate, look: look)
                 }
                 if showsLiveMode {
                     ClaudeCodeSetup(delegate: delegate)
@@ -862,6 +933,125 @@ private struct SectionCard: View {
         case .off: return "Off."
         case .working: return "Working: \(health.summary)"
         default: return health.message ?? health.summary
+        }
+    }
+}
+
+/// For one AI tool or cloud drive: which look its hover overlay uses (the glass fill or one
+/// of the dot designs), and for the dot designs, their colour, shape, motion, strength and
+/// backdrop. Each tile draws this app's own icon in that design.
+private struct OverlayStyleOptions: View {
+    let app: SupportedApp
+    @ObservedObject var delegate: AppDelegate
+    let look: OverlayLook
+    @AppStorage private var raw: String
+    /// The fine-tuning rows stay folded away until asked for.
+    @State private var showsAdvanced = false
+
+    init(app: SupportedApp, delegate: AppDelegate, look: OverlayLook) {
+        self.app = app
+        self.delegate = delegate
+        self.look = look
+        _raw = AppStorage(wrappedValue: "", OverlayStyle.key(bundleID: app.bundleID))
+    }
+
+    private var style: OverlayStyle { OverlayStyle.decode(raw, ai: look == .fill) }
+
+    private func update(_ change: (inout OverlayStyle) -> Void) {
+        var next = style
+        change(&next)
+        raw = next.encoded
+        delegate.refreshOverlay()
+    }
+
+    private func binding<Value>(_ path: WritableKeyPath<OverlayStyle, Value>) -> Binding<Value> {
+        Binding(get: { style[keyPath: path] }, set: { value in update { $0[keyPath: path] = value } })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Style").fontWeight(.semibold)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(OverlayStyle.offered) { design in tile(design) }
+                }
+                .padding(.vertical, 2)
+            }
+            if style.design != .glass || (app.category == .aiTools && look == .fill) {
+                DisclosureGroup("Advanced", isExpanded: $showsAdvanced) {
+                    VStack(alignment: .leading, spacing: 14) { advanced }
+                        .padding(.top, 10)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var advanced: some View {
+        if style.design == .glass {
+            if app.category == .aiTools, look == .fill {
+                LowQuotaOptions(app: app, delegate: delegate)
+            }
+        } else {
+            row("Colour") {
+                Picker("Colour", selection: binding(\.palette)) {
+                    Text(look == .storage ? "Grey" : "Battery").tag(OverlayStyle.Palette.battery)
+                    Text("White").tag(OverlayStyle.Palette.white)
+                    Text("Icon tint").tag(OverlayStyle.Palette.tint)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            row("Dot shape") {
+                Picker("Dot shape", selection: binding(\.shape)) {
+                    Text("Round").tag(OverlayStyle.DotShape.round)
+                    Text("Square").tag(OverlayStyle.DotShape.square)
+                    Text("Fine").tag(OverlayStyle.DotShape.fine)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            row("Motion") {
+                Picker("Motion", selection: binding(\.motion)) {
+                    Text("Still").tag(OverlayStyle.Motion.still)
+                    Text("Intro").tag(OverlayStyle.Motion.intro)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            row("Dot strength") {
+                Slider(value: binding(\.strength), in: 0.2...1).frame(width: 220)
+            }
+            row("Backdrop") {
+                Slider(value: binding(\.backdrop), in: 0...1).frame(width: 220)
+            }
+        }
+    }
+
+    private func tile(_ design: OverlayStyle.Design) -> some View {
+        let selected = style.design == design
+        var preview = style
+        preview.design = design
+        preview.motion = .still
+        return Button { update { $0.design = design } } label: {
+            VStack(spacing: 2) {
+                PreviewIcon(bundleID: app.bundleID, look: look, pointing: true, cursor: 0, overlayOpacity: 1,
+                            used: look == .storage ? 0.63 : 0.28, size: 54, style: preview)
+                Text(design.title).font(.caption).lineLimit(1)
+            }
+            .frame(width: 84)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.03)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.06), lineWidth: selected ? 1.5 : 0.5))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(design.title)
+    }
+
+    private func row<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            content()
         }
     }
 }
