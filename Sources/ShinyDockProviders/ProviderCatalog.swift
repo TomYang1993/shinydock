@@ -74,7 +74,7 @@ public enum ProviderCatalog {
         case "codex.usage":
             return ProviderInfo(title: "Codex usage",
                                 detail: "5-hour and weekly limits from Codex's own app server, falling back "
-                                    + "to its saved login and session logs.",
+                                    + "to its session logs. SmartDock never reads Codex's login.",
                                 setup: .none, unofficial: true, category: .aiTools)
         case "grokbot.usage":
             return ProviderInfo(title: "Grok Bot usage",
