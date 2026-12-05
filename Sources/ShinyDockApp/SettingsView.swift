@@ -378,8 +378,8 @@ private struct AppsTab: View {
 
 /// Icon and name (plus an optional status line), with a trailing accessory.
 /// A catalog row that says what it does only when pointed at: the card tints and lifts, a
-/// grip fades in on the left (it can be dragged to another category) and a small round arrow
-/// button by the switch says a click opens the app's page. At rest it's just icon, name, switch.
+/// grip fades in on the left (it can be dragged to another category) and a blue gear by the
+/// switch says a click opens the app's settings page. At rest it's just icon, name, switch.
 private struct CatalogRow<Accessory: View>: View {
     let app: SupportedApp
     var subtitle: String?
@@ -406,14 +406,14 @@ private struct CatalogRow<Accessory: View>: View {
             AppRow(app: app, subtitle: subtitle) {
                 HStack(spacing: 10) {
                     Button(action: open) {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .bold))
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(Color.accentColor)
                             .frame(width: 24, height: 24)
-                            .background(Circle().fill(Color.accentColor.opacity(0.14)))
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Open \(app.name)")
+                    .help("\(app.name) settings")
                     .opacity(hovering ? 1 : 0)
                     accessory
                 }
