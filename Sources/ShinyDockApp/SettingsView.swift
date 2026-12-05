@@ -874,6 +874,8 @@ private struct OverlayStyleOptions: View {
     @ObservedObject var delegate: AppDelegate
     let look: OverlayLook
     @AppStorage private var raw: String
+    /// The fine-tuning rows stay folded away until asked for.
+    @State private var showsAdvanced = false
 
     init(app: SupportedApp, delegate: AppDelegate, look: OverlayLook) {
         self.app = app
@@ -904,40 +906,49 @@ private struct OverlayStyleOptions: View {
                 }
                 .padding(.vertical, 2)
             }
-            if style.design == .glass {
-                if app.category == .aiTools, look == .fill {
-                    LowQuotaOptions(app: app, delegate: delegate)
+            if style.design != .glass || (app.category == .aiTools && look == .fill) {
+                DisclosureGroup("Advanced", isExpanded: $showsAdvanced) {
+                    VStack(alignment: .leading, spacing: 14) { advanced }
+                        .padding(.top, 10)
                 }
-            } else {
-                row("Colour") {
-                    Picker("Colour", selection: binding(\.palette)) {
-                        Text(look == .storage ? "Grey" : "Battery").tag(OverlayStyle.Palette.battery)
-                        Text("White").tag(OverlayStyle.Palette.white)
-                        Text("Icon tint").tag(OverlayStyle.Palette.tint)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+        }
+    }
+
+    @ViewBuilder private var advanced: some View {
+        if style.design == .glass {
+            if app.category == .aiTools, look == .fill {
+                LowQuotaOptions(app: app, delegate: delegate)
+            }
+        } else {
+            row("Colour") {
+                Picker("Colour", selection: binding(\.palette)) {
+                    Text(look == .storage ? "Grey" : "Battery").tag(OverlayStyle.Palette.battery)
+                    Text("White").tag(OverlayStyle.Palette.white)
+                    Text("Icon tint").tag(OverlayStyle.Palette.tint)
                 }
-                row("Dot shape") {
-                    Picker("Dot shape", selection: binding(\.shape)) {
-                        Text("Round").tag(OverlayStyle.DotShape.round)
-                        Text("Square").tag(OverlayStyle.DotShape.square)
-                        Text("Fine").tag(OverlayStyle.DotShape.fine)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            row("Dot shape") {
+                Picker("Dot shape", selection: binding(\.shape)) {
+                    Text("Round").tag(OverlayStyle.DotShape.round)
+                    Text("Square").tag(OverlayStyle.DotShape.square)
+                    Text("Fine").tag(OverlayStyle.DotShape.fine)
                 }
-                row("Motion") {
-                    Picker("Motion", selection: binding(\.motion)) {
-                        Text("Still").tag(OverlayStyle.Motion.still)
-                        Text("Intro").tag(OverlayStyle.Motion.intro)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            row("Motion") {
+                Picker("Motion", selection: binding(\.motion)) {
+                    Text("Still").tag(OverlayStyle.Motion.still)
+                    Text("Intro").tag(OverlayStyle.Motion.intro)
                 }
-                row("Dot strength") {
-                    Slider(value: binding(\.strength), in: 0.2...1).frame(width: 220)
-                }
-                row("Backdrop") {
-                    Slider(value: binding(\.backdrop), in: 0...1).frame(width: 220)
-                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            row("Dot strength") {
+                Slider(value: binding(\.strength), in: 0.2...1).frame(width: 220)
+            }
+            row("Backdrop") {
+                Slider(value: binding(\.backdrop), in: 0...1).frame(width: 220)
             }
         }
     }
