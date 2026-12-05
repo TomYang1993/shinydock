@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Style 7 v2 — Linear Releases & Reviews (True 3D Perspective + Optical DOF · 1080p60)</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; background: #000; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  #stage-root {
+    position: relative; width: 1920px; height: 1080px;
+    background: #030304; overflow: hidden; transform-origin: center center; flex-shrink: 0;
+  }
+  body.capture-mode { display: block; }
+  body.capture-mode #stage-root { position: fixed; top: 0; left: 0; transform: scale(1) !important; }
+  body.capture-mode #hud { display: none !important; }
+  #gl-canvas { display: block; width: 1920px; height: 1080px; }
+  #hud {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    z-index: 100; display: flex; align-items: center; gap: 12px;
+    padding: 8px 16px; border-radius: 999px;
+    background: rgba(14, 14, 16, 0.88); backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.12); color: #E4E4E7; font-size: 12px;
+  }
+  #hud button {
+    background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18);
+    color: #fff; border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: 11px;
+  }
+  #hud input[type="range"] { width: 260px; accent-color: #E4E4E7; }
+  #hud-readout { font-variant-numeric: tabular-nums; min-width: 112px; text-align: right; }
+</style>
+</head>
+<body>
+<div id="stage-root">
+  <canvas id="gl-canvas" width="1920" height="1080"></canvas>
+</div>
+<div id="hud">
+  <button id="btn-play">Pause</button>
+  <input id="scrubber" type="range" min="0" max="1319" value="0" step="1">
+  <span id="hud-readout">f0000 / 00.00s</span>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const W = 1920, H = 1080;
+  // High-res offscreen board canvas so extreme 3D close-ups remain razor-sharp!
+  const BW = 2560, BH = 1440;
+  const FPS = 60.0;
+  const TOTAL_FRAMES = 1320; // 22.00s @ 60fps
+  window.TOTAL_FRAMES = TOTAL_FRAMES;
+
+  const params = new URLSearchParams(window.location.search);
+  const IS_CAPTURE = params.get('capture') === '1';
+  if (IS_CAPTURE) document.body.classList.add('capture-mode');
+
+  const stageRoot = document.getElementById('stage-root');
+  function fitStage() {
+    if (IS_CAPTURE) { stageRoot.style.transform = 'scale(1)'; return; }
+    const s = Math.min(window.innerWidth / W, window.innerHeight / H);
+    stageRoot.style.transform = 'scale(' + s.toFixed(6) + ')';
+  }
+  window.addEventListener('resize', fitStage);
+  fitStage();
+
+  // Official Linear SVG Path (viewBox 0 0 24 24)
+  const LINEAR_PATH = new Path2D(
+    'M2.886 4.18A11.982 11.982 0 0 1 11.99 0C18.624 0 24 5.376 24 12.009c0 3.64-1.62 6.903-4.18 9.105L2.887 4.18ZM1.817 5.626l16.556 16.556c-.524.33-1.075.62-1.65.866L.951 7.277c.247-.575.537-1.126.866-1.65ZM.322 9.163l14.515 14.515c-.71.172-1.443.282-2.195.322L0 11.358a12 12 0 0 1 .322-2.195Zm-.17 4.862 9.823 9.824a12.02 12.02 0 0 1-9.824-9.824Z'
+  );
+  function drawLinearMark(ctx, cx, cy, size, fill) {
+    ctx.save();
+    ctx.translate(cx - size * 0.5, cy - size * 0.5);
+    ctx.scale(size / 24, size / 24);
+    ctx.fillStyle = fill || '#F4F4F5';
+    ctx.fill(LINEAR_PATH);
+    ctx.restore();
+  }
+
+  function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function smoothstep(e0, e1, x) {
+    const t = clamp01((x - e0) / (e1 - e0));
+    return t * t * (3 - 2 * t);
+  }
+  function smootherstep(e0, e1, x) {
+    const t = clamp01((x - e0) / (e1 - e0));
+    return t * t * t * (t * (t * 6 - 15) + 10);
+  }
+  function easeOutQuint(x) { const t = clamp01(x); return 1 - Math.pow(1 - t, 5); }
+  function easeInOutCubic(x) {
+    const t = clamp01(x);
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  function rrPath(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  // Evaluate cubic Bezier point & tangent
+  function cubicPt(p0x, p0y, p1x, p1y, p2x, p2y, p3x, p3y, u) {
+    const m = 1 - u;
+    const x = m*m*m*p0x + 3*m*m*u*p1x + 3*m*u*u*p2x + u*u*u*p3x;
+    const y = m*m*m*p0y + 3*m*m*u*p1y + 3*m*u*u*p2y + u*u*u*p3y;
+    return [x, y];
+  }
+
+  // High-res offscreen canvas for 3D-projected boards (Acts 1, 3, 4)
+  const boardCanvas = document.createElement('canvas');
+  boardCanvas.width = BW; boardCanvas.height = BH;
+  const bctx = boardCanvas.getContext('2d');
+
+  // Crisp 2D screen-space overlay canvas for pure typography / finale (Acts 2 & 5)
+  const flatCanvas = document.createElement('canvas');
+  flatCanvas.width = W; flatCanvas.height = H;
+  const fctx = flatCanvas.getContext('2d');
+
+  // Deterministic tributary issue streams calibrated directly to "Introducing Linear Releases"
+  const STREAMS = [
+    { id: 'MOB-9124', sx: 180, sy: 255, my: 340, mergeX: 1960, delay: 0.00, w: 2.3 },
+    { id: 'APP-1843', sx: 260, sy: 385, my: 430, mergeX: 2040, delay: 0.14, w: 2.0 },
+    { id: 'INF-4410', sx: 140, sy: 515, my: 535, mergeX: 1880, delay: 0.08, w: 1.8 },
+    { id: 'SYN-2091', sx: 380, sy: 610, my: 635, mergeX: 2110, delay: 0.22, w: 1.7 },
+    { id: 'ENG-9833', sx: 210, sy: 870, my: 825, mergeX: 1980, delay: 0.05, w: 2.4 },
+    { id: 'API-3587', sx: 310, sy: 1020, my: 940, mergeX: 2060, delay: 0.18, w: 2.1 },
+    { id: 'COR-7742', sx: 160, sy: 1175, my: 1060, mergeX: 1920, delay: 0.11, w: 1.9 },
+    { id: 'WEB-5120', sx: 640, sy: 295, my: 410, mergeX: 2140, delay: 0.26, w: 1.8 },
+    { id: 'SDK-6014', sx: 760, sy: 470, my: 545, mergeX: 2180, delay: 0.30, w: 1.6 },
+    { id: 'IOS-8219', sx: 680, sy: 940, my: 855, mergeX: 2150, delay: 0.24, w: 1.8 },
+    { id: 'CLI-1190', sx: 840, sy: 1110, my: 980, mergeX: 2210, delay: 0.34, w: 1.7 },
+    { id: 'MAC-3048', sx: 1080, sy: 365, my: 495, mergeX: 2240, delay: 0.38, w: 1.6 },
+    { id: 'AUTH-991', sx: 1150, sy: 555, my: 625, mergeX: 2260, delay: 0.42, w: 1.5 },
+    { id: 'DB-6402',  sx: 1090, sy: 880, my: 805, mergeX: 2240, delay: 0.36, w: 1.6 },
+    { id: 'NET-2251', sx: 1220, sy: 1030, my: 915, mergeX: 2280, delay: 0.45, w: 1.5 },
+    { id: 'GPU-8812', sx: 1460, sy: 455, my: 585, mergeX: 2300, delay: 0.48, w: 1.5 },
+    { id: 'UI-7310',  sx: 1490, sy: 945, my: 830, mergeX: 2300, delay: 0.50, w: 1.5 },
+    { id: 'NAV-5873', sx: 510, sy: 1240, my: 1090, mergeX: 2100, delay: 0.28, w: 1.6 }
+  ];
+
+  // Helper: Draw a single monochrome obsidian Release Convergence Graph inside rect (x,y,w,h)
+  function drawReleaseGraph(ctx, x0, y0, w, h, title, badge, t, streamGrow, showBorder) {
+    ctx.save();
+    ctx.translate(x0, y0);
+
+    // Pure matte graphite-obsidian slate surface (ZERO blue/purple tint!)
+    rrPath(ctx, 0, 0, w, h, 26);
+    const sg = ctx.createLinearGradient(0, 0, w * 0.4, h);
+    sg.addColorStop(0.0, '#131316');
+    sg.addColorStop(0.45, '#0C0C0E');
+    sg.addColorStop(1.0, '#070709');
+    ctx.fillStyle = sg;
+    ctx.fill();
+
+    if (showBorder) {
+      // Cold gallery top-left platinum 1.5px rim highlight
+      const bg = ctx.createLinearGradient(0, 0, w * 0.85, h);
+      bg.addColorStop(0.0, 'rgba(255, 255, 255, 0.34)');
+      bg.addColorStop(0.35, 'rgba(255, 255, 255, 0.11)');
+      bg.addColorStop(1.0, 'rgba(255, 255, 255, 0.04)');
+      ctx.strokeStyle = bg;
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+    }
+
+    // Clip interior
+    ctx.save();
+    rrPath(ctx, 2, 2, w - 4, h - 4, 24);
+    ctx.clip();
+
+    // Top Header Bar (exact homage to releases_30s: "MOBILE APP  [SCHEDULED RELEASE]")
+    ctx.fillStyle = 'rgba(244, 244, 246, 0.78)';
+    ctx.font = '600 22px "SF Mono", "Menlo", monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, 54, 62);
+
+    const tw = ctx.measureText(title).width;
+    rrPath(ctx, 54 + tw + 22, 43, ctx.measureText(badge).width + 30, 38, 8);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(216, 218, 224, 0.78)';
+    ctx.font = '500 18px "SF Mono", "Menlo", monospace';
+    ctx.fillText(badge, 54 + tw + 37, 63);
+
+    // Subtle hairline divider
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(0, 114); ctx.lineTo(w, 114); ctx.stroke();
+
+    // Central spine & converging silver Bezier tributaries!
+    const scX = w / 2560;
+    const scY = h / 1440;
+    const spineY = h * 0.52;
+    const launchX = w * 0.92;
+
+    // Draw central release trunk vein
+    const trunkP = smootherstep(0.15, 0.95, streamGrow);
+    if (trunkP > 0.01) {
+      const tg = ctx.createLinearGradient(w * 0.12, spineY, launchX, spineY);
+      tg.addColorStop(0.0, 'rgba(255,255,255,0.03)');
+      tg.addColorStop(0.55, 'rgba(230,232,238,0.42)');
+      tg.addColorStop(1.0, 'rgba(255,255,255,0.96)');
+      ctx.strokeStyle = tg;
+      ctx.lineWidth = 3.2 * Math.max(scX, 0.65);
+      ctx.beginPath();
+      ctx.moveTo(w * 0.10, spineY);
+      ctx.lineTo(lerp(w * 0.10, launchX, trunkP), spineY);
+      ctx.stroke();
+    }
+
+    // Draw every silk-silver tributary curve merging cleanly into the central release spine
+    for (let i = 0; i < STREAMS.length; i++) {
+      const st = STREAMS[i];
+      const prog = smootherstep(st.delay * 0.45, st.delay * 0.45 + 0.62, streamGrow);
+      if (prog <= 0.005) continue;
+
+      const xStart = st.sx * scX;
+      const yStart = st.sy * scY;
+      const xEnd = Math.min(launchX, st.mergeX * scX);
+      const yEnd = spineY;
+
+      const cp1x = lerp(xStart, xEnd, 0.46);
+      const cp1y = yStart;
+      const cp2x = lerp(xStart, xEnd, 0.68);
+      const cp2y = yEnd;
+
+      // Subdivide curve up to prog for razor-clean partial drawing
+      const segs = 36;
+      const maxK = Math.max(1, Math.floor(segs * prog));
+
+      // Silver gradient along each tributary (dim tail -> luminous convergence silk)
+      const lg = ctx.createLinearGradient(xStart, yStart, xEnd, yEnd);
+      lg.addColorStop(0.0, 'rgba(180, 184, 192, 0.16)');
+      lg.addColorStop(0.55, 'rgba(220, 224, 232, 0.48)');
+      lg.addColorStop(1.0, 'rgba(255, 255, 255, 0.82)');
+
+      ctx.strokeStyle = lg;
+      ctx.lineWidth = st.w * Math.max(scX, 0.72);
+      ctx.beginPath();
+      for (let k = 0; k <= maxK; k++) {
+        const u = k / segs;
+        const pt = cubicPt(xStart, yStart, cp1x, cp1y, cp2x, cp2y, xEnd, yEnd, u);
+        if (k === 0) ctx.moveTo(pt[0], pt[1]); else ctx.lineTo(pt[0], pt[1]);
+      }
+      ctx.stroke();
+
+      // Luminous traveling silver packet gliding smoothly toward the release launch point!
+      const pktU = (t * 0.36 + i * 0.19) % 1.0;
+      if (pktU < prog) {
+        const pp = cubicPt(xStart, yStart, cp1x, cp1y, cp2x, cp2y, xEnd, yEnd, pktU);
+        const glow = ctx.createRadialGradient(pp[0], pp[1], 1, pp[0], pp[1], 18 * Math.max(scX, 0.6));
+        glow.addColorStop(0.0, 'rgba(255, 255, 255, 0.95)');
+        glow.addColorStop(0.4, 'rgba(220, 224, 234, 0.35)');
+        glow.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath(); ctx.arc(pp[0], pp[1], 18 * Math.max(scX, 0.6), 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Crisp issue badge node (small white square + monospaced ID, exact match to releases_30s_1.jpg!)
+      const tagPt = cubicPt(xStart, yStart, cp1x, cp1y, cp2x, cp2y, xEnd, yEnd, 0.16);
+      const tagAlpha = smoothstep(0.05, 0.25, prog);
+      ctx.save();
+      ctx.globalAlpha = tagAlpha;
+      const sq = 11 * Math.max(scX, 0.75);
+      ctx.fillStyle = '#F4F4F6';
+      ctx.fillRect(tagPt[0] - sq * 0.5, tagPt[1] - sq * 0.5, sq, sq);
+      ctx.fillStyle = 'rgba(235, 236, 240, 0.88)';
+      ctx.font = '500 ' + Math.round(23 * Math.max(scX, 0.72)) + 'px "SF Mono", "Menlo", monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(st.id, tagPt[0] + sq + 8, tagPt[1]);
+      ctx.restore();
+    }
+
+    // Blazing platinum convergence point: LAUNCH · v2.4
+    const launchOp = smootherstep(0.60, 0.95, streamGrow);
+    if (launchOp > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = launchOp;
+      const lg = ctx.createRadialGradient(launchX, spineY, 2, launchX, spineY, 85 * Math.max(scX, 0.65));
+      lg.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+      lg.addColorStop(0.28, 'rgba(235, 238, 245, 0.42)');
+      lg.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = lg;
+      ctx.beginPath(); ctx.arc(launchX, spineY, 85 * Math.max(scX, 0.65), 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath(); ctx.arc(launchX, spineY, 6 * Math.max(scX, 0.7), 0, Math.PI * 2); ctx.fill();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(244, 244, 246, 0.82)';
+      ctx.font = '600 ' + Math.round(20 * Math.max(scX, 0.72)) + 'px "SF Mono", "Menlo", monospace';
+      ctx.fillText('LAUNCH', launchX, spineY - 34 * Math.max(scY, 0.72));
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '600 ' + Math.round(28 * Math.max(scX, 0.72)) + 'px "SF Mono", "Menlo", monospace';
+      ctx.fillText('v2.4', launchX, spineY + 38 * Math.max(scY, 0.72));
+      ctx.restore();
+    }
+
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // ACT 1 BOARD (0.0 - 5.2s): Full-bleed Obsidian Release Convergence Delta
+  // =========================================================================
+  function renderAct1Board(t) {
+    bctx.fillStyle = '#040405';
+    bctx.fillRect(0, 0, BW, BH);
+    const grow = lerp(0.32, 1.0, clamp01(t / 3.4));
+    drawReleaseGraph(bctx, 40, 40, BW - 80, BH - 80, 'MOBILE APP', 'SCHEDULED RELEASE', t, grow, true);
+  }
+
+  // =========================================================================
+  // ACT 3 BOARD (7.2 - 12.4s): Three Staggered Monolithic Obsidian Release Slabs
+  // =========================================================================
+  function renderAct3Board(t) {
+    const lt = t - 7.2;
+    bctx.fillStyle = '#030304';
+    bctx.fillRect(0, 0, BW, BH);
+
+    const slabs = [
+      { title: 'MOBILE APP',  badge: 'SCHEDULED RELEASE',  x: 110,  y: 380, w: 960, h: 740, d: 0.00 },
+      { title: 'CORE SDK',    badge: 'SCHEDULED RELEASE',  x: 800,  y: 255, w: 960, h: 740, d: 0.24 },
+      { title: 'PRODUCTION',  badge: 'CONTINUOUS RELEASE', x: 1490, y: 130, w: 960, h: 740, d: 0.48 }
+    ];
+
+    for (let i = 0; i < slabs.length; i++) {
+      const sl = slabs[i];
+      const e = easeOutQuint(clamp01((lt - sl.d) / 1.15));
+      if (e <= 0.01) continue;
+      const slideY = (1 - e) * 180;
+      bctx.save();
+      bctx.globalAlpha = e;
+      // Soft dark occlusion shadow separating overlapping matte slabs
+      bctx.shadowColor = 'rgba(0, 0, 0, 0.92)';
+      bctx.shadowBlur = 75;
+      bctx.shadowOffsetX = -32;
+      bctx.shadowOffsetY = 28;
+      drawReleaseGraph(bctx, sl.x, sl.y + slideY, sl.w, sl.h, sl.title, sl.badge, t + i * 1.1, 0.95, true);
+      bctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // ACT 4 BOARD (12.4 - 17.8s): Authentic High-Density Linear macOS Window ("Reviews" — diffs_52s_1.jpg)
+  // =========================================================================
+  function renderAct4Board(t) {
+    const lt = t - 12.4;
+    bctx.fillStyle = '#040405';
+    bctx.fillRect(0, 0, BW, BH);
+
+    const x0 = 120, y0 = 90, ww = 2320, wh = 1260;
+    rrPath(bctx, x0, y0, ww, wh, 28);
+    bctx.fillStyle = '#0B0B0D';
+    bctx.fill();
+    bctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    bctx.lineWidth = 2.0;
+    bctx.stroke();
+
+    bctx.save();
+    rrPath(bctx, x0 + 2, y0 + 2, ww - 4, wh - 4, 26);
+    bctx.clip();
+
+    // Left Sidebar (#0E0E11)
+    const sbW = 540;
+    bctx.fillStyle = '#0E0E11';
+    bctx.fillRect(x0, y0, sbW, wh);
+    bctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    bctx.lineWidth = 1.6;
+    bctx.beginPath(); bctx.moveTo(x0 + sbW, y0); bctx.lineTo(x0 + sbW, y0 + wh); bctx.stroke();
+
+    // Authentic macOS traffic lights (tiny restrained accents)
+    const dots = ['#FF5F56', '#FFBD2E', '#27C93F'];
+    for (let i = 0; i < 3; i++) {
+      bctx.fillStyle = dots[i];
+      bctx.beginPath(); bctx.arc(x0 + 54 + i * 36, y0 + 54, 10, 0, Math.PI * 2); bctx.fill();
+    }
+
+    // Workspace Header: Linear Mark + "Linear"
+    drawLinearMark(bctx, x0 + 62, y0 + 138, 34, '#F4F4F5');
+    bctx.fillStyle = '#F4F4F5';
+    bctx.font = '600 30px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+    bctx.textAlign = 'left';
+    bctx.textBaseline = 'middle';
+    bctx.fillText('Linear', x0 + 96, y0 + 140);
+
+    // Search & Compose icons on sidebar right
+    bctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    bctx.lineWidth = 2.6;
+    bctx.beginPath(); bctx.arc(x0 + sbW - 102, y0 + 138, 12, 0, Math.PI * 2); bctx.stroke();
+    rrPath(bctx, x0 + sbW - 68, y0 + 122, 34, 34, 8);
+    bctx.fillStyle = 'rgba(255,255,255,0.08)'; bctx.fill(); bctx.stroke();
+
+    // Sidebar Navigation Items (highlighting "Reviews" smoothly at 13.0s, exact homage to diffs_52s_1.jpg!)
+    const navItems = [
+      { name: 'Inbox',   y: 230, icon: '▪' },
+      { name: 'Pulse',   y: 300, icon: '⚡' },
+      { name: 'Reviews', y: 370, icon: '⇄', active: true }
+    ];
+    const selP = smoothstep(12.90, 13.35, t);
+    for (let i = 0; i < navItems.length; i++) {
+      const it = navItems[i];
+      if (it.active && selP > 0.01) {
+        rrPath(bctx, x0 + 28, y0 + it.y - 30, sbW - 56, 60, 12);
+        bctx.fillStyle = 'rgba(255, 255, 255, ' + (0.11 * selP).toFixed(3) + ')';
+        bctx.fill();
+        bctx.strokeStyle = 'rgba(255, 255, 255, ' + (0.20 * selP).toFixed(3) + ')';
+        bctx.lineWidth = 1.4;
+        bctx.stroke();
+      }
+      bctx.fillStyle = (it.active && selP > 0.4) ? '#FFFFFF' : 'rgba(204, 206, 214, 0.72)';
+      bctx.font = (it.active ? '600 ' : '500 ') + '28px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      bctx.fillText(it.icon + '   ' + it.name, x0 + 52, y0 + it.y);
+    }
+
+    // Secondary Workspace Section
+    bctx.fillStyle = 'rgba(140, 144, 156, 0.56)';
+    bctx.font = '600 20px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+    bctx.fillText('Workspace', x0 + 52, y0 + 480);
+
+    const wsItems = ['Initiatives', 'Projects', 'Views', 'Releases', 'Teams'];
+    for (let i = 0; i < wsItems.length; i++) {
+      bctx.fillStyle = 'rgba(186, 190, 200, 0.62)';
+      bctx.font = '500 26px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      bctx.fillText('◦   ' + wsItems[i], x0 + 52, y0 + 544 + i * 64);
+    }
+
+    // Main Right Content Pane: "Reviews" Feed
+    const mx = x0 + sbW;
+    const mw = ww - sbW;
+
+    // Top Pane Bar
+    bctx.fillStyle = '#0A0A0C';
+    bctx.fillRect(mx, y0, mw, wh);
+    bctx.fillStyle = '#F4F4F5';
+    bctx.font = '600 30px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+    bctx.fillText('Reviews', mx + 56, y0 + 62);
+
+    // Filter tabs: "For me" | "Created"
+    rrPath(bctx, mx + 56, y0 + 112, 128, 44, 10);
+    bctx.fillStyle = 'rgba(255,255,255,0.10)'; bctx.fill();
+    bctx.fillStyle = '#FFFFFF';
+    bctx.font = '600 21px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+    bctx.fillText('For me', mx + 84, y0 + 135);
+    bctx.fillStyle = 'rgba(164,168,178,0.65)';
+    bctx.fillText('Created', mx + 216, y0 + 135);
+
+    bctx.strokeStyle = 'rgba(255,255,255,0.07)';
+    bctx.beginPath(); bctx.moveTo(mx, y0 + 184); bctx.lineTo(mx + mw, y0 + 184); bctx.stroke();
+
+    // High-density authentic Linear Review Rows cascading in crisply!
+    const rows = [
+      { id: 'ENG-9833', title: 'Refactor notification router and delivery batching', status: 'Ready for review', col: '#22C55E', diff: '+148  −32', time: '2m' },
+      { id: 'MOB-9124', title: 'Centralize OAuth session verification across edge nodes', status: 'Ready for review', col: '#22C55E', diff: '+94   −18', time: '11m' },
+      { id: 'API-3587', title: 'Remove duplicate TLS verification fallback in worker', status: 'Changes requested', col: '#EF4444', diff: '+22   −67', time: '28m' },
+      { id: 'APP-1843', title: 'Add authenticated graph delta stream endpoint', status: 'Checks passed', col: '#22C55E', diff: '+312  −41', time: '1h' },
+      { id: 'GPU-8812', title: 'Implement 16-tap optical Vogel bokeh depth-of-field', status: 'Approved', col: '#22C55E', diff: '+205  −14', time: '2h' },
+      { id: 'COR-7742', title: 'Optimize zero-copy sync queue compaction loop', status: 'Approved', col: '#22C55E', diff: '+86   −120', time: '3h' },
+      { id: 'SDK-6014', title: 'Migrate release pipeline manifest to strict schema v2', status: 'Ready for review', col: '#22C55E', diff: '+64   −12', time: '4h' }
+    ];
+
+    for (let i = 0; i < rows.length; i++) {
+      const rw = rows[i];
+      const rIn = smoothstep(13.15 + i * 0.16, 13.55 + i * 0.16, t);
+      if (rIn <= 0.01) continue;
+      const ry = y0 + 244 + i * 136;
+
+      bctx.save();
+      bctx.globalAlpha = rIn;
+      // Row subtle hover highlight on Row 0 & Row 1
+      if (i === 0) {
+        bctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+        bctx.fillRect(mx, ry - 48, mw, 134);
+      }
+
+      // Row divider
+      bctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+      bctx.beginPath(); bctx.moveTo(mx + 44, ry + 86); bctx.lineTo(mx + mw - 44, ry + 86); bctx.stroke();
+
+      // Issue ID + Title
+      bctx.fillStyle = 'rgba(148, 152, 164, 0.72)';
+      bctx.font = '500 21px "SF Mono", "Menlo", monospace';
+      bctx.fillText(rw.id, mx + 56, ry - 6);
+
+      bctx.fillStyle = '#F2F3F5';
+      bctx.font = '500 28px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      bctx.fillText(rw.title, mx + 204, ry - 6);
+
+      // Microscopic status dot + status text (exact Linear restraint!)
+      bctx.fillStyle = rw.col;
+      bctx.beginPath(); bctx.arc(mx + 62, ry + 36, 6, 0, Math.PI * 2); bctx.fill();
+      bctx.fillStyle = 'rgba(182, 186, 196, 0.74)';
+      bctx.font = '500 21px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      bctx.fillText(rw.status, mx + 82, ry + 37);
+
+      // Diff stats & timestamp on far right
+      bctx.textAlign = 'right';
+      bctx.fillStyle = '#4ADE80';
+      bctx.font = '500 21px "SF Mono", "Menlo", monospace';
+      bctx.fillText(rw.diff.split('  ')[0], mx + mw - 180, ry + 14);
+      bctx.fillStyle = '#F87171';
+      bctx.fillText(rw.diff.trim().split(/\s+/)[1], mx + mw - 96, ry + 14);
+      bctx.fillStyle = 'rgba(148, 152, 164, 0.56)';
+      bctx.fillText(rw.time, mx + mw - 44, ry + 14);
+      bctx.textAlign = 'left';
+
+      bctx.restore();
+    }
+
+    bctx.restore();
+  }
+
+  // =========================================================================
+  // ACT 2 (5.2 - 7.2s) & ACT 5 (17.8 - 22.0s): Stark Monochrome Cinema Intertitle & Finale
+  // =========================================================================
+  function renderFlatOverlay(t) {
+    fctx.clearRect(0, 0, W, H);
+
+    // ACT 2: "PLAN AND TRACK RELEASES" (pure pitch black breath — exact homage to releases_30s_2.jpg!)
+    if (t >= 5.10 && t <= 7.30) {
+      const op = smoothstep(5.25, 5.75, t) * (1 - smoothstep(6.75, 7.20, t));
+      if (op > 0.005) {
+        fctx.save();
+        fctx.globalAlpha = op;
+        fctx.textAlign = 'center';
+        fctx.textBaseline = 'middle';
+        fctx.fillStyle = '#EDEDEF';
+        fctx.font = '500 44px "SF Mono", "Menlo", -apple-system, sans-serif';
+        const spacingText = 'PLAN AND TRACK RELEASES';
+        // Slight imperceptible scale push-in 0.985 -> 1.015
+        const sc = lerp(0.985, 1.015, clamp01((t - 5.2) / 2.0));
+        fctx.translate(W * 0.5, H * 0.5);
+        fctx.scale(sc, sc);
+        fctx.fillText(spacingText, 0, 0);
+        fctx.restore();
+      }
+    }
+
+    // ACT 5 (17.8 - 22.0s): Pure Monochrome Orbital Halo + Linear Emblem Lockup (launch_27s_1.jpg)
+    if (t >= 17.80) {
+      const lt = t - 17.80;
+      const op = smoothstep(17.85, 18.45, t) * (1 - smoothstep(21.55, 21.98, t));
+      if (op > 0.005) {
+        fctx.save();
+        fctx.globalAlpha = op;
+        const cx = W * 0.5, cy = H * 0.46;
+
+        // Whisper-thin platinum orbital ring tracing cleanly around center
+        const arcP = easeOutQuint(clamp01(lt / 1.45));
+        fctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+        fctx.lineWidth = 1.4;
+        fctx.beginPath();
+        fctx.arc(cx, cy, 178, -Math.PI * 0.65, -Math.PI * 0.65 + Math.PI * 1.65 * arcP);
+        fctx.stroke();
+
+        // Pure crisp white Linear mark + "Linear" horizontal lockup (exact launch_27s_1.jpg Row 2 Col 1!)
+        const sc = lerp(0.92, 1.0, easeOutQuint(clamp01(lt / 1.0)));
+        fctx.save();
+        fctx.translate(cx, cy);
+        fctx.scale(sc, sc);
+
+        // Soft volumetric monochrome studio glow behind mark
+        const g = fctx.createRadialGradient(-92, 0, 6, -92, 0, 120);
+        g.addColorStop(0.0, 'rgba(255, 255, 255, 0.26)');
+        g.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+        fctx.fillStyle = g;
+        fctx.beginPath(); fctx.arc(-92, 0, 120, 0, Math.PI * 2); fctx.fill();
+
+        drawLinearMark(fctx, -108, 0, 74, '#FFFFFF');
+
+        fctx.textAlign = 'left';
+        fctx.textBaseline = 'middle';
+        fctx.fillStyle = '#FFFFFF';
+        fctx.font = '600 72px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif';
+        fctx.fillText('Linear', -52, 4);
+        fctx.restore();
+
+        // Tracked subtle sub-line below
+        const subOp = smoothstep(18.60, 19.30, t);
+        fctx.globalAlpha = op * subOp;
+        fctx.textAlign = 'center';
+        fctx.fillStyle = 'rgba(182, 184, 192, 0.58)';
+        fctx.font = '500 17px "SF Mono", "Menlo", monospace';
+        fctx.fillText('PLAN  ·  BUILD  ·  SHIP', cx, cy + 126);
+        fctx.restore();
+      }
+    }
+  }
+
+  // =========================================================================
+  // WebGL2 Real 3D Ray-Plane Projection + Physical 16-Tap Vogel Bokeh DOF Shader
+  // =========================================================================
+  const canvas = document.getElementById('gl-canvas');
+  const gl = canvas.getContext('webgl2', {
+    alpha: false, antialias: false, depth: false, stencil: false,
+    powerPreference: 'high-performance', preserveDrawingBuffer: true
+  });
+
+  const VERT_SRC = `#version 300 es
+precision highp float;
+in vec2 aPos;
+out vec2 vUv;
+void main() {
+  vUv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5);
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`;
+
+  const FRAG_SRC = `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform sampler2D u_boardTex;
+uniform sampler2D u_flatTex;
+uniform vec2 u_res;
+uniform float u_time;
+uniform float u_frame;
+uniform vec3 u_camPos;   // 3D camera position
+uniform vec3 u_rot;      // Euler pitch(X), yaw(Y), roll(Z) of board plane
+uniform vec4 u_dof;      // (focusZ, apertureStrength, boardAlpha, fadeBlack)
+uniform vec2 u_lightPos; // overhead studio gallery spotlight position on board UV
+
+float hash21(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+mat3 rotX(float a) { float c=cos(a), s=sin(a); return mat3(1,0,0, 0,c,-s, 0,s,c); }
+mat3 rotY(float a) { float c=cos(a), s=sin(a); return mat3(c,0,s, 0,1,0, -s,0,c); }
+mat3 rotZ(float a) { float c=cos(a), s=sin(a); return mat3(c,-s,0, s,c,0, 0,0,1); }
+
+// True physical 16-tap Vogel Spiral Disk Bokeh sampling on board UV!
+vec3 sampleBokeh(vec2 buv, float cocPx) {
+  if (cocPx <= 0.35) {
+    return texture(u_boardTex, buv).rgb;
+  }
+  vec2 px = vec2(cocPx / 2560.0, cocPx / 1440.0);
+  vec3 sum = vec3(0.0);
+  float totalW = 0.0;
+  for (int i = 0; i < 16; i++) {
+    float fi = float(i);
+    float r = sqrt((fi + 0.5) / 16.0);
+    float theta = fi * 2.39996323; // Golden angle
+    vec2 off = vec2(cos(theta), sin(theta)) * r * px;
+    vec2 suv = clamp(buv + off, 0.001, 0.999);
+    vec3 c = texture(u_boardTex, suv).rgb;
+    // Slight highlight weight for creamy specular cinema bokeh
+    float w = 1.0 + 0.35 * dot(c, vec3(0.3, 0.5, 0.2));
+    sum += c * w;
+    totalW += w;
+  }
+  return sum / totalW;
+}
+
+void main() {
+  vec2 uv = vUv;
+  float aspect = u_res.x / u_res.y;
+  vec2 ndc = (uv - 0.5) * vec2(aspect, -1.0); // Y up
+
+  // Pure achromatic pitch obsidian void (#030304) with whisper-soft monochrome studio atmosphere
+  vec3 col = vec3(0.011, 0.011, 0.013);
+  float studioHaze = exp(-dot(ndc * vec2(0.7, 1.0), ndc * vec2(0.7, 1.0)) * 1.4);
+  col += vec3(0.022, 0.022, 0.025) * studioHaze;
+
+  float boardAlpha = u_dof.z;
+  if (boardAlpha > 0.002) {
+    // 3D Pinhole Camera Ray (focal length 1.35)
+    vec3 ro = u_camPos;
+    vec3 rd = normalize(vec3(ndc.x, ndc.y, -1.35));
+
+    // Transform ray into board's local coordinate frame (plane at local z = 0)
+    mat3 invR = transpose(rotZ(u_rot.z) * rotY(u_rot.y) * rotX(u_rot.x));
+    vec3 roL = invR * ro;
+    vec3 rdL = invR * rd;
+
+    if (abs(rdL.z) > 1e-4) {
+      float tHit = -roL.z / rdL.z;
+      if (tHit > 0.05 && tHit < 12.0) {
+        vec3 hitL = roL + rdL * tHit;
+        // Board spans [-aspect, +aspect] x [-1, +1] in local XY
+        vec2 buv = vec2(hitL.x / (aspect * 2.0) + 0.5, 0.5 - hitL.y * 0.5);
+
+        // Smooth antialiased boundary mask around the 3D plane
+        vec2 edge = smoothstep(vec2(0.0), vec2(0.004), buv) * smoothstep(vec2(0.0), vec2(0.004), 1.0 - buv);
+        float planeMask = edge.x * edge.y;
+
+        if (planeMask > 0.001) {
+          // Physical Shallow Depth-of-Field Circle-of-Confusion based on true 3D hit distance tHit!
+          float distFromFocus = abs(tHit - u_dof.x);
+          float cocPx = clamp(distFromFocus * u_dof.y, 0.0, 26.0);
+
+          vec3 texCol = sampleBokeh(clamp(buv, 0.001, 0.999), cocPx);
+
+          // Cold gallery overhead strip-light specular sheen grazing across matte obsidian surface!
+          vec2 dL = (buv - u_lightPos) * vec2(1.4, 2.2);
+          float spot = exp(-dot(dL, dL) * 2.4);
+          texCol += vec3(0.065, 0.067, 0.074) * spot;
+
+          // Subtle depth falloff so far corners melt gracefully into pitch studio darkness (exact releases_30s feel!)
+          float depthAtten = exp(-max(tHit - u_dof.x - 0.18, 0.0) * 1.15);
+          texCol *= mix(0.28, 1.0, depthAtten);
+
+          col = mix(col, texCol, planeMask * boardAlpha);
+        }
+      }
+    }
+  }
+
+  // Composite crisp screen-space flat overlay (Act 2 intertitle & Act 5 Linear Finale)
+  vec4 flatS = texture(u_flatTex, uv);
+  col = mix(col, flatS.rgb, flatS.a);
+
+  // Authentic fine 35mm monochrome micro-grain (eliminates banding in dark obsidian gradients!)
+  float grain = (hash21(gl_FragCoord.xy + vec2(u_frame * 1.73, u_frame * 3.17)) - 0.5) * 0.018;
+  col += grain;
+
+  // Clean optical vignette & open/close fade
+  vec2 vigUv = (uv - 0.5) * vec2(1.08, 1.18);
+  col *= clamp(1.0 - dot(vigUv, vigUv) * 0.34, 0.56, 1.0);
+  col *= (1.0 - u_dof.w);
+
+  fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`;
+
+  function compile(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+    return sh;
+  }
+
+  let prog = null, boardTex = null, flatTex = null;
+  const U = {};
+  if (gl) {
+    try {
+      const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
+      const fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+      prog = gl.createProgram();
+      gl.attachShader(prog, vs); gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+      gl.useProgram(prog);
+
+      const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+      const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(prog, 'aPos');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+      function mkTex(unit) {
+        const tex = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        return tex;
+      }
+      boardTex = mkTex(0); flatTex = mkTex(1);
+      ['u_boardTex','u_flatTex','u_res','u_time','u_frame','u_camPos','u_rot','u_dof','u_lightPos'].forEach(k => {
+        U[k] = gl.getUniformLocation(prog, k);
+      });
+      gl.uniform1i(U.u_boardTex, 0);
+      gl.uniform1i(U.u_flatTex, 1);
+      gl.viewport(0, 0, W, H);
+    } catch (e) {
+      console.error('WebGL2 init error:', e);
+      prog = null;
+    }
+  }
+
+  const scrubber = document.getElementById('scrubber');
+  const hudReadout = document.getElementById('hud-readout');
+  let curFrame = 0;
+
+  window.setFrame = function setFrame(f) {
+    const frame = Math.max(0, Math.min(TOTAL_FRAMES - 1, Math.round(Number(f) || 0)));
+    curFrame = frame;
+    const t = frame / FPS;
+
+    renderFlatOverlay(t);
+
+    let camPos = [0, 0, 2.2];
+    let rot = [0, 0, 0];
+    let focusZ = 2.0;
+    let aperture = 18.0;
+    let boardAlpha = 0.0;
+    let lightPos = [0.5, 0.3];
+
+    const openFade = 1.0 - smootherstep(0.0, 0.35, t);
+    const closeFade = smootherstep(21.58, 21.98, t);
+    const fadeBlack = Math.max(openFade, closeFade);
+
+    if (t < 5.20) {
+      // ACT 1: Extreme Macro Shallow-DOF Skim -> Pull-back Reveal of Converging Release Delta!
+      renderAct1Board(t);
+      const p = easeInOutCubic(clamp01(t / 5.0));
+      // Starts zoomed right into the glowing silver tributaries (releases_30s_1.jpg Row 1-2), then pulls back to wide tilted slab (Row 3)!
+      camPos = [lerp(-0.42, 0.04, p), lerp(-0.08, -0.02, p), lerp(1.22, 2.38, p)];
+      rot = [lerp(0.84, 0.62, p), lerp(-0.34, -0.04, p), lerp(0.18, 0.02, p)];
+      focusZ = lerp(1.26, 2.35, p);
+      aperture = lerp(34.0, 14.0, p);
+      boardAlpha = smoothstep(0.0, 0.45, t) * (1 - smoothstep(4.80, 5.18, t));
+      lightPos = [lerp(0.28, 0.85, p), 0.48];
+
+    } else if (t < 7.20) {
+      // ACT 2: Pure Pitch Black Monochrome Intertitle ("PLAN AND TRACK RELEASES")
+      boardAlpha = 0.0;
+
+    } else if (t < 12.40) {
+      // ACT 3: Three Angled Monolithic Obsidian Release Slabs (releases_30s_2.jpg Row 2-3!)
+      renderAct3Board(t);
+      const p = smootherstep(7.20, 12.30, t);
+      camPos = [lerp(-0.18, 0.14, p), lerp(-0.04, 0.02, p), lerp(2.05, 1.72, p)];
+      rot = [lerp(0.42, 0.50, p), lerp(-0.22, -0.14, p), lerp(-0.20, -0.14, p)];
+      focusZ = lerp(2.02, 1.72, p);
+      aperture = 20.0;
+      boardAlpha = smoothstep(7.20, 7.65, t) * (1 - smoothstep(11.95, 12.38, t));
+      lightPos = [lerp(0.32, 0.72, p), 0.34];
+
+    } else if (t < 17.80) {
+      // ACT 4: Extreme Tilted Macro Linear macOS Reviews Window (diffs_52s_1.jpg!)
+      renderAct4Board(t);
+      const p = smootherstep(12.40, 17.65, t);
+      // Starts tight on macOS traffic lights + Linear sidebar -> glides across "Reviews" selection -> sweeps down live diff rows!
+      camPos = [lerp(-0.88, 0.14, p), lerp(0.30, -0.08, p), lerp(1.36, 1.56, p)];
+      rot = [lerp(0.56, 0.56, p), lerp(-0.26, -0.22, p), lerp(-0.22, -0.28, p)];
+      focusZ = lerp(1.36, 1.55, p);
+      aperture = 26.0;
+      boardAlpha = smoothstep(12.40, 12.82, t) * (1 - smoothstep(17.35, 17.78, t));
+      lightPos = [lerp(0.22, 0.68, p), lerp(0.25, 0.55, p)];
+
+    } else {
+      // ACT 5: Pure Monochrome Orbital Halo + Linear Finale
+      boardAlpha = 0.0;
+    }
+
+    if (gl && prog) {
+      gl.useProgram(prog);
+      if (boardAlpha > 0.002) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, boardTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, boardCanvas);
+      }
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, flatTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, flatCanvas);
+
+      gl.uniform2f(U.u_res, W, H);
+      gl.uniform1f(U.u_time, t);
+      gl.uniform1f(U.u_frame, frame);
+      gl.uniform3f(U.u_camPos, camPos[0], camPos[1], camPos[2]);
+      gl.uniform3f(U.u_rot, rot[0], rot[1], rot[2]);
+      gl.uniform4f(U.u_dof, focusZ, aperture, boardAlpha, fadeBlack);
+      gl.uniform2f(U.u_lightPos, lightPos[0], lightPos[1]);
+
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.flush();
+    }
+
+    if (!IS_CAPTURE) {
+      scrubber.value = String(frame);
+      hudReadout.textContent = 'f' + String(frame).padStart(4, '0') + ' / ' + t.toFixed(2).padStart(5, '0') + 's';
+    }
+  };
+
+  window.setFrame(0);
+
+  if (!IS_CAPTURE) {
+    let playing = true, lastTs = performance.now(), acc = 0;
+    const btn = document.getElementById('btn-play');
+    btn.addEventListener('click', () => {
+      playing = !playing; btn.textContent = playing ? 'Pause' : 'Play'; lastTs = performance.now();
+    });
+    scrubber.addEventListener('input', () => {
+      playing = false; btn.textContent = 'Play'; window.setFrame(parseInt(scrubber.value, 10));
+    });
+    function loop(now) {
+      if (playing) {
+        acc += (now - lastTs) / 1000; lastTs = now;
+        const step = 1 / FPS;
+        if (acc >= step) {
+          const adv = Math.floor(acc / step); acc -= adv * step;
+          window.setFrame((curFrame + adv) % TOTAL_FRAMES);
+        }
+      } else { lastTs = now; }
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  }
+})();
+</script>
+</body>
+</html>

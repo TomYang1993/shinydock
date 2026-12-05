@@ -1,0 +1,906 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Ramp — Modern Luxury Fintech & Mechanical Split-Flap Launch Film (1080p60)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #FDFDFC; }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  'use strict';
+  const W = 1920, H = 1080, FPS = 60;
+  const TOTAL_FRAMES = 2400; // 40.00s @ 60fps exact
+
+  const stage = document.createElement('canvas');
+  stage.width = W; stage.height = H;
+  const ctx = stage.getContext('2d', { alpha: false });
+
+  // =========================================================================
+  // WEBGL2 LUXURY ARCHITECTURAL STUDIO COMPOSITOR
+  // Grazing diagonal studio strip-light sheen on dark carbon/metal frames +
+  // crisp archival paper micro-grain (zero blur on typography & Solari tiles!)
+  // =========================================================================
+  const glCanvas = document.getElementById('gl');
+  const gl = glCanvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
+
+  const vsSrc = `#version 300 es
+  in vec2 a_pos;
+  out vec2 v_uv;
+  void main() {
+    v_uv = a_pos * 0.5 + 0.5;
+    v_uv.y = 1.0 - v_uv.y;
+    gl_Position = vec4(a_pos, 0.0, 1.0);
+  }`;
+
+  const fsSrc = `#version 300 es
+  precision highp float;
+  in vec2 v_uv;
+  out vec4 outColor;
+  uniform sampler2D u_tex;
+  uniform float u_time;
+  uniform float u_dark;
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  void main() {
+    vec3 col = texture(u_tex, v_uv).rgb;
+
+    // Subtle overhead architectural strip-light sheen on darkroom shots
+    if (u_dark > 0.5) {
+      float sx = v_uv.x - (0.5 + 0.22 * sin(u_time * 0.45));
+      float sheen = exp(-pow((v_uv.y - 0.14) * 2.5, 2.0)) * exp(-pow(sx * 1.35, 2.0));
+      col += vec3(0.026, 0.027, 0.024) * sheen;
+    }
+
+    // Gentle gallery vignette
+    vec2 d = v_uv - 0.5;
+    col *= 1.0 - dot(d, d) * (u_dark > 0.5 ? 0.26 : 0.07);
+
+    // Fine 35mm architectural grain (zero 8-bit gradient banding)
+    float g = (hash12(gl_FragCoord.xy + floor(u_time * 24.0) * 19.3) - 0.5) * 0.011;
+    col += g;
+
+    outColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const quad = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a_pos');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  const uTime = gl.getUniformLocation(prog, 'u_time');
+  const uDark = gl.getUniformLocation(prog, 'u_dark');
+
+  // =========================================================================
+  // AUTHENTIC RAMP VISUAL DESIGN SYSTEM TOKENS
+  // =========================================================================
+  const SANS = '"SF Pro Display", "Helvetica Neue", "Inter", -apple-system, sans-serif';
+  const MONO = '"JetBrains Mono", "SF Mono", Menlo, monospace';
+
+  const C_WHITE  = '#FDFDFC'; // Near-clinical warm alabaster
+  const C_STONE  = '#F4F2F0'; // Warm architectural limestone
+  const C_LINE   = '#E4E0DB'; // Crisp structural hairline
+  const C_CARBON = '#141413'; // Deep anodized carbon black
+  const C_INK    = '#1A1919'; // Primary display ink
+  const C_MUTED  = '#7A7772'; // 55-60% secondary clause ink
+  const C_SOLAR  = '#E4F222'; // Signature Ramp Solar Chartreuse (strict focal restraint!)
+  const C_GREEN  = '#15803D';
+  const C_RED    = '#DC2626';
+
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const easeOutExpo = t => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * clamp(t, 0, 1)));
+  const easeOutCubic = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+  const easeInOutCubic = t => { t = clamp(t, 0, 1); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+  const easeOutBack = t => { t = clamp(t, 0, 1); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+
+  function roundRect(x, y, w, h, r) {
+    const rr = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+  function resetShadow() { ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0; }
+
+  // =========================================================================
+  // AUTHENTIC RAMP ASCENDING CURVED-ARROW MARK (Clean Geometric Silhouette)
+  // =========================================================================
+  function drawRampMark(cx, cy, size, col = C_INK) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    const s = size * 0.5;
+    ctx.fillStyle = col;
+    // Signature Ramp sweeping ascending arc-wedge rising cleanly bottom-left -> top-right!
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.85, s * 0.72);
+    ctx.quadraticCurveTo(s * 0.25, s * 0.62, s * 0.78, -s * 0.78);
+    ctx.lineTo(s * 0.86, s * 0.72);
+    ctx.closePath();
+    ctx.fill();
+    // Crisp cutaway notch inside the ramp curve for iconic architectural silhouette
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.85, s * 0.72);
+    ctx.quadraticCurveTo(s * 0.08, s * 0.40, s * 0.55, -s * 0.78);
+    ctx.lineTo(s * 0.86, -s * 0.78);
+    ctx.lineTo(s * 0.86, s * 0.72);
+    ctx.closePath();
+    ctx.restore();
+  }
+
+  function drawRampWordmark(cx, cy, fontSize, darkBg = false, showSolarArrow = false) {
+    ctx.save();
+    ctx.font = `600 ${fontSize}px ${SANS}`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const w = ctx.measureText('ramp').width;
+    const markSz = fontSize * 0.62;
+    const gap = fontSize * 0.16;
+    const total = w + gap + markSz;
+    const x0 = cx - total * 0.5;
+    ctx.fillStyle = darkBg ? '#FFFFFF' : C_INK;
+    ctx.fillText('ramp', x0, cy);
+    drawRampMark(x0 + w + gap + markSz * 0.5, cy - fontSize * 0.03, markSz, showSolarArrow ? C_SOLAR : (darkBg ? '#FFFFFF' : C_INK));
+    ctx.restore();
+  }
+
+  function drawClickRipple(x, y, age, col = C_INK) {
+    if (age < 0 || age > 0.42) return;
+    const u = age / 0.42;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, lerp(6, 44, easeOutCubic(u)), 0, Math.PI * 2);
+    ctx.strokeStyle = col; ctx.lineWidth = lerp(3.0, 0.8, u);
+    ctx.globalAlpha = 1 - u; ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawPointer(x, y, dip = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    const sc = 1 - dip * 0.14; ctx.scale(sc, sc);
+    ctx.shadowColor = 'rgba(0,0,0,0.30)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(0, 30); ctx.lineTo(8, 22.5); ctx.lineTo(14, 34);
+    ctx.lineTo(18.5, 31.5); ctx.lineTo(12.5, 20.5); ctx.lineTo(22.5, 20.5); ctx.closePath();
+    ctx.fillStyle = '#141413'; ctx.fill();
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.stroke();
+    resetShadow();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // HERO ENGINE A: TRUE 3D HINGED MECHANICAL SPLIT-FLAP TILE (SOLARI BOARD!)
+  // =========================================================================
+  const FLAP_ALPHABET = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789$.,%+✓-';
+
+  function drawFlapHalf(x, y, w, h, ch, isTop, tileBg, textCol, shade = 1.0) {
+    ctx.save();
+    const halfH = h * 0.5;
+    if (isTop) {
+      ctx.beginPath(); ctx.rect(x, y, w, halfH - 1.2); ctx.clip();
+    } else {
+      ctx.beginPath(); ctx.rect(x, y + halfH + 1.2, w, halfH - 1.2); ctx.clip();
+    }
+    roundRect(x, y, w, h, Math.max(5, w * 0.10));
+    ctx.fillStyle = tileBg; ctx.fill();
+
+    // Subtle brushed top/bottom lighting contrast
+    if (isTop) {
+      ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fillRect(x, y, w, halfH);
+    } else {
+      ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(x, y + halfH, w, halfH);
+    }
+
+    // Crisp glyph centered across full tile height
+    ctx.fillStyle = textCol;
+    ctx.font = `700 ${Math.round(h * 0.64)}px ${MONO}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(ch, x + w * 0.5, y + h * 0.53);
+
+    // Dynamic perspective shading overlay during physical flip!
+    if (shade < 0.99) {
+      ctx.fillStyle = `rgba(0,0,0,${clamp(1 - shade, 0, 0.72)})`;
+      ctx.fillRect(x, y, w, h);
+    }
+    ctx.restore();
+  }
+
+  function drawSplitFlapTile(x, y, w, h, prevCh, nextCh, flipU, accent = 'dark') {
+    const bg  = accent === 'solar' ? C_SOLAR : (accent === 'green' ? '#14532D' : '#1E1E1C');
+    const txt = accent === 'solar' ? '#141413' : (accent === 'green' ? '#86EFAC' : '#F8F8F5');
+
+    // Recessed housing slot shadow
+    roundRect(x - 1, y - 1, w + 2, h + 2, Math.max(6, w * 0.11));
+    ctx.fillStyle = '#0B0B0A'; ctx.fill();
+
+    // Static background top (nextCh) and static background bottom (prevCh)
+    drawFlapHalf(x, y, w, h, nextCh, true, bg, txt, 1.0);
+    drawFlapHalf(x, y, w, h, prevCh, false, bg, txt, 1.0);
+
+    // Physically rotating mid-air hinge flap!
+    const u = clamp(flipU, 0, 1);
+    if (u < 0.5) {
+      const sy = Math.cos(u * Math.PI); // 1 -> 0
+      ctx.save();
+      ctx.translate(0, y + h * 0.5);
+      ctx.scale(1, Math.max(0.01, sy));
+      ctx.translate(0, -(y + h * 0.5));
+      drawFlapHalf(x, y, w, h, prevCh, true, bg, txt, 0.55 + 0.45 * sy);
+      ctx.restore();
+    } else {
+      const sy = -Math.cos(u * Math.PI); // 0 -> 1
+      // Drop shadow cast onto lower flap
+      ctx.fillStyle = `rgba(0,0,0,${(1 - sy) * 0.45})`;
+      ctx.fillRect(x, y + h * 0.5, w, h * 0.5 * (1 - sy * 0.6));
+      ctx.save();
+      ctx.translate(0, y + h * 0.5);
+      ctx.scale(1, Math.max(0.01, sy));
+      ctx.translate(0, -(y + h * 0.5));
+      drawFlapHalf(x, y, w, h, nextCh, false, bg, txt, 0.65 + 0.35 * sy);
+      ctx.restore();
+    }
+
+    // Center mechanical split-hinge slot + miniature machined aluminum pins
+    ctx.fillStyle = '#090908'; ctx.fillRect(x, y + h * 0.5 - 1.3, w, 2.6);
+    ctx.fillStyle = '#4A4A46';
+    ctx.fillRect(x + 3, y + h * 0.5 - 4, 3, 8);
+    ctx.fillRect(x + w - 6, y + h * 0.5 - 4, 3, 8);
+  }
+
+  // Animate an entire string row of mechanical split-flap tiles flipping cleanly from src -> dst!
+  function drawSplitFlapRow(x0, y0, tileW, tileH, gap, cols, srcStr, dstStr, progress, rowIdx = 0, solarCols = []) {
+    const s = srcStr.padEnd(cols, ' ').slice(0, cols);
+    const d = dstStr.padEnd(cols, ' ').slice(0, cols);
+    for (let c = 0; c < cols; c++) {
+      const tx = x0 + c * (tileW + gap);
+      const colDelay = c * 0.042 + rowIdx * 0.08;
+      const localP = clamp((progress - colDelay) / 0.52, 0, 1);
+      const isSolar = solarCols.includes(c);
+      const acc = isSolar ? 'solar' : 'dark';
+
+      if (localP <= 0) {
+        drawSplitFlapTile(tx, y0, tileW, tileH, s[c], s[c], 1.0, acc);
+      } else if (localP >= 1) {
+        drawSplitFlapTile(tx, y0, tileW, tileH, d[c], d[c], 1.0, acc);
+      } else {
+        // 4 rapid mechanical steps cycling through FLAP_ALPHABET before locking onto d[c]!
+        const steps = 4;
+        const f = localP * steps;
+        const stepIdx = Math.floor(f);
+        const stepU = f - stepIdx;
+        const pick = (k) => {
+          if (k <= 0) return s[c];
+          if (k >= steps) return d[c];
+          const idx = (c * 7 + rowIdx * 13 + k * 5) % (FLAP_ALPHABET.length - 4);
+          return FLAP_ALPHABET[idx + 1];
+        };
+        drawSplitFlapTile(tx, y0, tileW, tileH, pick(stepIdx), pick(stepIdx + 1), stepU, acc);
+      }
+    }
+  }
+
+  // =========================================================================
+  // HERO ENGINE B: PHYSICAL ANODIZED MATTE-BLACK METAL RAMP CORPORATE CARD
+  // =========================================================================
+  function drawRampMetalCard(cx, cy, w, h, tiltRad, sheenPos) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(tiltRad);
+
+    // Sculpted physical drop shadow
+    ctx.shadowColor = 'rgba(0,0,0,0.34)'; ctx.shadowBlur = 64; ctx.shadowOffsetY = 34;
+    roundRect(-w * 0.5, -h * 0.5, w, h, 26);
+    const baseGrad = ctx.createLinearGradient(-w * 0.5, -h * 0.5, w * 0.5, h * 0.5);
+    baseGrad.addColorStop(0, '#222220');
+    baseGrad.addColorStop(0.5, '#151514');
+    baseGrad.addColorStop(1, '#0E0E0D');
+    ctx.fillStyle = baseGrad; ctx.fill();
+    resetShadow();
+
+    ctx.save();
+    roundRect(-w * 0.5, -h * 0.5, w, h, 26); ctx.clip();
+
+    // Subtle horizontal brushed-anodized titanium lines
+    ctx.strokeStyle = 'rgba(255,255,255,0.025)'; ctx.lineWidth = 1;
+    for (let y = -h * 0.5; y < h * 0.5; y += 3) {
+      ctx.beginPath(); ctx.moveTo(-w * 0.5, y); ctx.lineTo(w * 0.5, y); ctx.stroke();
+    }
+
+    // Grazing overhead architectural studio specular strip sweeping across the metal!
+    const sx = lerp(-w * 0.85, w * 0.85, sheenPos);
+    const sheen = ctx.createLinearGradient(sx - 180, -h * 0.5, sx + 180, h * 0.5);
+    sheen.addColorStop(0, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.5, 'rgba(255,255,255,0.13)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sheen; ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
+
+    // Top-right Laser-Etched Platinum "ramp ↗" wordmark + Solar micro-dot accent!
+    ctx.fillStyle = '#F4F4F0'; ctx.font = `600 44px ${SANS}`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillText('ramp', w * 0.5 - 88, -h * 0.5 + 64);
+    drawRampMark(w * 0.5 - 56, -h * 0.5 + 62, 30, C_SOLAR);
+
+    // Machined Champagne-Platinum EMV Contact Chip (left-center)
+    const chX = -w * 0.5 + 58, chY = -24, chW = 86, chH = 66;
+    const chipG = ctx.createLinearGradient(chX, chY, chX + chW, chY + chH);
+    chipG.addColorStop(0, '#E8E2D4'); chipG.addColorStop(0.5, '#C7BFA9'); chipG.addColorStop(1, '#9E9683');
+    roundRect(chX, chY, chW, chH, 10); ctx.fillStyle = chipG; ctx.fill();
+    ctx.strokeStyle = 'rgba(20,20,19,0.45)'; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(chX + chW * 0.34, chY); ctx.lineTo(chX + chW * 0.34, chY + chH);
+    ctx.moveTo(chX + chW * 0.66, chY); ctx.lineTo(chX + chW * 0.66, chY + chH);
+    ctx.moveTo(chX, chY + chH * 0.5); ctx.lineTo(chX + chW * 0.34, chY + chH * 0.5);
+    ctx.moveTo(chX + chW * 0.66, chY + chH * 0.5); ctx.lineTo(chX + chW, chY + chH * 0.5);
+    ctx.stroke();
+
+    // Subtle laser-engraved bottom metadata
+    ctx.fillStyle = 'rgba(255,255,255,0.68)'; ctx.font = `600 18px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('ACME CORP  ·  CORPORATE', -w * 0.5 + 58, h * 0.5 - 54);
+    ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = `600 16px ${MONO}`; ctx.textAlign = 'right';
+    ctx.fillText('ZERO FEES  ·  1.5% CASHBACK', w * 0.5 - 52, h * 0.5 - 54);
+
+    // Razor diamond-cut metallic bevel rim
+    roundRect(-w * 0.5 + 1, -h * 0.5 + 1, w - 2, h - 2, 25);
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 14-SHOT TIMELINE LOCKED STRICTLY TO 125.7 BPM D-MINOR LOSSLESS WAV
+  // =========================================================================
+  const S1 = 0.00,  S2 = 2.27,  S3 = 6.09,  S4 = 8.01,  S5 = 9.92;
+  const S6 = 13.75, S7 = 17.56, S8 = 21.38, S9 = 25.20, S10 = 29.02;
+  const S11 = 31.88, S12 = 33.80, S13 = 36.60;
+
+  // =========================================================================
+  // SHOT 1 (0.00 - 2.27s): TWO-TONE RAMP PHILOSOPHY ("Time is money. Save both.")
+  // =========================================================================
+  function renderShot1Opening(t) {
+    ctx.fillStyle = C_WHITE; ctx.fillRect(0, 0, W, H);
+    const p1 = easeOutExpo(clamp(t / 0.70, 0, 1));
+    const p2 = easeOutExpo(clamp((t - 0.65) / 0.70, 0, 1));
+
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `500 116px ${SANS}`;
+    ctx.fillStyle = C_INK; ctx.globalAlpha = p1;
+    ctx.fillText('Time is money.', W * 0.5, H * 0.45 + lerp(20, 0, p1));
+
+    ctx.fillStyle = C_MUTED; ctx.globalAlpha = p2;
+    ctx.fillText('Save both.', W * 0.5, H * 0.57 + lerp(20, 0, p2));
+
+    // Tiny restrained Solar #E4F222 Ramp mark resting cleanly below
+    ctx.globalAlpha = p2;
+    roundRect(W * 0.5 - 30, H * 0.70, 60, 60, 14); ctx.fillStyle = C_SOLAR; ctx.fill();
+    drawRampMark(W * 0.5, H * 0.70 + 30, 30, C_INK);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 2 (2.27 - 6.09s — FIRST LIFT): HERO 3-ROW MECHANICAL SOLARI BOARD!
+  // =========================================================================
+  function renderShot2SolariIntro(t) {
+    const lt = t - S2; // 0 -> 3.82s
+    ctx.fillStyle = C_WHITE; ctx.fillRect(0, 0, W, H);
+
+    // Matte anodized aluminum Solari casing centered on warm alabaster
+    const bw = 1520, bh = 540, bx = (W - bw) * 0.5, by = (H - bh) * 0.5;
+    ctx.shadowColor = 'rgba(0,0,0,0.16)'; ctx.shadowBlur = 50; ctx.shadowOffsetY = 24;
+    roundRect(bx, by, bw, bh, 24);
+    ctx.fillStyle = C_CARBON; ctx.fill();
+    resetShadow();
+    roundRect(bx + 2, by + 2, bw - 4, bh - 4, 22);
+    ctx.strokeStyle = '#2E2E2B'; ctx.lineWidth = 2; ctx.stroke();
+
+    // Header bezel plaque
+    ctx.fillStyle = '#8A8882'; ctx.font = `700 15px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('RAMP FINANCIAL OPERATIONS  ·  LIVE BOARD', bx + 44, by + 44);
+    ctx.fillStyle = C_SOLAR; ctx.textAlign = 'right';
+    ctx.fillText('●  AUTONOMOUS', bx + bw - 44, by + 44);
+
+    // 3 Rows of 14 mechanical Solari split-flap tiles flipping cleanly!
+    const cols = 14, tw = 92, th = 122, gap = 10;
+    const rowW = cols * tw + (cols - 1) * gap;
+    const rx = (W - rowW) * 0.5;
+    const p1 = clamp(lt / 2.25, 0, 1.4);
+    drawSplitFlapRow(rx, by + 84,  tw, th, gap, cols, 'MANUAL FINANCE', 'TIME IS MONEY↗', p1, 0, [13]);
+    drawSplitFlapRow(rx, by + 226, tw, th, gap, cols, 'SLOW APPROVALS', 'SAVE BOTH    ✓', p1, 1, [13]);
+    drawSplitFlapRow(rx, by + 368, tw, th, gap, cols, '0.05% CHECKING', '4.85% TREASURY', p1, 2, [0,1,2,3,4]);
+
+    ctx.fillStyle = C_MUTED; ctx.font = `600 17px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText('BUILT FOR SPEED  ·  DESIGNED TO SAVE', W * 0.5, by + bh + 64);
+  }
+
+  // =========================================================================
+  // SHOT 3 (6.09 - 8.01s): LEGACY FRICTION -> SOLAR #E4F222 RAZOR WIPE!
+  // =========================================================================
+  function renderShot3FrictionWipe(t) {
+    const lt = t - S3; // 0 -> 1.92s
+    ctx.fillStyle = C_STONE; ctx.fillRect(0, 0, W, H);
+
+    const wipeP = easeInOutCubic(clamp((lt - 1.38) / 0.44, 0, 1));
+    const wipeX = lerp(-120, W + 120, wipeP);
+
+    // Left of wipe: clean new alabaster surface
+    if (wipeP > 0.001) {
+      ctx.fillStyle = C_WHITE; ctx.fillRect(0, 0, Math.max(0, wipeX), H);
+    }
+
+    // Right of wipe: legacy manual finance friction blockers!
+    ctx.save();
+    ctx.beginPath(); ctx.rect(Math.max(0, wipeX), 0, W, H); ctx.clip();
+    ctx.fillStyle = C_MUTED; ctx.font = `600 22px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('LEGACY CORPORATE FINANCE', W * 0.5, 190);
+
+    const rows = [
+      ['742',     'Missing employee receipts awaiting email chase'],
+      ['11 DAYS', 'Manual spreadsheet reconciliation every month-end'],
+      ['$48,200', 'Unnoticed duplicate SaaS renewals billed silently'],
+      ['0.05%',   'Idle operating cash losing yield every single day']
+    ];
+    for (let i = 0; i < 4; i++) {
+      const ry = 290 + i * 142;
+      roundRect(300, ry, 1320, 112, 16);
+      ctx.fillStyle = '#FFFFFF'; ctx.fill();
+      ctx.strokeStyle = '#DFDBD5'; ctx.lineWidth = 1.8; ctx.stroke();
+      roundRect(330, ry + 32, 176, 48, 10); ctx.fillStyle = '#FEE2E2'; ctx.fill();
+      ctx.fillStyle = C_RED; ctx.font = `800 22px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText(rows[i][0], 418, ry + 57);
+      ctx.fillStyle = C_INK; ctx.font = `500 30px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText(rows[i][1], 542, ry + 57);
+    }
+    ctx.restore();
+
+    // High-voltage Ramp Solar #E4F222 vertical wiper blade!
+    if (wipeP > 0.001 && wipeP < 0.999) {
+      ctx.fillStyle = C_SOLAR;
+      ctx.fillRect(wipeX - 18, 0, 36, H);
+    }
+  }
+
+  // =========================================================================
+  // SHOT 4 (8.01 - 9.92s — BREATH DIP -19.4 dB): TWO-TONE INTERSTITIAL!
+  // =========================================================================
+  function renderShot4Interstitial(t) {
+    const lt = t - S4;
+    ctx.fillStyle = C_WHITE; ctx.fillRect(0, 0, W, H);
+    const p = easeOutExpo(clamp(lt / 0.60, 0, 1));
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5 + lerp(24, 0, p));
+    ctx.font = `500 108px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = C_INK;   ctx.fillText('Finance that runs', 0, -58);
+    ctx.fillStyle = C_MUTED; ctx.fillText('itself.', 0, 58);
+    roundRect(-110, 154, 220, 8, 4); ctx.fillStyle = C_SOLAR; ctx.fill();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 5 (9.92 - 13.75s — MAIN GROOVE): LIVE RAMP TREASURY & LEDGER!
+  // =========================================================================
+  function renderShot5Ledger(t) {
+    const lt = t - S5; // 0 -> 3.83s
+    ctx.fillStyle = C_WHITE; ctx.fillRect(0, 0, W, H);
+
+    // Clean clinical Ramp sidebar (#F4F2F0) + 1px hairline
+    const sbW = 280;
+    ctx.fillStyle = C_STONE; ctx.fillRect(0, 0, sbW, H);
+    ctx.fillStyle = C_LINE; ctx.fillRect(sbW, 0, 1.5, H);
+    drawRampWordmark(116, 62, 34, false, false);
+
+    const nav = ['Overview', 'Treasury', 'Corporate Cards', 'Expenses', 'Bill Pay', 'Accounting'];
+    for (let i = 0; i < nav.length; i++) {
+      const ny = 148 + i * 54;
+      if (i === 1) {
+        roundRect(20, ny - 20, sbW - 40, 42, 10); ctx.fillStyle = '#EAE6E1'; ctx.fill();
+      }
+      ctx.fillStyle = i === 1 ? C_INK : C_MUTED;
+      ctx.font = `${i === 1 ? 600 : 500} 19px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(nav[i], 38, ny + 1);
+    }
+
+    // Main Treasury Header + Live Mechanical Split-Flap Balance Strip!
+    const mx = sbW + 76, mw = W - sbW - 152;
+    ctx.fillStyle = C_MUTED; ctx.font = `600 16px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('RAMP TREASURY  ·  OPERATING + HIGH-YIELD', mx, 86);
+
+    // Sleek embedded dark Solari balance bar (13 exact active digits — zero dead blank tiles!)
+    roundRect(mx, 118, mw, 134, 18); ctx.fillStyle = C_CARBON; ctx.fill();
+    drawSplitFlapRow(mx + 28, 138, 62, 94, 7, 13, '$4,798,210.00', '$4,820,910.42', clamp(lt / 1.45, 0, 1.35), 0, []);
+    // Right-side APY badge inside bezel
+    roundRect(mx + mw - 270, 152, 236, 66, 12); ctx.fillStyle = C_SOLAR; ctx.fill();
+    ctx.fillStyle = C_INK; ctx.font = `800 24px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText('4.85% APY ↗', mx + mw - 152, 186);
+
+    // Real-Time Autonomous Transaction Ledger (4 charges auto-matching live!)
+    ctx.fillStyle = C_INK; ctx.font = `600 28px ${SANS}`; ctx.textAlign = 'left';
+    ctx.fillText('Live Autonomous Ledger', mx, 318);
+    ctx.fillStyle = C_MUTED; ctx.font = `600 15px ${MONO}`;
+    ctx.fillText('MERCHANT', mx + 24, 372);
+    ctx.fillText('CATEGORY', mx + 440, 372);
+    ctx.fillText('AMOUNT', mx + 820, 372);
+    ctx.fillText('RECEIPT & POLICY', mx + 1090, 372);
+    ctx.fillStyle = C_LINE; ctx.fillRect(mx, 396, mw, 1.5);
+
+    const txns = [
+      { m: 'Amazon Web Services', cat: 'Cloud Infrastructure', amt: '$14,200.00', at: 1.25 },
+      { m: 'Figma Enterprise',    cat: 'Design Software',      amt: '$4,800.00',  at: 1.70 },
+      { m: 'Delta Air Lines',     cat: 'Executive Travel',     amt: '$1,240.00',  at: 2.15 },
+      { m: 'Linear Pro',          cat: 'Engineering Tools',    amt: '$960.00',    at: 2.60 }
+    ];
+    for (let i = 0; i < 4; i++) {
+      const tx = txns[i], ry = 426 + i * 114;
+      const done = lt >= tx.at;
+      roundRect(mx, ry, mw, 92, 14);
+      ctx.fillStyle = '#FFFFFF'; ctx.fill();
+      ctx.strokeStyle = done ? '#D1FAE5' : C_LINE; ctx.lineWidth = 1.8; ctx.stroke();
+
+      ctx.fillStyle = C_INK; ctx.font = `600 24px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText(tx.m, mx + 26, ry + 47);
+      ctx.fillStyle = C_MUTED; ctx.font = `500 20px ${SANS}`;
+      ctx.fillText(tx.cat, mx + 440, ry + 47);
+      ctx.fillStyle = C_INK; ctx.font = `700 22px ${MONO}`;
+      ctx.fillText(tx.amt, mx + 820, ry + 47);
+
+      roundRect(mx + 1086, ry + 26, 260, 40, 10);
+      ctx.fillStyle = done ? '#DCFCE7' : C_STONE; ctx.fill();
+      ctx.fillStyle = done ? C_GREEN : C_MUTED;
+      ctx.font = `700 15px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText(done ? '✓  AUTO-CODED' : '◌  MATCHING...', mx + 1216, ry + 47);
+    }
+  }
+
+  // =========================================================================
+  // SHOT 6 (13.75 - 17.56s — MID PEAK): RAMP INTELLIGENCE SAVINGS DETECTOR!
+  // =========================================================================
+  function renderShot6Savings(t) {
+    const lt = t - S6; // 0 -> 3.81s
+    ctx.fillStyle = C_STONE; ctx.fillRect(0, 0, W, H);
+    const saved = lt >= 2.40; // 16.15s click exact!
+    const clickAge = lt - 2.40;
+    const dip = (clickAge >= -0.05 && clickAge < 0.14) ? Math.sin(((clickAge + 0.05) / 0.19) * Math.PI) : 0;
+
+    const cw = 1320, ch = 640, cx = (W - cw) * 0.5, cy = (H - ch) * 0.5;
+    ctx.shadowColor = 'rgba(0,0,0,0.08)'; ctx.shadowBlur = 44; ctx.shadowOffsetY = 18;
+    roundRect(cx, cy, cw, ch, 26);
+    ctx.fillStyle = C_WHITE; ctx.fill();
+    ctx.strokeStyle = C_LINE; ctx.lineWidth = 2; ctx.stroke();
+    resetShadow();
+
+    roundRect(cx + 52, cy + 48, 250, 38, 19);
+    ctx.fillStyle = saved ? '#DCFCE7' : C_CARBON; ctx.fill();
+    ctx.fillStyle = saved ? C_GREEN : C_SOLAR;
+    ctx.font = `700 14px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(saved ? '✓  SAVINGS LOCKED' : '✦  RAMP INTELLIGENCE', cx + 177, cy + 68);
+
+    ctx.fillStyle = C_INK; ctx.font = `600 54px ${SANS}`; ctx.textAlign = 'left';
+    ctx.fillText(saved ? 'Waste eliminated automatically.' : 'Duplicate SaaS spend detected.', cx + 52, cy + 158);
+    ctx.fillStyle = C_MUTED; ctx.font = `500 26px ${SANS}`;
+    ctx.fillText(
+      saved ? '3 redundant vendor contracts consolidated across Engineering & Design.'
+            : '3 overlapping enterprise contracts flagged across 48 inactive seats.',
+      cx + 52, cy + 216
+    );
+
+    // 3 Clean Metric Pillars inside card
+    const stats = [
+      { lbl: 'ANNUALIZED WASTE', val: saved ? '$0' : '$48,200', col: saved ? C_GREEN : C_RED },
+      { lbl: 'INACTIVE SEATS',   val: saved ? '0'  : '48',      col: saved ? C_GREEN : C_INK },
+      { lbl: 'NET IMPACT / YR',  val: '+$48,200',               col: C_GREEN }
+    ];
+    for (let i = 0; i < 3; i++) {
+      const sx = cx + 52 + i * 412, sy = cy + 292;
+      roundRect(sx, sy, 388, 174, 18);
+      ctx.fillStyle = C_STONE; ctx.fill();
+      ctx.fillStyle = C_MUTED; ctx.font = `700 14px ${MONO}`; ctx.textAlign = 'left';
+      ctx.fillText(stats[i].lbl, sx + 28, sy + 42);
+      ctx.fillStyle = stats[i].col; ctx.font = `700 56px ${MONO}`;
+      ctx.fillText(stats[i].val, sx + 28, sy + 114);
+    }
+
+    // High-Voltage Solar #E4F222 Primary CTA clicked causally at 16.15s!
+    const bx = cx + cw - 412, by = cy + ch - 114, bw = 360, bh = 66;
+    roundRect(bx, by, bw, bh, 14);
+    ctx.fillStyle = saved ? C_CARBON : C_SOLAR; ctx.fill();
+    ctx.fillStyle = saved ? C_SOLAR : C_INK;
+    ctx.font = `800 20px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText(saved ? '✓  +$48,200 SAVED' : 'Auto-Optimize Savings ↗', bx + bw * 0.5, by + 34);
+
+    ctx.fillStyle = C_MUTED; ctx.font = `600 17px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('ZERO MANUAL NEGOTIATION  ·  BENCHMARKED VS 30,000+ COMPANIES', cx + 52, by + 34);
+
+    const cm = easeInOutCubic(clamp((lt - 1.50) / 0.85, 0, 1));
+    const tx = bx + bw * 0.5, ty = by + bh * 0.5;
+    drawClickRipple(tx, ty, clickAge, C_INK);
+    if (lt >= 1.40) drawPointer(lerp(cx + 680, tx, cm), lerp(cy + 360, ty, cm), dip);
+  }
+
+  // =========================================================================
+  // SHOT 7 (17.56 - 21.38s): MONUMENTAL 4-ROW OBSIDIAN SOLARI DEPARTURE WALL!
+  // =========================================================================
+  function renderShot7SolariWall(t) {
+    const lt = t - S7; // 0 -> 3.82s
+    ctx.fillStyle = C_CARBON; ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = '#8A8882'; ctx.font = `700 17px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('RAMP GLOBAL CAPITAL TELEMETRY  ·  NEW YORK / LONDON / TOKYO', 132, 114);
+    ctx.fillStyle = C_SOLAR; ctx.textAlign = 'right';
+    ctx.fillText('LIVE MECHANICAL FEED', W - 132, 114);
+
+    const cols = 18, tw = 82, th = 128, gap = 10;
+    const rowW = cols * tw + (cols - 1) * gap;
+    const rx = (W - rowW) * 0.5;
+    const prog = clamp(lt / 1.62, 0, 1.60);
+
+    drawSplitFlapRow(rx, 196, tw, th, gap, cols, 'USD CASH     0.05%', 'USD TREASURY 4.85%', prog, 0, [13,14,15,16,17]);
+    drawSplitFlapRow(rx, 360, tw, th, gap, cols, 'GLOBAL FX    3.20%', 'GLOBAL FX    0.00%', prog, 1, [13,14,15,16,17]);
+    drawSplitFlapRow(rx, 524, tw, th, gap, cols, 'MONTH CLOSE 11.0 D', 'MONTH CLOSE  1.2 H', prog, 2, [13,14,15,16,17]);
+    drawSplitFlapRow(rx, 688, tw, th, gap, cols, 'AVG SAVINGS   0.0%', 'AVG SAVINGS  +5.0%', prog, 3, [13,14,15,16,17]);
+
+    ctx.fillStyle = '#6E6C66'; ctx.font = `600 16px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText('EVERY DOLLAR ACCOUNTED FOR  ·  EVERY SECOND SAVED', W * 0.5, 920);
+  }
+
+  // =========================================================================
+  // SHOT 8 (21.38 - 25.20s — CLIMAX ENTRY): HERO MATTE-BLACK METAL RAMP CARD!
+  // =========================================================================
+  function renderShot8MetalCard(t) {
+    const lt = t - S8; // 0 -> 3.82s
+    ctx.fillStyle = C_WHITE; ctx.fillRect(0, 0, W, H);
+    const ep = easeOutExpo(clamp(lt / 0.85, 0, 1));
+
+    // Left hero matte anodized metal Ramp Corporate Card rotating gently with sweeping studio sheen!
+    const tilt = lerp(-0.14, -0.04, ep) + Math.sin(lt * 1.4) * 0.015;
+    drawRampMetalCard(610, H * 0.50 + lerp(40, 0, ep), 780, 492, tilt, clamp(lt / 3.4, 0, 1));
+
+    // Right architectural copy + live card limit control!
+    const rx = 1110;
+    ctx.save(); ctx.globalAlpha = ep;
+    ctx.fillStyle = C_INK; ctx.font = `500 70px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Unlimited cards.', rx, 316);
+    ctx.fillStyle = C_MUTED;
+    ctx.fillText('Zero blind spend.', rx, 398);
+
+    // Clean card spend-control module
+    roundRect(rx, 488, 660, 240, 20);
+    ctx.fillStyle = C_STONE; ctx.fill();
+    ctx.strokeStyle = C_LINE; ctx.lineWidth = 1.5; ctx.stroke();
+
+    ctx.fillStyle = C_MUTED; ctx.font = `700 15px ${MONO}`;
+    ctx.fillText('SPEND POLICY  ·  ENGINEERING CLOUD', rx + 32, 536);
+
+    const limP = smoothstep(1.10, 2.30, lt);
+    const limVal = Math.round(lerp(50000, 25000, limP));
+    ctx.fillStyle = C_INK; ctx.font = `700 44px ${MONO}`;
+    ctx.fillText(`$${limVal.toLocaleString()} / MO`, rx + 32, 602);
+
+    // Crisp horizontal limit track
+    roundRect(rx + 32, 662, 596, 12, 6); ctx.fillStyle = '#DCD8D2'; ctx.fill();
+    const fillW = lerp(480, 290, limP);
+    roundRect(rx + 32, 662, fillW, 12, 6); ctx.fillStyle = C_CARBON; ctx.fill();
+    ctx.fillStyle = C_SOLAR; ctx.strokeStyle = C_CARBON; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(rx + 32 + fillW, 668, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 9 (25.20 - 29.02s): MONTH-END CLOSE SPEED RACE (11 DAYS -> 1.2 HRS!)
+  // =========================================================================
+  function renderShot9CloseRace(t) {
+    const lt = t - S9; // 0 -> 3.82s
+    ctx.fillStyle = C_WHITE; ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = C_INK; ctx.font = `500 76px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Close your books', 180, 178);
+    ctx.fillStyle = C_MUTED;
+    ctx.fillText('8x faster.', 180, 260);
+
+    // Inline mini mechanical split-flap counter top-right dropping 11.0 D -> 01.2 H!
+    roundRect(1280, 148, 460, 136, 18); ctx.fillStyle = C_CARBON; ctx.fill();
+    drawSplitFlapRow(1306, 168, 60, 96, 8, 6, '11.0 D', '01.2 H', clamp((lt - 0.85) / 1.45, 0, 1.3), 0, [0,1,2,3,4,5]);
+
+    // Legacy vs Ramp architectural comparison tracks
+    const bx = 180, bw = 1560;
+    // Track 1: Legacy
+    ctx.fillStyle = C_MUTED; ctx.font = `700 18px ${MONO}`;
+    ctx.fillText('LEGACY ACCOUNTING WORKFLOW', bx, 430);
+    roundRect(bx, 464, bw, 96, 16); ctx.fillStyle = C_STONE; ctx.fill();
+    const legW = bw * 0.86 * easeOutCubic(clamp(lt / 2.2, 0, 1));
+    roundRect(bx, 464, Math.max(40, legW), 96, 16); ctx.fillStyle = '#D6D2CC'; ctx.fill();
+    ctx.fillStyle = C_INK; ctx.font = `700 28px ${MONO}`;
+    ctx.fillText('11.0 DAYS  ·  MANUAL RECONCILIATION', bx + 32, 513);
+
+    // Track 2: Ramp Autonomous (shoots cleanly to 1.2 HRS with Solar #E4F222!)
+    ctx.fillStyle = C_INK; ctx.font = `700 18px ${MONO}`;
+    ctx.fillText('RAMP AUTONOMOUS ACCOUNTING', bx, 650);
+    roundRect(bx, 684, bw, 96, 16); ctx.fillStyle = C_STONE; ctx.fill();
+    const rampP = easeOutExpo(clamp((lt - 0.55) / 0.55, 0, 1));
+    roundRect(bx, 684, Math.max(40, 320 * rampP), 96, 16); ctx.fillStyle = C_SOLAR; ctx.fill();
+    ctx.fillStyle = C_INK; ctx.font = `800 28px ${MONO}`;
+    ctx.fillText('1.2 HRS ✓', bx + 32, 733);
+    if (rampP > 0.7) {
+      ctx.fillStyle = C_GREEN; ctx.font = `700 24px ${SANS}`;
+      ctx.fillText('100% synced to NetSuite, QuickBooks & Xero automatically.', bx + 360, 733);
+    }
+  }
+
+  // =========================================================================
+  // SHOT 10 (29.02 - 31.88s — DRAMATIC BREATH DIP -19.3 dB): DARKROOM MACRO FLAP!
+  // =========================================================================
+  function renderShot10BreathFlap(t) {
+    const lt = t - S10; // 0 -> 2.86s
+    ctx.fillStyle = '#111110'; ctx.fillRect(0, 0, W, H);
+
+    const cols = 10, tw = 136, th = 196, gap = 14;
+    const rowW = cols * tw + (cols - 1) * gap;
+    const rx = (W - rowW) * 0.5, ry = (H - th) * 0.5;
+    drawSplitFlapRow(rx, ry, tw, th, gap, cols, 'OLD  SPEED', 'RAMP SPEED', clamp(lt / 2.05, 0, 1.35), 0, [0,1,2,3]);
+
+    ctx.fillStyle = '#8A8882'; ctx.font = `600 18px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('PRECISION ENGINEERED FOR MODERN CFOs', W * 0.5, ry + th + 92);
+  }
+
+  // =========================================================================
+  // SHOT 11 (31.88 - 33.80s): 4-BEAT LUXURY STROBE (SPEND / SAVE / EARN / CLOSE)
+  // =========================================================================
+  function renderShot11Strobe(t) {
+    const lt = t - S11;
+    const idx = Math.min(3, Math.floor(lt / 0.48));
+    const beats = [
+      { w: 'SPEND.', bg: C_WHITE,  fg: C_INK,    bar: C_SOLAR },
+      { w: 'SAVE.',  bg: C_CARBON, fg: C_SOLAR,  bar: '#FFFFFF' },
+      { w: 'EARN.',  bg: C_WHITE,  fg: C_INK,    bar: C_SOLAR },
+      { w: 'CLOSE.', bg: C_SOLAR,  fg: C_CARBON, bar: C_CARBON }
+    ];
+    const b = beats[idx];
+    const bt = lt - idx * 0.48;
+    const sc = lerp(1.10, 1.0, easeOutExpo(clamp(bt / 0.16, 0, 1)));
+
+    ctx.fillStyle = b.bg; ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.50); ctx.scale(sc, sc);
+    ctx.fillStyle = b.fg; ctx.font = `700 228px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(b.w, 0, 0);
+    roundRect(-170, 134, 340, 10, 5); ctx.fillStyle = b.bar; ctx.fill();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 12 (33.80 - 36.60s — FINALE SWELL): CARD + SOLARI $10B+ SAVINGS LOCKUP!
+  // =========================================================================
+  function renderShot12Showcase(t) {
+    const lt = t - S12;
+    ctx.fillStyle = C_CARBON; ctx.fillRect(0, 0, W, H);
+
+    // Top live Solari milestone row
+    const cols = 14, tw = 88, th = 114, gap = 10;
+    const rowW = cols * tw + (cols - 1) * gap;
+    drawSplitFlapRow((W - rowW) * 0.5, 118, tw, th, gap, cols, 'SAVING CAPITAL', 'SAVED $10B+  ✓', clamp(lt / 1.55, 0, 1.3), 0, [6,7,8,9,10]);
+
+    // Centered brushed metal Ramp Corporate Card gliding heroically below!
+    const ep = easeOutExpo(clamp(lt / 0.80, 0, 1));
+    drawRampMetalCard(W * 0.5, 636 + lerp(48, 0, ep), 820, 516, Math.sin(lt * 1.2) * 0.025, clamp(lt / 2.6, 0, 1));
+  }
+
+  // =========================================================================
+  // SHOTS 13 & 14 (36.60 - 40.00s): AUTHENTIC RAMP FINALE LOCKUP!
+  // =========================================================================
+  function renderShot13Finale(t) {
+    const lt = t - S13; // 0 -> 3.40s
+    ctx.fillStyle = C_WHITE; ctx.fillRect(0, 0, W, H);
+    const p = easeOutExpo(clamp(lt / 0.65, 0, 1));
+    const fadeOut = 1 - smoothstep(2.65, 3.35, lt);
+
+    ctx.save();
+    ctx.globalAlpha = fadeOut;
+    // Signature Solar #E4F222 square emblem above crisp carbon "ramp ↗" wordmark!
+    roundRect(W * 0.5 - 48, 266, 96, 96, 22); ctx.fillStyle = C_SOLAR; ctx.fill();
+    drawRampMark(W * 0.5, 314, 48, C_INK);
+
+    drawRampWordmark(W * 0.5, 470 + lerp(16, 0, p), 144, false, false);
+
+    // Iconic Ramp two-tone tagline
+    ctx.font = `500 38px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const t1 = 'Time is money. ', t2 = 'Save both.';
+    const w1 = ctx.measureText(t1).width, w2 = ctx.measureText(t2).width;
+    const x0 = W * 0.5 - (w1 + w2) * 0.5;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = C_INK;   ctx.fillText(t1, x0, 580);
+    ctx.fillStyle = C_MUTED; ctx.fillText(t2, x0 + w1, 580);
+
+    const pills = ['CARDS', 'BILL PAY', 'TREASURY', 'INTELLIGENCE'];
+    const pw = 196, gap = 20, sx = W * 0.5 - (4 * pw + 3 * gap) * 0.5;
+    ctx.textAlign = 'center';
+    for (let i = 0; i < 4; i++) {
+      const px = sx + i * (pw + gap);
+      roundRect(px, 676, pw, 48, 24);
+      ctx.fillStyle = C_WHITE; ctx.fill();
+      ctx.strokeStyle = C_LINE; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = C_INK; ctx.font = `700 14px ${MONO}`;
+      ctx.fillText(pills[i], px + pw * 0.5, 701);
+    }
+
+    ctx.fillStyle = C_MUTED; ctx.font = `600 15px ${MONO}`;
+    ctx.fillText('RAMP.COM  ·  FINANCE AUTOMATION PLATFORM  ·  1080P · 60FPS', W * 0.5, 842);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // MASTER FRAME ROUTER + GPU ARCHITECTURAL COMPOSITE
+  // =========================================================================
+  function renderFrame(frameIdx) {
+    const f = clamp(Math.round(frameIdx), 0, TOTAL_FRAMES - 1);
+    const t = f / FPS;
+    let isDark = 0.0;
+
+    if      (t < S2)  renderShot1Opening(t);
+    else if (t < S3)  renderShot2SolariIntro(t);
+    else if (t < S4)  renderShot3FrictionWipe(t);
+    else if (t < S5)  renderShot4Interstitial(t);
+    else if (t < S6)  renderShot5Ledger(t);
+    else if (t < S7)  renderShot6Savings(t);
+    else if (t < S8)  { renderShot7SolariWall(t); isDark = 1.0; }
+    else if (t < S9)  renderShot8MetalCard(t);
+    else if (t < S10) renderShot9CloseRace(t);
+    else if (t < S11) { renderShot10BreathFlap(t); isDark = 1.0; }
+    else if (t < S12) {
+      renderShot11Strobe(t);
+      const bi = Math.min(3, Math.floor((t - S11) / 0.48));
+      isDark = (bi === 1) ? 1.0 : 0.0;
+    }
+    else if (t < S13) { renderShot12Showcase(t); isDark = 1.0; }
+    else              renderShot13Finale(t);
+
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, stage);
+    gl.uniform1f(uTime, t);
+    gl.uniform1f(uDark, isDark);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  window.setFrame = window.renderFrame = window.__RENDER_FRAME = renderFrame;
+  window.TOTAL_FRAMES = TOTAL_FRAMES;
+
+  renderFrame(0);
+  if (!new URLSearchParams(location.search).get('capture')) {
+    let f = 0;
+    const tick = () => { renderFrame(f); f = (f + 1) % TOTAL_FRAMES; requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Style 5 v2 — Vox / NYT Editorial Data Explainer (1080p 60fps)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background: #172425;
+  }
+  canvas#gl {
+    display: block;
+    width: 1920px; height: 1080px;
+  }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  const W = 1920, H = 1080, FPS = 60, TOTAL_FRAMES = 1500; // 25.00s complete 12-bar arc
+
+  // =========================================================================
+  // EXACT SUNO TRACK A BEAT MAP (112.5 BPM · 4/4 · D major)
+  // Verified against uploaded recording (T_REC_START = 0.840s)
+  // =========================================================================
+  const BEATS = [
+    [0.14800,1],[0.68150,2],[1.21524,3],[1.74902,4],
+    [2.28250,1],[2.81667,2],[3.35079,3],[3.88479,4],
+    [4.41948,1],[4.95331,2],[5.48767,3],[6.02205,4],
+    [6.55600,1],[7.09027,2],[7.62358,3],[8.15631,4],
+    [8.68910,1],[9.22119,2],[9.75363,3],[10.28612,4],
+    [10.81861,1],[11.35111,2],[11.88362,3],[12.41600,4],
+    [12.94863,1],[13.48102,2],[14.01374,3],[14.54671,4],
+    [15.07924,1],[15.61208,2],[16.14523,3],[16.67785,4],
+    [17.21110,1],[17.74412,2],[18.27744,3],[18.81054,4],
+    [19.34279,1],[19.87658,2],[20.41023,3],[20.94312,4],
+    [21.47702,1],[22.01027,2],[22.54390,3],[23.07717,4],
+    [23.61062,1],[24.14388,2],[24.67712,3]
+  ].map(([t, bp]) => ({ t, bp }));
+
+  const T_HL1     = 0.68150; // Bar 1.2: Yellow highlighter swipe #1
+  const T_HL2     = 2.28250; // Bar 2.1: Yellow highlighter swipe #2
+  const T_TITLE1  = 3.35079; // Bar 2.3: "THE EXPONENTIAL TRAP" masthead strip
+  const T_ACT2    = 4.41948; // Bar 3.1: Vox Dark-Desk Slate-Teal Linear Chart Board
+  const T_CIRCLE  = 6.55600; // Bar 4.1: 12fps hand-drawn coral marker "Looks flat..."
+  const T_ACT3    = 8.68910; // Bar 5.1: Legendary Vox Side-by-Side LINEAR vs LOG Split!
+  const T_PUNCH   = 12.94863; // Bar 7.1: Camera punch-in + "SAME DATA. DIFFERENT STORY."
+  const T_ACT4    = 15.07924; // Bar 8.1: Paper Cutout Collage (2018 -> 2022 -> 2026)
+  const T_BLK2    = 16.14523; // Bar 8.3: 2022 100x cutout slap
+  const T_BLK3    = 17.21110; // Bar 9.1: 2026 10,000x towering cutout slap
+  const T_TAKEAWAY= 19.34279; // Bar 10.1: "THE CURVE WAS NEVER FLAT" ribbon
+  const T_ACT5    = 21.47702; // Bar 11.1: Iconic Vox Editorial Sign-Off
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lerp(a, b, x) { return a + (b - a) * x; }
+  function smoothstep(a, b, x) {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+  function easeOutCubic(x) { const t = clamp(x, 0, 1); return 1 - Math.pow(1 - t, 3); }
+  function easeOutBack(x) {
+    const t = clamp(x, 0, 1);
+    const c1 = 1.45, c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  }
+  function easeInOutCubic(x) {
+    const t = clamp(x, 0, 1);
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  function hash1(n) {
+    const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+    return x - Math.floor(x);
+  }
+
+  function getBeatInfo(t) {
+    let idx = 0;
+    for (let i = 0; i < BEATS.length; i++) {
+      if (t >= BEATS[i].t) idx = i; else break;
+    }
+    const local = Math.max(0, t - BEATS[idx].t);
+    return { idx, bp: BEATS[idx].bp, local, pulse: Math.exp(-local * 8.0) };
+  }
+
+  // =========================================================================
+  // 1. EDITORIAL 2D SCENE CANVAS (1920 x 1080)
+  // =========================================================================
+  const sceneCanvas = document.createElement("canvas");
+  sceneCanvas.width = W;
+  sceneCanvas.height = H;
+  const ctx = sceneCanvas.getContext("2d");
+
+  const PAL = {
+    paper: "#EFECE4",
+    paperDark: "#E3DFD4",
+    ink: "#1B1B1D",
+    inkMuted: "rgba(27,27,29,0.58)",
+    voxYellow: "#F6D83B",
+    deskDark: "#172425",
+    tealCard: "#2A677B",
+    plumCard: "#4C3F5C",
+    greenCard: "#285B46",
+    coral: "#F26C86",
+    coralRed: "#E05246",
+    cream: "#F4F2EA"
+  };
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  // 12fps Stop-Motion Boiling Hand-Drawn Stroke Helper!
+  function drawBoilCircle(cx, cy, rx, ry, prog, col, lw, boilStep) {
+    if (prog <= 0.01) return;
+    ctx.save();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = lw;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    const steps = 42;
+    const maxI = Math.floor(steps * clamp(prog, 0, 1));
+    for (let i = 0; i <= maxI; i++) {
+      const u = i / steps;
+      const a = -0.35 + u * Math.PI * 2.12;
+      const jx = (hash1(i * 3.1 + boilStep * 17.3) - 0.5) * 4.5;
+      const jy = (hash1(i * 5.7 + boilStep * 23.9) - 0.5) * 4.5;
+      const px = cx + Math.cos(a) * rx + jx;
+      const py = cy + Math.sin(a) * ry + jy;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawBoilArrow(x0, y0, x1, y1, cx, cy, prog, col, lw, boilStep) {
+    if (prog <= 0.01) return;
+    ctx.save();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = lw;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    const steps = 20;
+    const maxI = Math.max(1, Math.floor(steps * clamp(prog, 0, 1)));
+    let lx = x0, ly = y0, px = x0, py = y0;
+    for (let i = 0; i <= maxI; i++) {
+      const u = i / steps;
+      const jx = (hash1(i * 2.3 + boilStep * 13.7) - 0.5) * 2.8;
+      const jy = (hash1(i * 4.1 + boilStep * 19.1) - 0.5) * 2.8;
+      px = (1-u)*(1-u)*x0 + 2*(1-u)*u*cx + u*u*x1 + jx;
+      py = (1-u)*(1-u)*y0 + 2*(1-u)*u*cy + u*u*y1 + jy;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      if (i === maxI - 1) { lx = px; ly = py; }
+    }
+    ctx.stroke();
+    if (prog > 0.85) {
+      const ang = Math.atan2(py - ly, px - lx);
+      const hl = 18;
+      ctx.beginPath();
+      ctx.moveTo(px - Math.cos(ang - 0.52) * hl, py - Math.sin(ang - 0.52) * hl);
+      ctx.lineTo(px, py);
+      ctx.lineTo(px - Math.cos(ang + 0.52) * hl, py - Math.sin(ang + 0.52) * hl);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Hand-drawn rough Vox yellow highlighter stroke
+  function drawHighlighter(x, y, w, h, prog, boilStep) {
+    if (prog <= 0.001) return;
+    const cw = w * easeOutCubic(clamp(prog, 0, 1));
+    ctx.save();
+    ctx.fillStyle = PAL.voxYellow;
+    ctx.beginPath();
+    const j1 = (hash1(boilStep * 11.3) - 0.5) * 3.0;
+    const j2 = (hash1(boilStep * 19.7) - 0.5) * 3.0;
+    ctx.moveTo(x - 6, y + 2 + j1);
+    ctx.lineTo(x + cw + 4, y - 1 + j2);
+    ctx.lineTo(x + cw - 2, y + h + 2 + j1);
+    ctx.lineTo(x - 10, y + h - 1 - j2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Top-right official Vox-style subtle editorial watermark
+  function drawEditorialMark(isDark) {
+    ctx.save();
+    ctx.font = "italic 700 32px 'Georgia', serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = isDark ? "rgba(244,242,234,0.34)" : "rgba(27,27,29,0.28)";
+    ctx.fillText("DataDesk", W - 44, 30);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // ACT 1 (0.000s - 4.419s): BROADSHEET NEWSPAPER CLIPPING + VOX HIGHLIGHTER
+  // =========================================================================
+  function renderAct1(t, boil) {
+    ctx.fillStyle = PAL.paper;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle slow tabletop pan & zoom across the newspaper clipping
+    const p = clamp(t / T_ACT2, 0, 1);
+    ctx.save();
+    const sc = lerp(1.04, 1.12, p);
+    ctx.translate(W * 0.5, H * 0.5);
+    ctx.scale(sc, sc);
+    ctx.rotate(lerp(-0.022, 0.008, p));
+    ctx.translate(-W * 0.5, -H * 0.5 - lerp(-18, 22, p));
+
+    // Newspaper sheet edge shadow on warm drafting desk
+    const mx = 148, my = 84, mw = W - 296, mh = H - 140;
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.16)";
+    ctx.shadowBlur = 32;
+    ctx.shadowOffsetY = 12;
+    ctx.fillStyle = "#F5F2EA";
+    ctx.fillRect(mx, my, mw, mh);
+    ctx.restore();
+
+    // Broadsheet Masthead
+    ctx.fillStyle = PAL.ink;
+    ctx.fillRect(mx + 44, my + 34, mw - 88, 3);
+    ctx.fillRect(mx + 44, my + 41, mw - 88, 1);
+
+    ctx.font = "700 44px 'Georgia', 'Times New Roman', serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("THE DAILY CHRONICLE", W * 0.5, my + 82);
+
+    ctx.font = "600 13px 'SF Mono', 'Menlo', monospace";
+    ctx.fillStyle = PAL.inkMuted;
+    ctx.textAlign = "left";
+    ctx.fillText("VOL. CXIV  ·  NO. 42", mx + 48, my + 124);
+    ctx.textAlign = "center";
+    ctx.fillText("SPECIAL VISUAL JOURNALISM REPORT  ·  SCIENCE & COMPUTE", W * 0.5, my + 124);
+    ctx.textAlign = "right";
+    ctx.fillText("EDITION 2026", mx + mw - 48, my + 124);
+
+    ctx.fillStyle = PAL.ink;
+    ctx.fillRect(mx + 44, my + 142, mw - 88, 2);
+
+    // Article Headline
+    ctx.font = "700 54px 'Georgia', serif";
+    ctx.textAlign = "left";
+    ctx.fillStyle = PAL.ink;
+    ctx.fillText("Why Standard Charts Fail to Show the", mx + 48, my + 206);
+    ctx.fillText("Real Speed of Modern AI Computing", mx + 48, my + 266);
+
+    // Vertical column divider hairlines
+    ctx.fillStyle = "rgba(27,27,29,0.20)";
+    ctx.fillRect(mx + 48 + 980, my + 320, 1.5, 510);
+
+    // Left Hero Body Column with TWO Live Vox Yellow Highlighter Swipes!
+    const colX = mx + 48, colY = my + 345;
+    const hl1Prog = clamp((t - T_HL1) / 0.65, 0, 1);
+    const hl2Prog = clamp((t - T_HL2) / 0.65, 0, 1);
+
+    // Draw highlighter strips UNDER ink text (real marker multiply look!)
+    drawHighlighter(colX - 4, colY + 86, 868, 46, hl1Prog, boil);
+    drawHighlighter(colX - 4, colY + 258, 822, 46, hl2Prog, boil);
+
+    const paragraphs = [
+      { y: 0,   bold: false, txt: "For six consecutive years, early frontier training runs appeared" },
+      { y: 44,  bold: false, txt: "barely visible on linear investment graphs. Yet underneath:" },
+      { y: 110, bold: true,  txt: "AI training compute doubled every 6 months." },
+      { y: 176, bold: false, txt: "When plotted on a familiar straight-line axis, exponential curves" },
+      { y: 220, bold: false, txt: "hide in plain sight until the vertical inflection hits:" },
+      { y: 282, bold: true,  txt: "Human intuition thinks in straight lines." },
+      { y: 350, bold: false, txt: "By the time the wall appears on screen, the underlying scale has" },
+      { y: 394, bold: false, txt: "already multiplied by ten thousand times." }
+    ];
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    for (const ln of paragraphs) {
+      ctx.font = ln.bold ? "700 34px 'Georgia', serif" : "400 28px 'Georgia', serif";
+      ctx.fillStyle = ln.bold ? PAL.ink : "rgba(27,27,29,0.74)";
+      ctx.fillText(ln.txt, colX, colY + ln.y);
+    }
+
+    // Right Newspaper Column: Halftone Print Archival Mini-Diagram + Caption
+    const rx = mx + 48 + 1018, ry = my + 325, rw = 505, rh = 310;
+    ctx.fillStyle = "#E4E0D5";
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.strokeStyle = PAL.ink;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(rx, ry, rw, rh);
+
+    // Halftone dot pattern inside newspaper graphic box
+    ctx.fillStyle = "rgba(27,27,29,0.12)";
+    for (let gx = rx + 14; gx < rx + rw - 10; gx += 14) {
+      for (let gy = ry + 14; gy < ry + rh - 10; gy += 14) {
+        ctx.beginPath();
+        ctx.arc(gx, gy, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // Simple ink hockey-stick sketch in newspaper figure
+    ctx.strokeStyle = PAL.ink;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(rx + 42, ry + rh - 42);
+    ctx.lineTo(rx + rw - 36, ry + rh - 42);
+    ctx.moveTo(rx + 42, ry + rh - 42);
+    ctx.lineTo(rx + 42, ry + 34);
+    ctx.stroke();
+
+    ctx.strokeStyle = PAL.coralRed;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (let i = 0; i <= 40; i++) {
+      const u = i / 40;
+      const px = rx + 42 + u * (rw - 86);
+      const py = ry + rh - 44 - Math.pow(u, 6.2) * (rh - 96);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    ctx.font = "italic 400 18px 'Georgia', serif";
+    ctx.fillStyle = PAL.inkMuted;
+    ctx.fillText("Fig 1.1 — Standard linear scale masks early", rx, ry + rh + 28);
+    ctx.fillText("doublings until vertical spike emerges.", rx, ry + rh + 54);
+
+    ctx.font = "600 15px 'SF Mono', 'Menlo', monospace";
+    ctx.fillStyle = PAL.ink;
+    ctx.fillText("DATA SOURCE: EPOCH AI · 2016–2026", rx, ry + rh + 106);
+
+    ctx.restore();
+
+    // Bar 2.3 (3.35s): Official Vox Bold-Italic White-on-Black Editorial Banner Slap! (vox_maps_1.jpg homage!)
+    if (t >= T_TITLE1) {
+      const sp = easeOutBack(clamp((t - T_TITLE1) / 0.28, 0, 1));
+      ctx.save();
+      ctx.translate(W * 0.5, H * 0.5);
+      ctx.scale(lerp(0.86, 1.0, sp), lerp(0.86, 1.0, sp));
+      ctx.rotate(-0.015);
+
+      ctx.shadowColor = "rgba(0,0,0,0.34)";
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 12;
+      ctx.fillStyle = "#18181A";
+      ctx.fillRect(-520, -68, 1040, 136);
+      ctx.shadowBlur = 0;
+
+      // Yellow accent strip along left edge of black banner
+      ctx.fillStyle = PAL.voxYellow;
+      ctx.fillRect(-520, -68, 18, 136);
+
+      ctx.font = "italic 700 72px 'Georgia', serif";
+      ctx.fillStyle = "#FAF8F2";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("THE EXPONENTIAL TRAP", 8, 2);
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // SHARED VOX CHART CURVE HELPER (REAL EXPONENTIAL 10^18 -> 10^26 FLOPs)
+  // =========================================================================
+  function evalLinearY(u) {
+    // True 10,000x exponential growth (10^(4*u) - 1) / 9999 -> flat till u=0.75, then sheer wall!
+    return (Math.pow(10, 4.0 * u) - 1.0) / 9999.0;
+  }
+  function evalLogY(u) {
+    // Exact same data on a Log10 Y-axis -> razor-straight diagonal ramp with subtle real-world variance!
+    return clamp(u * 0.94 + 0.03 * Math.sin(u * 9.0) + 0.02, 0, 1);
+  }
+
+  // =========================================================================
+  // ACT 2 (4.419s - 8.689s): OFFICIAL VOX DARK-DESK SLATE-TEAL CHART BOARD
+  // Direct 1:1 homage to vox_charts_1.jpg!
+  // =========================================================================
+  function renderAct2(t, boil) {
+    ctx.fillStyle = PAL.deskDark;
+    ctx.fillRect(0, 0, W, H);
+    drawEditorialMark(true);
+
+    const lt = t - T_ACT2;
+    const slideIn = easeOutCubic(clamp(lt / 0.45, 0, 1));
+    const cardX = 110, cardY = lerp(140, 78, slideIn), cardW = W - 220, cardH = H - 156;
+
+    // Signature Vox Rounded Editorial Slate-Teal Board
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.45)";
+    ctx.shadowBlur = 45;
+    ctx.shadowOffsetY = 18;
+    roundRect(cardX, cardY, cardW, cardH, 34);
+    ctx.fillStyle = PAL.tealCard;
+    ctx.fill();
+    ctx.restore();
+
+    // Header inside board
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.font = "700 42px 'Helvetica Neue', sans-serif";
+    ctx.fillStyle = PAL.cream;
+    ctx.fillText("Frontier AI Training Compute", cardX + 76, cardY + 54);
+    ctx.font = "400 22px 'Helvetica Neue', sans-serif";
+    ctx.fillStyle = "rgba(244,242,234,0.72)";
+    ctx.fillText("Relative training FLOPs  ·  2016–2026  ·  Linear Y-Axis", cardX + 76, cardY + 108);
+
+    // Top-right scale pill badge
+    roundRect(cardX + cardW - 255, cardY + 56, 180, 44, 8);
+    ctx.fillStyle = "rgba(23,36,37,0.55)";
+    ctx.fill();
+    ctx.font = "700 18px 'SF Mono', 'Menlo', monospace";
+    ctx.fillStyle = PAL.voxYellow;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("LINEAR SCALE", cardX + cardW - 165, cardY + 78);
+
+    // Plot area inside rounded board
+    const px0 = cardX + 168, py0 = cardY + 188, pw = cardW - 260, ph = cardH - 300;
+
+    // Horizontal white gridlines & Y ticks
+    const yLabels = ["0", "2,500×", "5,000×", "7,500×", "10,000×"];
+    ctx.font = "600 19px 'SF Mono', 'Menlo', monospace";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i < yLabels.length; i++) {
+      const gy = py0 + ph - (i / 4) * ph;
+      ctx.strokeStyle = i === 0 ? "rgba(244,242,234,0.85)" : "rgba(244,242,234,0.20)";
+      ctx.lineWidth = i === 0 ? 2.5 : 1.2;
+      ctx.beginPath();
+      ctx.moveTo(px0, gy); ctx.lineTo(px0 + pw, gy);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(244,242,234,0.82)";
+      ctx.fillText(yLabels[i], px0 - 20, gy);
+    }
+
+    // Y-axis spine & X-axis year labels
+    ctx.strokeStyle = "rgba(244,242,234,0.85)";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(px0, py0); ctx.lineTo(px0, py0 + ph);
+    ctx.stroke();
+
+    const years = ["2016", "2018", "2020", "2022", "2024", "2026"];
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (let i = 0; i < years.length; i++) {
+      const gx = px0 + (i / 5) * pw;
+      ctx.fillStyle = "rgba(244,242,234,0.78)";
+      ctx.fillText(years[i], gx, py0 + ph + 20);
+    }
+
+    // Animated curve reveal across Bars 3-4
+    const drawProg = easeInOutCubic(clamp((lt - 0.18) / 2.25, 0, 1));
+    const maxStep = Math.floor(drawProg * 120);
+
+    // 3 muted translucent peer model curves (authentic Vox multi-line density!)
+    const peerScales = [0.68, 0.42, 0.24];
+    for (let pIdx = 0; pIdx < peerScales.length; pIdx++) {
+      ctx.beginPath();
+      for (let i = 0; i <= maxStep; i++) {
+        const u = i / 120;
+        const x = px0 + u * pw;
+        const y = py0 + ph - evalLinearY(u) * peerScales[pIdx] * ph;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = "rgba(244,242,234,0.28)";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+
+    // Hero Frontier Curve in Crisp Vox Yellow!
+    ctx.beginPath();
+    let lastX = px0, lastY = py0 + ph;
+    for (let i = 0; i <= maxStep; i++) {
+      const u = i / 120;
+      lastX = px0 + u * pw;
+      lastY = py0 + ph - evalLinearY(u) * ph;
+      if (i === 0) ctx.moveTo(lastX, lastY); else ctx.lineTo(lastX, lastY);
+    }
+    ctx.strokeStyle = PAL.voxYellow;
+    ctx.lineWidth = 6.5;
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    // Active dot + live value callout riding the tip of the curve!
+    ctx.fillStyle = PAL.voxYellow;
+    ctx.beginPath();
+    ctx.arc(lastX, lastY, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    if (drawProg > 0.15) {
+      const mult = Math.max(1, Math.round(Math.pow(10, 4.0 * drawProg)));
+      ctx.font = "700 24px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = PAL.voxYellow;
+      ctx.textAlign = drawProg > 0.85 ? "right" : "left";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(`${mult.toLocaleString()}×`, lastX + (drawProg > 0.85 ? -18 : 16), lastY - 12);
+    }
+
+    // Bar 4.1 (6.556s): 12fps Boiling Hand-Drawn Coral-Pink Circle & Editorial Arrow!
+    if (t >= T_CIRCLE) {
+      const cProg = clamp((t - T_CIRCLE) / 0.55, 0, 1);
+      const aProg = clamp((t - T_CIRCLE - 0.35) / 0.42, 0, 1);
+      drawBoilCircle(px0 + pw * 0.34, py0 + ph - 12, 340, 44, cProg, PAL.coral, 5.5, boil);
+      drawBoilArrow(px0 + pw * 0.38, py0 + ph - 165, px0 + pw * 0.35, py0 + ph - 62, px0 + pw * 0.33, py0 + ph - 115, aProg, PAL.coral, 4.5, boil);
+
+      if (aProg > 0.3) {
+        ctx.save();
+        ctx.globalAlpha = smoothstep(0.3, 0.9, aProg);
+        ctx.font = "italic 700 34px 'Georgia', serif";
+        ctx.fillStyle = PAL.coral;
+        ctx.textAlign = "center";
+        ctx.fillText("Looks flat for 6 years...", px0 + pw * 0.38, py0 + ph - 196);
+        ctx.restore();
+      }
+    }
+  }
+
+  // =========================================================================
+  // ACT 3 (8.689s - 15.079s): LEGENDARY VOX SIDE-BY-SIDE LINEAR vs LOG SPLIT!
+  // Direct 1:1 homage to vox_charts_3.jpg Rows 2-3!
+  // =========================================================================
+  function renderAct3(t, boil) {
+    ctx.fillStyle = PAL.deskDark;
+    ctx.fillRect(0, 0, W, H);
+    drawEditorialMark(true);
+
+    const lt = t - T_ACT3;
+    const splitP = easeOutCubic(clamp(lt / 0.58, 0, 1));
+    // Smooth editorial camera punch-in starting at Bar 7.1 (12.949s)
+    const punchP = easeInOutCubic(clamp((t - T_PUNCH) / 1.15, 0, 1));
+
+    ctx.save();
+    const camScale = lerp(1.0, 1.055, punchP);
+    ctx.translate(W * 0.5, H * 0.52);
+    ctx.scale(camScale, camScale);
+    ctx.translate(-W * 0.5, -H * 0.52);
+
+    const gap = 36;
+    const cardW = (W - 140 - gap) * 0.5;
+    const cardH = H - 180;
+    const cardY = 96;
+    const leftX = lerp(110, 70, splitP);
+    const rightX = lerp(W + 60, 70 + cardW + gap, splitP);
+
+    // Helper to draw either LINEAR (plum) or LOG (forest green) Vox board
+    function drawHalfBoard(bx, bgCol, badgeText, badgeBg, badgeFg, isLog, curveProg) {
+      ctx.save();
+      ctx.shadowColor = "rgba(0,0,0,0.42)";
+      ctx.shadowBlur = 38;
+      ctx.shadowOffsetY = 14;
+      roundRect(bx, cardY, cardW, cardH, 30);
+      ctx.fillStyle = bgCol;
+      ctx.fill();
+      ctx.restore();
+
+      // Top badge pill
+      roundRect(bx + 44, cardY + 38, isLog ? 236 : 162, 42, 8);
+      ctx.fillStyle = badgeBg;
+      ctx.fill();
+      ctx.font = "700 18px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = badgeFg;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(badgeText, bx + 44 + (isLog ? 118 : 81), cardY + 59);
+
+      ctx.font = "700 28px 'Helvetica Neue', sans-serif";
+      ctx.fillStyle = PAL.cream;
+      ctx.textAlign = "right";
+      ctx.fillText(isLog ? "Each step = ×10" : "Each step = +2,500", bx + cardW - 44, cardY + 59);
+
+      // Plot region
+      const px = bx + 132, py = cardY + 134, pw = cardW - 182, ph = cardH - 226;
+      const ticks = isLog ? ["1×", "10×", "100×", "1,000×", "10,000×"] : ["0", "2,500×", "5,000×", "7,500×", "10,000×"];
+
+      ctx.font = "600 17px 'SF Mono', 'Menlo', monospace";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (let i = 0; i < 5; i++) {
+        const gy = py + ph - (i / 4) * ph;
+        ctx.strokeStyle = i === 0 ? "rgba(244,242,234,0.85)" : "rgba(244,242,234,0.20)";
+        ctx.lineWidth = i === 0 ? 2.4 : 1.1;
+        ctx.beginPath();
+        ctx.moveTo(px, gy); ctx.lineTo(px + pw, gy);
+        ctx.stroke();
+        ctx.fillStyle = isLog ? PAL.voxYellow : "rgba(244,242,234,0.82)";
+        ctx.fillText(ticks[i], px - 14, gy);
+      }
+
+      ctx.strokeStyle = "rgba(244,242,234,0.85)";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(px, py); ctx.lineTo(px, py + ph);
+      ctx.stroke();
+
+      const yrs = ["2016", "2020", "2024", "2026"];
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = "rgba(244,242,234,0.75)";
+      for (let i = 0; i < yrs.length; i++) {
+        ctx.fillText(yrs[i], px + (i / 3) * pw, py + ph + 18);
+      }
+
+      // Muted peer trajectories
+      const maxS = Math.floor(clamp(curveProg, 0, 1) * 100);
+      for (const mult of [0.72, 0.46]) {
+        ctx.beginPath();
+        for (let i = 0; i <= maxS; i++) {
+          const u = i / 100;
+          const x = px + u * pw;
+          const yv = isLog ? clamp(evalLogY(u) - (1 - mult) * 0.25, 0, 1) : evalLinearY(u) * mult;
+          const y = py + ph - yv * ph;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = "rgba(244,242,234,0.26)";
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+      }
+
+      // Hero curve (White on Linear Plum, Vox Yellow on Log Forest Green!)
+      ctx.beginPath();
+      let ex = px, ey = py + ph;
+      for (let i = 0; i <= maxS; i++) {
+        const u = i / 100;
+        ex = px + u * pw;
+        ey = py + ph - (isLog ? evalLogY(u) : evalLinearY(u)) * ph;
+        if (i === 0) ctx.moveTo(ex, ey); else ctx.lineTo(ex, ey);
+      }
+      ctx.strokeStyle = isLog ? PAL.voxYellow : "#FFFFFF";
+      ctx.lineWidth = 6.0;
+      ctx.lineCap = "round";
+      ctx.stroke();
+
+      ctx.fillStyle = isLog ? PAL.voxYellow : "#FFFFFF";
+      ctx.beginPath();
+      ctx.arc(ex, ey, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Hand-drawn annotation inside each board!
+      if (!isLog && lt > 1.2) {
+        // Circle the vertical cliff on Linear board (exact vox_charts_3.jpg Row 3 purple oval!)
+        const cP = clamp((lt - 1.2) / 0.55, 0, 1);
+        drawBoilCircle(px + pw * 0.88, py + ph * 0.50, 72, 235, cP, PAL.coral, 4.5, boil);
+        if (cP > 0.6) {
+          ctx.font = "italic 700 24px 'Georgia', serif";
+          ctx.fillStyle = PAL.coral;
+          ctx.textAlign = "right";
+          ctx.fillText("Sudden cliff?", px + pw * 0.74, py + ph * 0.26);
+        }
+      }
+      if (isLog && lt > 2.2) {
+        // Straight dashed trend confirmation on Log board!
+        const aP = clamp((lt - 2.2) / 0.55, 0, 1);
+        drawBoilArrow(px + pw * 0.24, py + ph * 0.26, px + pw * 0.44, py + ph * 0.48, px + pw * 0.36, py + ph * 0.30, aP, PAL.voxYellow, 4.2, boil);
+        if (aP > 0.4) {
+          ctx.font = "italic 700 26px 'Georgia', serif";
+          ctx.fillStyle = PAL.voxYellow;
+          ctx.textAlign = "left";
+          ctx.fillText("Steady 2× / 6 mos.", px + pw * 0.08, py + ph * 0.16);
+        }
+      }
+    }
+
+    drawHalfBoard(leftX, PAL.plumCard, "LINEAR", PAL.coral, "#18181A", false, 1.0);
+    const logDraw = easeInOutCubic(clamp((lt - 0.55) / 1.55, 0, 1));
+    drawHalfBoard(rightX, PAL.greenCard, "LOGARITHMIC ×10", PAL.voxYellow, "#18181A", true, logDraw);
+
+    ctx.restore();
+
+    // Bar 7.1 (12.949s): Center Editorial Callout Ribbon slapping across the split seam!
+    if (t >= T_PUNCH) {
+      const sp = easeOutBack(clamp((t - T_PUNCH) / 0.26, 0, 1));
+      ctx.save();
+      ctx.translate(W * 0.5, H - 118);
+      ctx.scale(lerp(0.84, 1.0, sp), lerp(0.84, 1.0, sp));
+      ctx.shadowColor = "rgba(0,0,0,0.45)";
+      ctx.shadowBlur = 24;
+      ctx.fillStyle = PAL.voxYellow;
+      ctx.fillRect(-430, -38, 860, 76);
+      ctx.shadowBlur = 0;
+      ctx.font = "italic 700 42px 'Georgia', serif";
+      ctx.fillStyle = "#161618";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("SAME DATA.  DIFFERENT STORY.", 0, 2);
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // ACT 4 (15.079s - 21.477s): ARCHIVAL PAPER CUTOUT SCALE COLLAGE
+  // Direct homage to vox_maps_3.jpg paper comparison cuts!
+  // =========================================================================
+  function renderAct4(t, boil) {
+    ctx.fillStyle = PAL.paper;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle cartographic drafting grid on archival paper
+    ctx.strokeStyle = "rgba(27,27,29,0.065)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 64) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 64) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+    drawEditorialMark(false);
+
+    // Top Black Editorial Header Strip (dynamically sized so text never overflows!)
+    const hdrText = "WHAT  10,000×  ACTUALLY LOOKS LIKE";
+    ctx.font = "italic 700 34px 'Georgia', serif";
+    const hdrW = Math.ceil(ctx.measureText(hdrText).width) + 74;
+    ctx.fillStyle = PAL.ink;
+    ctx.fillRect(96, 68, hdrW, 62);
+    ctx.fillStyle = PAL.voxYellow;
+    ctx.fillRect(96, 68, 14, 62);
+    ctx.fillStyle = "#FAF8F2";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(hdrText, 128, 100);
+
+    // Tactile 12fps Stop-Motion Cutout Blocks slapping onto the drafting desk!
+    const baseLineY = 795;
+
+    function drawPaperCutout(cx, w, h, col, tiltRad, popP, yearLabel, multLabel, lightText) {
+      if (popP <= 0.001) return;
+      // Quantize pop animation slightly to crisp tactile cadence!
+      const s = easeOutBack(clamp(popP, 0, 1));
+      const jRot = (hash1(boil * 7.3 + cx) - 0.5) * 0.006;
+      ctx.save();
+      ctx.translate(cx, baseLineY - h * 0.5);
+      ctx.scale(lerp(1.18, 1.0, s), lerp(1.18, 1.0, s));
+      ctx.rotate(tiltRad + jRot);
+
+      // Realistic tactile cardstock drop shadow onto newsprint desk
+      ctx.shadowColor = "rgba(0,0,0,0.22)";
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetX = 8;
+      ctx.shadowOffsetY = 14;
+      ctx.fillStyle = col;
+      ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+
+      // Crisp paper border ink outline
+      ctx.strokeStyle = "rgba(27,27,29,0.25)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-w * 0.5, -h * 0.5, w, h);
+
+      if (w >= 130) {
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = lightText ? PAL.cream : PAL.ink;
+        ctx.font = w > 300 ? "800 108px 'Helvetica Neue', sans-serif" : "800 44px 'Helvetica Neue', sans-serif";
+        ctx.fillText(multLabel, 0, w > 300 ? -24 : -10);
+        ctx.font = w > 300 ? "700 32px 'SF Mono', 'Menlo', monospace" : "700 18px 'SF Mono', 'Menlo', monospace";
+        ctx.fillStyle = lightText ? "rgba(244,242,234,0.82)" : "rgba(27,27,29,0.72)";
+        ctx.fillText(`YEAR  ${yearLabel}`, 0, w > 300 ? 64 : 32);
+      }
+      ctx.restore();
+    }
+
+    // 1. 2018 (1x — tiny dark square + hand-drawn leader callout!)
+    const p1 = clamp((t - T_ACT4) / 0.24, 0, 1);
+    drawPaperCutout(250, 34, 34, PAL.ink, -0.02, p1, "2018", "1×", true);
+    if (p1 > 0.2) {
+      drawBoilArrow(250, 618, 250, 742, 238, 680, clamp((t - T_ACT4 - 0.1) / 0.35, 0, 1), PAL.coralRed, 4, boil);
+      ctx.font = "800 40px 'Helvetica Neue', sans-serif";
+      ctx.fillStyle = PAL.ink;
+      ctx.textAlign = "center";
+      ctx.fillText("1×", 250, 560);
+      ctx.font = "700 20px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = PAL.inkMuted;
+      ctx.fillText("2018 BASELINE", 250, 598);
+    }
+
+    // 2. 2022 (100x — medium Vox Slate-Teal paper block)
+    const p2 = clamp((t - T_BLK2) / 0.24, 0, 1);
+    drawPaperCutout(620, 210, 210, PAL.tealCard, 0.018, p2, "2022", "100×", true);
+
+    // 3. 2026 (10,000x — massive towering Vox Yellow cutout block with coral corner tape!)
+    const p3 = clamp((t - T_BLK3) / 0.26, 0, 1);
+    drawPaperCutout(1320, 690, 560, PAL.voxYellow, -0.012, p3, "2026", "10,000×", false);
+    if (p3 > 0.5) {
+      // Masking tape strip detail across top corner of 2026 cutout!
+      ctx.save();
+      ctx.translate(1640, 248);
+      ctx.rotate(0.55);
+      ctx.fillStyle = "rgba(224,82,70,0.82)";
+      ctx.fillRect(-56, -16, 112, 32);
+      ctx.restore();
+    }
+
+    // Ground baseline rule
+    ctx.fillStyle = PAL.ink;
+    ctx.fillRect(96, baseLineY + 6, W - 192, 3);
+
+    // Bar 10.1 (19.343s): Bold Takeaway Strip with Coral Hand-Drawn Underline!
+    if (t >= T_TAKEAWAY) {
+      const tp = easeOutCubic(clamp((t - T_TAKEAWAY) / 0.32, 0, 1));
+      ctx.save();
+      ctx.globalAlpha = tp;
+      ctx.font = "italic 700 44px 'Georgia', serif";
+      ctx.fillStyle = PAL.ink;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("The curve was never flat — only the axis was.", W * 0.5, 902);
+
+      // Coral underline boiling at 12fps
+      const uProg = clamp((t - T_TAKEAWAY - 0.15) / 0.45, 0, 1);
+      ctx.strokeStyle = PAL.coralRed;
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      const ux0 = W * 0.5 + 88, ux1 = ux0 + 382 * easeOutCubic(uProg);
+      ctx.moveTo(ux0, 932);
+      ctx.lineTo(ux1, 930 + (hash1(boil * 5.1) - 0.5) * 3.0);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // ACT 5 (21.477s - 25.000s): ICONIC VOX × NYT EDITORIAL SIGN-OFF CARD
+  // =========================================================================
+  function renderAct5(t, boil) {
+    ctx.fillStyle = PAL.paper;
+    ctx.fillRect(0, 0, W, H);
+
+    const lt = t - T_ACT5;
+    const entry = easeOutCubic(clamp(lt / 0.42, 0, 1));
+    const fadeOut = 1.0 - smoothstep(2.95, 3.52, lt);
+
+    ctx.save();
+    ctx.globalAlpha = clamp(entry * fadeOut, 0, 1);
+
+    // Iconic tilted Vox Yellow paper square behind editorial masthead!
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.46);
+    ctx.rotate(-0.025 + (hash1(boil * 9.1) - 0.5) * 0.004);
+    ctx.shadowColor = "rgba(0,0,0,0.16)";
+    ctx.shadowBlur = 32;
+    ctx.shadowOffsetY = 12;
+    ctx.fillStyle = PAL.voxYellow;
+    ctx.fillRect(-355, -138, 710, 276);
+    ctx.restore();
+
+    // Bold Italic Georgia Masthead
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "italic 700 96px 'Georgia', serif";
+    ctx.fillStyle = PAL.ink;
+    ctx.fillText("The Data Desk", W * 0.5, H * 0.44);
+
+    // Inverted Black Stamp Badge: EXPLAINED
+    ctx.fillStyle = PAL.ink;
+    ctx.fillRect(W * 0.5 - 128, H * 0.54, 256, 48);
+    ctx.font = "700 22px 'SF Mono', 'Menlo', monospace";
+    ctx.fillStyle = PAL.voxYellow;
+    ctx.fillText("E X P L A I N E D", W * 0.5, H * 0.54 + 25);
+
+    // Clean Editorial Source Colophon
+    ctx.font = "600 15px 'SF Mono', 'Menlo', monospace";
+    ctx.fillStyle = PAL.inkMuted;
+    ctx.fillText("SOURCE: EPOCH AI COMPUTE INDEX  ·  VISUAL JOURNALISM  ·  2026", W * 0.5, H - 92);
+
+    ctx.restore();
+  }
+
+  function renderScene2D(t, frameIdx) {
+    // 12fps stop-motion boiling seed for hand-drawn markers & paper cutouts!
+    const boil = Math.floor(frameIdx / 5);
+    if (t < T_ACT2) {
+      renderAct1(t, boil);
+    } else if (t < T_ACT3) {
+      renderAct2(t, boil);
+    } else if (t < T_ACT4) {
+      renderAct3(t, boil);
+    } else if (t < T_ACT5) {
+      renderAct4(t, boil);
+    } else {
+      renderAct5(t, boil);
+    }
+  }
+
+  // =========================================================================
+  // 2. WEBGL2 TACTILE PAPER-FIBER + 12FPS PRINT-TOOTH + DESK-LAMP SHADER
+  // =========================================================================
+  const glCanvas = document.getElementById("gl");
+  const gl = glCanvas.getContext("webgl2", {
+    antialias: false, alpha: false, preserveDrawingBuffer: true
+  });
+  if (!gl) throw new Error("WebGL2 unavailable");
+
+  const VERT_SRC = `#version 300 es
+  in vec2 aPos;
+  out vec2 vUv;
+  void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+  }`;
+
+  const FRAG_SRC = `#version 300 es
+  precision highp float;
+
+  in vec2 vUv;
+  out vec4 fragColor;
+
+  uniform sampler2D u_tex;
+  uniform float u_boil;     // 12fps quantized tactile paper tooth clock
+  uniform float u_tilt;     // subtle 3D tabletop perspective tilt in Act 1
+  uniform float u_isPaper;  // 1.0 on newsprint desk, 0.0 on dark slate desk
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x),
+      mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), f.x),
+      f.y
+    );
+  }
+
+  void main() {
+    vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+
+    // Subtle 3D tabletop homography tilt during Act 1 broadsheet newspaper glide
+    if (u_tilt > 0.001) {
+      vec2 c = uv - 0.5;
+      float z = 1.0 + c.y * 0.14 * u_tilt;
+      uv = c / z + 0.5;
+    }
+
+    // Subtle 0.35px offset print ink registration texture
+    vec2 px = vec2(1.0 / 1920.0, 1.0 / 1080.0);
+    float r = texture(u_tex, clamp(uv + vec2(0.35, 0.0) * px, 0.0, 1.0)).r;
+    float g = texture(u_tex, clamp(uv, 0.0, 1.0)).g;
+    float b = texture(u_tex, clamp(uv - vec2(0.35, 0.0) * px, 0.0, 1.0)).b;
+    vec3 col = vec3(r, g, b);
+
+    // Archival rag paper fiber & 12fps print-tooth boil
+    float fiber = noise2(gl_FragCoord.xy * 0.18 + vec2(u_boil * 3.1, u_boil * 1.7)) - 0.5;
+    float fine = hash12(gl_FragCoord.xy + vec2(u_boil * 29.3, u_boil * 17.9)) - 0.5;
+    float toothAmt = mix(0.024, 0.042, u_isPaper);
+    col += (fiber * 0.55 + fine * 0.45) * toothAmt;
+
+    // Warm overhead studio desk-lamp lighting falloff
+    vec2 d = (vUv - vec2(0.5, 0.48)) * vec2(1.15, 1.0);
+    float lamp = 1.0 - dot(d, d) * mix(0.18, 0.14, u_isPaper);
+    col *= clamp(lamp, 0.78, 1.04);
+
+    fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  }`;
+
+  function compileShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      throw new Error("Shader compile error: " + gl.getShaderInfoLog(s));
+    }
+    return s;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VERT_SRC));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FRAG_SRC));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    throw new Error("Program link error: " + gl.getProgramInfoLog(prog));
+  }
+  gl.useProgram(prog);
+
+  // Fullscreen 6-vertex VBO (ANGLE/Metal safe)
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+    -1, -1,  1, -1, -1,  1,
+    -1,  1,  1, -1,  1,  1
+  ]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, "aPos");
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sceneCanvas);
+
+  const U = {
+    tex: gl.getUniformLocation(prog, "u_tex"),
+    boil: gl.getUniformLocation(prog, "u_boil"),
+    tilt: gl.getUniformLocation(prog, "u_tilt"),
+    isPaper: gl.getUniformLocation(prog, "u_isPaper")
+  };
+  gl.uniform1i(U.tex, 0);
+
+  function renderFrame(frameIdx) {
+    const t = clamp(frameIdx / FPS, 0, TOTAL_FRAMES / FPS);
+    renderScene2D(t, frameIdx);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, sceneCanvas);
+
+    const boil = Math.floor(frameIdx / 5);
+    const tilt = (t < T_ACT2) ? 0.65 : 0.0;
+    const isPaper = (t < T_ACT2 || t >= T_ACT4) ? 1.0 : 0.0;
+
+    gl.viewport(0, 0, W, H);
+    gl.uniform1f(U.boil, boil);
+    gl.uniform1f(U.tilt, tilt);
+    gl.uniform1f(U.isPaper, isPaper);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  window.setFrame = function(frameIdx) {
+    renderFrame(frameIdx);
+  };
+
+  const params = new URLSearchParams(location.search);
+  if (!params.get("capture")) {
+    let f = 0;
+    function loop() {
+      renderFrame(f % TOTAL_FRAMES);
+      f++;
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  } else {
+    renderFrame(0);
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Style 20 — Spotify Wrapped 2026 (High-Saturation Dopamine Data Film)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #0A0A0C; }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  'use strict';
+
+  const W = 1920, H = 1080, FPS = 60, TOTAL_FRAMES = 2328; // 38.80s @ 60fps
+  const SANS = '"SF Pro Display", "Helvetica Neue", "Inter", -apple-system, sans-serif';
+  const MONO = '"SF Mono", "JetBrains Mono", Menlo, monospace';
+  const BEAT = 60 / 129.4; // Exact 0.4637s beat from Suno audio-analysis!
+
+  // Official Spotify Wrapped High-Saturation Dopamine Palette (calibrated from ref_spotify!)
+  const C_GREEN  = '#1ED760'; // Iconic Spotify Acid Green
+  const C_LIME   = '#D4FF00'; // Neon Electric Lime
+  const C_ORANGE = '#FF5B00'; // Hyper Tangerine
+  const C_PINK   = '#FF3EB5'; // Electric Hot Magenta
+  const C_VIOLET = '#6B00E8'; // Deep Wrapped Ultraviolet
+  const C_COBALT = '#1A38FF'; // Electric Cobalt
+  const C_RED    = '#FF1E42'; // Pop Crimson
+  const C_CYAN   = '#00E5FF'; // Laser Cyan
+  const C_INK    = '#0B0B0D'; // Brutalist Pitch Ink
+
+  // 15-Shot Beat-Locked Timeline (Locked to 129.4 BPM C-Minor Audio Peaks!)
+  const S1  = 0.00;  // WebGL2 3D Liquid Acid-Green Ribbon + "2026 WRAPPED"
+  const S2  = 2.35;  // Personal Opener ("Ready to see what you played nonstop?")
+  const S3  = 4.00;  // Slot-Counter Explosion: "48,920 MINUTES" (= 34 Days!)
+  const S4  = 7.00;  // Concentric Starburst Pop: "TOP 0.5% OF LISTENERS"
+  const S5  = 8.80;  // WebGL2 Luminous Audio Aura Orb ("The Midnight Explorer")
+  const S6  = 11.60; // Top 5 Genres Elastic Brutalist Pill Tower
+  const S7  = 15.80; // MAIN DROP (-16dB): Concentric Starburst Kaleidoscope Blast!
+  const S8  = 17.20; // Top Song Spinning Vinyl + 32-Band Neon Equalizer ("312 PLAYS")
+  const S9  = 20.50; // PEAK (-15.2dB): Top 5 Artists Kinetic Collage Deck
+  const S10 = 23.60; // 12-Month Listening Evolution Neon Ribbon (JAN -> DEC)
+  const S11 = 27.00; // FILTER-HOUSE BREAKDOWN: "You didn't just listen. You lived in it."
+  const S12 = 28.60; // 4-Beat Hyper-Pop Strobe (2026 / LOUDER. / WEIRDER. / YOURS.)
+  const S13 = 30.50; // SUPER-CLIMAX: 5-Column Parallax Wrapped Shareable Card Wall!
+  const S14 = 33.60; // Hero Shareable 2026 Wrapped Summary Card (35.5s -14.3dB Peak!)
+  const S15 = 35.60; // WebGL2 3D Green Ribbon + Official Spotify Wrapped 2026 Lockup
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+  const easeOutCubic = x => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
+  const easeOutExpo = x => x >= 1 ? 1 : 1 - Math.pow(2, -10 * clamp(x, 0, 1));
+  const easeInOutCubic = x => { const t = clamp(x, 0, 1); return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2; };
+  const easeOutBack = x => { const t = clamp(x, 0, 1), c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+
+  // Beat pulse helper (1.0 right on beat, decays sharply!)
+  function beatPulse(t) {
+    const phase = (t % BEAT) / BEAT;
+    return Math.exp(-phase * 6.5);
+  }
+
+  // =========================================================================
+  // 1. 2D HIGH-SATURATION GRAPHIC & DATA ENGINE (TRANSPARENT OVER WEBGL2!)
+  // =========================================================================
+  const ui = document.createElement('canvas');
+  ui.width = W; ui.height = H;
+  const ctx = ui.getContext('2d');
+
+  function resetShadow() {
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+  }
+
+  function roundRect(x, y, w, h, r) {
+    const rr = Math.min(r, Math.abs(w) * 0.5, Math.abs(h) * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  // Official Spotify 3-Arc Soundwave Circle Emblem!
+  function drawSpotifyMark(cx, cy, r, circleCol = C_GREEN, waveCol = C_INK) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fillStyle = circleCol; ctx.fill();
+
+    ctx.strokeStyle = waveCol; ctx.lineCap = 'round';
+    const arcs = [
+      { y: -r * 0.24, rad: r * 1.15, span: 0.46, lw: r * 0.17 },
+      { y:  r * 0.04, rad: r * 0.96, span: 0.44, lw: r * 0.145 },
+      { y:  r * 0.29, rad: r * 0.80, span: 0.41, lw: r * 0.125 }
+    ];
+    for (const a of arcs) {
+      ctx.lineWidth = a.lw;
+      ctx.beginPath();
+      ctx.arc(0, a.y + a.rad, a.rad, -Math.PI * 0.5 - a.span + 0.06, -Math.PI * 0.5 + a.span + 0.06);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Iconic Spotify Wrapped Spiky Multi-Point Starburst Polygon!
+  function drawStarburst(cx, cy, outerR, innerR, spikes, rot, fillCol, strokeCol = '', lw = 0) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.beginPath();
+    for (let i = 0; i < spikes * 2; i++) {
+      const r = (i % 2 === 0) ? outerR : innerR;
+      const a = (i * Math.PI) / spikes;
+      const x = Math.cos(a) * r, y = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    if (fillCol) { ctx.fillStyle = fillCol; ctx.fill(); }
+    if (strokeCol && lw > 0) { ctx.strokeStyle = strokeCol; ctx.lineWidth = lw; ctx.stroke(); }
+    ctx.restore();
+  }
+
+  // Bold Brutalist Wrapped Badge Pill (Thick Black Border + Hard Offset Shadow!)
+  function drawWrappedPill(cx, cy, text, bg, fg, fontSize = 22, border = C_INK) {
+    ctx.save();
+    ctx.font = `800 ${fontSize}px ${MONO}`;
+    const tw = ctx.measureText(text).width + 48;
+    const th = fontSize + 24;
+    const x = cx - tw * 0.5, y = cy - th * 0.5;
+    roundRect(x + 6, y + 6, tw, th, th * 0.5);
+    ctx.fillStyle = C_INK; ctx.fill();
+    roundRect(x, y, tw, th, th * 0.5);
+    ctx.fillStyle = bg; ctx.fill();
+    ctx.strokeStyle = border; ctx.lineWidth = 3.5; ctx.stroke();
+    ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, cx, cy + 1);
+    ctx.restore();
+  }
+
+  // Brutalist Halftone Polka-Dot Corner Pattern
+  function drawPolkaStrip(x, y, cols, rows, gap, r, col) {
+    ctx.save();
+    ctx.fillStyle = col;
+    for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < rows; j++) {
+        ctx.beginPath();
+        ctx.arc(x + i * gap, y + j * gap, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 1 (0.00 - 2.35s): WEBGL2 3D ACID-GREEN TWISTED RIBBON + "2026 WRAPPED"
+  // (1:1 tribute to sb_UR9KUwrdoIs_valid.jpg top-center!)
+  // =========================================================================
+  function renderShot1Intro(t) {
+    // Transparent canvas so WebGL2 3D Acid-Green Ribbon shines directly behind!
+    const p = easeOutExpo(clamp((t - 0.12) / 0.65, 0, 1));
+    const bp = beatPulse(t);
+
+    // Top-left & Top-right crisp campaign markers
+    drawSpotifyMark(88, 66, 26, C_GREEN, C_INK);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `800 22px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Spotify', 128, 67);
+    ctx.fillStyle = C_LIME; ctx.font = `700 18px ${MONO}`; ctx.textAlign = 'right';
+    ctx.fillText('YOUR YEAR IN AUDIO  ·  2026', W - 72, 67);
+
+    // Monumental bold brutalist lockup riding right across the 3D neon green ribbon!
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.50);
+    const sc = lerp(0.84, 1.0, p) * (1.0 + bp * 0.022);
+    ctx.scale(sc, sc);
+
+    // Year pill + huge red/white kinetic "WRAPPED"
+    drawWrappedPill(0, -142, '2026 EDITION', C_LIME, C_INK, 24);
+
+    ctx.font = `900 206px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    // Hard offset black drop block for brutalist legibility over bright green ribbon
+    ctx.fillStyle = C_INK;
+    ctx.fillText('WRAPPED', 10, 26);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText('WRAPPED', 0, 16);
+
+    ctx.fillStyle = C_LIME; ctx.font = `800 26px ${MONO}`;
+    ctx.fillText('PRESS PLAY ON YOUR 2026', 0, 152);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 2 (2.35 - 4.00s): PERSONAL DOPAMINE OPENER (HYPER TANGERINE!)
+  // =========================================================================
+  function renderShot2Opener(t) {
+    const lt = t - S2;
+    ctx.fillStyle = C_ORANGE; ctx.fillRect(0, 0, W, H);
+    drawPolkaStrip(72, 72, 6, 4, 34, 9, C_INK);
+    drawPolkaStrip(W - 260, H - 190, 6, 4, 34, 9, C_LIME);
+
+    // Rotating background lime starburst peaking from right corner
+    drawStarburst(W - 140, 160, 260, 175, 16, lt * 0.8, C_LIME, C_INK, 5);
+    drawStarburst(160, H - 120, 210, 140, 12, -lt * 0.9, C_PINK, C_INK, 5);
+
+    const p1 = easeOutBack(clamp(lt / 0.45, 0, 1));
+    const p2 = easeOutBack(clamp((lt - 0.35) / 0.45, 0, 1));
+
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.48);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+
+    drawWrappedPill(0, -190, 'HEY LISTENER — YOUR 2026 IS READY', '#FFFFFF', C_INK, 22);
+
+    ctx.save(); ctx.scale(p1, p1);
+    ctx.fillStyle = C_INK; ctx.font = `900 124px ${SANS}`;
+    ctx.fillText('One year.', 0, -54);
+    ctx.restore();
+
+    ctx.save(); ctx.scale(p2, p2);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `900 124px ${SANS}`;
+    ctx.fillText('Zero skips.', 0, 88);
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 3 (4.00 - 7.00s): SLOT-COUNTER EXPLOSION — "48,920 MINUTES"!
+  // =========================================================================
+  function renderShot3Minutes(t) {
+    const lt = t - S3; // 0.00 -> 3.00s
+    ctx.fillStyle = C_VIOLET; ctx.fillRect(0, 0, W, H);
+
+    // Concentric giant pulsing lime & pink circles behind counter!
+    const bp = beatPulse(t);
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.47);
+    drawStarburst(0, 0, 530 + bp * 30, 435 + bp * 18, 20, lt * 0.45, '#5300B8');
+    ctx.beginPath(); ctx.arc(0, 0, 355 + bp * 16, 0, Math.PI * 2);
+    ctx.fillStyle = C_INK; ctx.fill();
+    ctx.strokeStyle = C_LIME; ctx.lineWidth = 8; ctx.stroke();
+    ctx.restore();
+
+    // High-velocity climbing odometer locking cleanly onto 48,920!
+    const countP = easeOutExpo(clamp(lt / 2.15, 0, 1));
+    const mins = Math.round(lerp(1240, 48920, countP));
+    const days = (mins / 1440).toFixed(1);
+
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    drawWrappedPill(W * 0.5, 224, 'TOTAL TIME LISTENED IN 2026', C_LIME, C_INK, 22);
+
+    // Monumental Acid-Lime kinetic digits with hard black shadow
+    ctx.font = `900 202px ${SANS}`;
+    ctx.fillStyle = C_PINK;
+    ctx.fillText(mins.toLocaleString(), W * 0.5 + 10, H * 0.45 + 10);
+    ctx.fillStyle = C_LIME;
+    ctx.fillText(mins.toLocaleString(), W * 0.5, H * 0.45);
+
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `900 54px ${SANS}`;
+    ctx.fillText('MINUTES NON-STOP', W * 0.5, H * 0.62);
+
+    if (lt > 1.65) {
+      const sp = easeOutBack(clamp((lt - 1.65) / 0.38, 0, 1));
+      ctx.save(); ctx.translate(W * 0.5, 956); ctx.scale(sp, sp);
+      drawWrappedPill(0, 0, `THAT'S ${days} FULL DAYS OF PURE SOUND`, C_PINK, '#FFFFFF', 22);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 4 (7.00 - 8.80s): CONCENTRIC STARBURST POP — "TOP 0.5%"!
+  // =========================================================================
+  function renderShot4TopPct(t) {
+    const lt = t - S4;
+    ctx.fillStyle = C_GREEN; ctx.fillRect(0, 0, W, H);
+    const p = easeOutBack(clamp(lt / 0.42, 0, 1));
+    const bp = beatPulse(t);
+
+    // 1:1 Official Wrapped Concentric Nested Starbursts (sb_U0KA-rBWAU4_valid.jpg!)
+    drawStarburst(W * 0.5, H * 0.5, 880 * p + bp * 28, 690 * p, 22, lt * 0.55, C_ORANGE, C_INK, 6);
+    drawStarburst(W * 0.5, H * 0.5, 640 * p + bp * 22, 500 * p, 18, -lt * 0.70, C_PINK, C_INK, 6);
+    drawStarburst(W * 0.5, H * 0.5, 430 * p + bp * 16, 355 * p, 14, lt * 0.90, C_INK);
+
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5);
+    ctx.scale(p, p);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = C_LIME; ctx.font = `800 32px ${MONO}`;
+    ctx.fillText('GLOBAL SUPERFAN RANK', 0, -130);
+
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `900 184px ${SANS}`;
+    ctx.fillText('TOP 0.5%', 0, 6);
+
+    drawWrappedPill(0, 148, 'OF LISTENERS WORLDWIDE', C_LIME, C_INK, 22);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 5 (8.80 - 11.60s): WEBGL2 LUMINOUS AUDIO AURA ORB ("THE MIDNIGHT EXPLORER")
+  // =========================================================================
+  function renderShot5AudioAura(t) {
+    const lt = t - S5;
+    // Transparent canvas over WebGL2 swirling Audio Aura plasma orb!
+    const p = easeOutExpo(clamp(lt / 0.55, 0, 1));
+
+    drawSpotifyMark(88, 66, 24, '#FFFFFF', C_INK);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `800 20px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('YOUR 2026 AUDIO AURA', 128, 67);
+
+    // Centered glassmorphic brutalist personality card over live glowing aura!
+    const cw = 1080, ch = 500, cx = (W - cw) * 0.5, cy = (H - ch) * 0.5 + lerp(28, 0, p);
+    ctx.save();
+    ctx.globalAlpha = p;
+    roundRect(cx, cy, cw, ch, 36);
+    ctx.fillStyle = 'rgba(11, 11, 13, 0.78)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)'; ctx.lineWidth = 3; ctx.stroke();
+
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    drawWrappedPill(W * 0.5, cy + 78, 'LISTENING PERSONALITY', C_LIME, C_INK, 19);
+
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `900 84px ${SANS}`;
+    ctx.fillText('The Midnight Explorer', W * 0.5, cy + 206);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.84)'; ctx.font = `500 27px ${SANS}`;
+    ctx.fillText('You chased neon synth hooks past 2 AM and discovered 142 genres.', W * 0.5, cy + 296);
+
+    // 3 Color Aura Mood Swatches inside card
+    const moods = [
+      { col: C_PINK,   txt: 'EUPHORIC 48%' },
+      { col: C_ORANGE, txt: 'HIGH ENERGY 34%' },
+      { col: C_CYAN,   txt: 'HYPNOTIC 18%' }
+    ];
+    for (let i = 0; i < 3; i++) {
+      const mx = cx + 220 + i * 320, my = cy + 408;
+      roundRect(mx - 130, my - 28, 260, 56, 28);
+      ctx.fillStyle = moods[i].col; ctx.fill();
+      ctx.fillStyle = (moods[i].col === C_CYAN) ? C_INK : '#FFFFFF';
+      ctx.font = `800 18px ${MONO}`;
+      ctx.fillText(moods[i].txt, mx, my + 1);
+    }
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 6 (11.60 - 15.80s): TOP 5 GENRES ELASTIC BRUTALIST PILL TOWER!
+  // =========================================================================
+  function renderShot6Genres(t) {
+    const lt = t - S6;
+    ctx.fillStyle = C_INK; ctx.fillRect(0, 0, W, H);
+    drawPolkaStrip(64, 64, 5, 12, 34, 6, 'rgba(212,255,0,0.22)');
+    drawPolkaStrip(W - 220, 64, 5, 12, 34, 6, 'rgba(255,62,181,0.22)');
+
+    ctx.fillStyle = C_LIME; ctx.font = `800 24px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('142 GENRES EXPLORED  ·  YOUR TOP 5', W * 0.5, 110);
+
+    const genres = [
+      { rank: '01', name: 'SYNTH-POP',     pct: '34%', bg: C_GREEN,  fg: C_INK,    w: 1180 },
+      { rank: '02', name: 'FRENCH HOUSE',  pct: '26%', bg: C_PINK,   fg: '#FFFFFF',w: 1040 },
+      { rank: '03', name: 'CITY POP',      pct: '18%', bg: C_ORANGE, fg: '#FFFFFF',w:  910 },
+      { rank: '04', name: 'INDIE ELECTRO', pct: '13%', bg: C_LIME,   fg: C_INK,    w:  790 },
+      { rank: '05', name: 'HYPER-JAZZ',    pct: '9%',  bg: C_COBALT, fg: '#FFFFFF',w:  680 }
+    ];
+    for (let i = 0; i < 5; i++) {
+      const g = genres[i];
+      const p = easeOutBack(clamp((lt - i * 0.24) / 0.52, 0, 1));
+      if (p <= 0.01) continue;
+      const bw = g.w, bh = 136;
+      const x = (W - bw) * 0.5;
+      const y = 186 + i * 166 + (1 - p) * 120;
+
+      ctx.save();
+      ctx.globalAlpha = clamp(p * 1.4, 0, 1);
+      // Brutalist offset shadow
+      roundRect(x + 10, y + 10, bw, bh, 68);
+      ctx.fillStyle = '#000000'; ctx.fill();
+      roundRect(x, y, bw, bh, 68);
+      ctx.fillStyle = g.bg; ctx.fill();
+      ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 4; ctx.stroke();
+
+      // Rank circle
+      ctx.beginPath(); ctx.arc(x + 76, y + bh * 0.5, 42, 0, Math.PI * 2);
+      ctx.fillStyle = C_INK; ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `900 32px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText(g.rank, x + 76, y + bh * 0.5 + 2);
+
+      // Genre name
+      ctx.fillStyle = g.fg; ctx.font = `900 58px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText(g.name, x + 150, y + bh * 0.5 + 2);
+
+      // Share % right side
+      ctx.font = `800 38px ${MONO}`; ctx.textAlign = 'right';
+      ctx.fillText(g.pct, x + bw - 54, y + bh * 0.5 + 2);
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // SHOT 7 (15.80 - 17.20s — MAIN DROP!): STARBURST KALEIDOSCOPE BLAST!
+  // =========================================================================
+  function renderShot7Kaleidoscope(t) {
+    const lt = t - S7;
+    const rings = [C_PINK, C_ORANGE, C_LIME, C_VIOLET, C_GREEN, C_COBALT];
+    ctx.fillStyle = C_INK; ctx.fillRect(0, 0, W, H);
+    const zoom = 1.0 + lt * 1.65;
+    for (let i = 0; i < 6; i++) {
+      const r = (1280 - i * 195) * zoom;
+      drawStarburst(W * 0.5, H * 0.5, r, r * 0.72, 16, lt * (i % 2 === 0 ? 1.4 : -1.4), rings[i], C_INK, 6);
+    }
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5);
+    const p = easeOutBack(clamp(lt / 0.35, 0, 1));
+    ctx.scale(p, p);
+    roundRect(-390, -110, 780, 220, 110);
+    ctx.fillStyle = C_INK; ctx.fill();
+    ctx.strokeStyle = C_LIME; ctx.lineWidth = 7; ctx.stroke();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `900 88px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('YOUR #1 SONG', 0, 2);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 8 (17.20 - 20.50s): TOP SONG SPINNING VINYL + 32-BAND NEON EQUALIZER!
+  // =========================================================================
+  function renderShot8TopSong(t) {
+    const lt = t - S8;
+    ctx.fillStyle = C_PINK; ctx.fillRect(0, 0, W, H);
+
+    // Bold diagonal brutalist cream/black backdrop split
+    ctx.fillStyle = C_INK;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(1060, 0); ctx.lineTo(860, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+
+    // Left: Giant Spinning Vinyl Disc with Acid-Green Center Label!
+    const vx = 470, vy = H * 0.5, vr = 350;
+    ctx.save();
+    ctx.translate(vx, vy);
+    ctx.rotate(lt * 2.8);
+    // Outer vinyl + subtle specular grooves
+    ctx.beginPath(); ctx.arc(0, 0, vr, 0, Math.PI * 2);
+    ctx.fillStyle = '#141418'; ctx.fill();
+    ctx.strokeStyle = C_LIME; ctx.lineWidth = 7; ctx.stroke();
+    for (let r = 145; r < vr - 18; r += 18) {
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1.6; ctx.stroke();
+    }
+    // Diagonal white vinyl sheen
+    ctx.beginPath(); ctx.moveTo(-vr, -vr*0.35); ctx.lineTo(vr, vr*0.35);
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 72; ctx.stroke();
+    // Center Acid-Green label
+    ctx.beginPath(); ctx.arc(0, 0, 128, 0, Math.PI * 2);
+    ctx.fillStyle = C_GREEN; ctx.fill();
+    drawStarburst(0, 0, 108, 86, 12, 0, C_LIME);
+    ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2);
+    ctx.fillStyle = C_INK; ctx.fill();
+    ctx.restore();
+
+    // Right: Brutalist Song Card + Live 32-Band Audio-Reactive Equalizer!
+    const rx = 980, ry = 175, rw = 820, rh = 730;
+    roundRect(rx + 14, ry + 14, rw, rh, 36);
+    ctx.fillStyle = C_INK; ctx.fill();
+    roundRect(rx, ry, rw, rh, 36);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    ctx.strokeStyle = C_INK; ctx.lineWidth = 6; ctx.stroke();
+
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    drawWrappedPill(rx + 188, ry + 78, '#1 TOP TRACK · 2026', C_LIME, C_INK, 19);
+
+    ctx.fillStyle = C_INK; ctx.font = `900 84px ${SANS}`;
+    ctx.fillText('Midnight Velocity', rx + 52, ry + 204);
+    ctx.fillStyle = C_VIOLET; ctx.font = `800 36px ${SANS}`;
+    ctx.fillText('NOVA PULSE  ·  FT. KIRA', rx + 52, ry + 286);
+
+    // Big kinetic play count
+    const plays = Math.round(lerp(12, 312, easeOutExpo(clamp(lt / 1.4, 0, 1))));
+    ctx.fillStyle = C_ORANGE; ctx.font = `900 108px ${MONO}`;
+    ctx.fillText(`${plays}`, rx + 52, ry + 414);
+    ctx.fillStyle = C_INK; ctx.font = `800 32px ${MONO}`;
+    ctx.fillText('PLAYS ON REPEAT', rx + 275, ry + 422);
+
+    // Live 28-Band Beat-Synced Neon Equalizer Bars!
+    const eqX = rx + 52, eqY = ry + 668, eqW = rw - 104;
+    const bp = beatPulse(t);
+    for (let k = 0; k < 28; k++) {
+      const wave = 0.25 + 0.55 * Math.abs(Math.sin(lt * 7.5 + k * 0.48)) + bp * 0.35 * Math.cos(k * 0.3);
+      const bh = clamp(wave, 0.14, 1.0) * 160;
+      const bx = eqX + k * (eqW / 28);
+      roundRect(bx, eqY - bh, (eqW / 28) - 7, bh, 6);
+      ctx.fillStyle = (k % 3 === 0) ? C_GREEN : (k % 3 === 1 ? C_PINK : C_VIOLET);
+      ctx.fill();
+    }
+  }
+
+  // =========================================================================
+  // SHOT 9 (20.50 - 23.60s — PEAK -15.2dB): TOP 5 ARTISTS KINETIC COLLAGE DECK!
+  // =========================================================================
+  function renderShot9Artists(t) {
+    const lt = t - S9;
+    ctx.fillStyle = C_LIME; ctx.fillRect(0, 0, W, H);
+    drawPolkaStrip(56, 56, 4, 14, 34, 7, C_INK);
+
+    ctx.fillStyle = C_INK; ctx.font = `900 94px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('YOUR TOP 5', 220, 152);
+    drawWrappedPill(1540, 152, 'ARTISTS OF 2026', C_INK, C_LIME, 24);
+
+    const artists = [
+      { n: '01', name: 'NOVA PULSE',     stat: '6,840 MIN', bg: C_VIOLET, fg: '#FFFFFF', acc: C_LIME },
+      { n: '02', name: 'VELVET STATIC',  stat: '4,210 MIN', bg: C_PINK,   fg: '#FFFFFF', acc: C_INK },
+      { n: '03', name: 'SOLAR CIRCUIT',  stat: '3,590 MIN', bg: C_ORANGE, fg: '#FFFFFF', acc: C_LIME },
+      { n: '04', name: 'KIRA MONROE',    stat: '2,940 MIN', bg: C_COBALT, fg: '#FFFFFF', acc: C_CYAN },
+      { n: '05', name: 'ECHO AVENUE',    stat: '2,180 MIN', bg: C_INK,    fg: '#FFFFFF', acc: C_GREEN }
+    ];
+    for (let i = 0; i < 5; i++) {
+      const a = artists[i];
+      const p = easeOutBack(clamp((lt - i * 0.14) / 0.48, 0, 1));
+      const cw = 304, ch = 660;
+      const x = 166 + i * 324;
+      const y = 278 + (1 - p) * 260 + Math.sin(lt * 3.5 + i) * 6;
+
+      ctx.save();
+      ctx.globalAlpha = clamp(p * 1.4, 0, 1);
+      roundRect(x + 10, y + 10, cw, ch, 28); ctx.fillStyle = C_INK; ctx.fill();
+      roundRect(x, y, cw, ch, 28); ctx.fillStyle = a.bg; ctx.fill();
+      ctx.strokeStyle = C_INK; ctx.lineWidth = 5; ctx.stroke();
+
+      // Abstract Pop-Art Artist Disc/Geometric Portrait inside card
+      ctx.save();
+      ctx.beginPath(); roundRect(x + 22, y + 22, cw - 44, 300, 20); ctx.clip();
+      ctx.fillStyle = a.acc; ctx.fillRect(x + 22, y + 22, cw - 44, 300);
+      drawStarburst(x + cw * 0.5, y + 172, 128, 86, 10 + i * 2, lt * (i % 2 === 0 ? 0.9 : -0.9), a.bg, C_INK, 4);
+      ctx.beginPath(); ctx.arc(x + cw * 0.5, y + 172, 44, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF'; ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = a.acc === C_INK ? C_LIME : a.acc;
+      ctx.font = `900 44px ${MONO}`; ctx.textAlign = 'left';
+      ctx.fillText(a.n, x + 28, y + 382);
+
+      // Two-word stacked bold artist name
+      const parts = a.name.split(' ');
+      ctx.fillStyle = a.fg; ctx.font = `900 42px ${SANS}`;
+      ctx.fillText(parts[0], x + 28, y + 458);
+      ctx.fillText(parts[1] || '', x + 28, y + 508);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.font = `800 22px ${MONO}`;
+      ctx.fillText(a.stat, x + 28, y + 596);
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // SHOT 10 (23.60 - 27.00s): 12-MONTH LISTENING EVOLUTION NEON RIBBON!
+  // =========================================================================
+  function renderShot10Evolution(t) {
+    const lt = t - S10;
+    ctx.fillStyle = C_INK; ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = C_GREEN; ctx.font = `800 24px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('2026 SOUND EVOLUTION  ·  JAN → DEC', 110, 96);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `900 72px ${SANS}`;
+    ctx.fillText('Your year had four distinct eras.', 110, 174);
+
+    // Sweeping 4-color neon wave ribbon across the 12-month timeline!
+    const drawP = easeInOutCubic(clamp(lt / 2.25, 0, 1));
+    const gx = 110, gw = W - 220, gy = 620;
+
+    // Thick glowing rainbow gradient wave
+    ctx.save();
+    const wg = ctx.createLinearGradient(gx, 0, gx + gw, 0);
+    wg.addColorStop(0.00, C_CYAN);
+    wg.addColorStop(0.33, C_LIME);
+    wg.addColorStop(0.66, C_ORANGE);
+    wg.addColorStop(1.00, C_PINK);
+    ctx.strokeStyle = wg; ctx.lineWidth = 22; ctx.lineCap = 'round';
+    ctx.beginPath();
+    const steps = Math.max(2, Math.floor(drawP * 90));
+    for (let s = 0; s <= steps; s++) {
+      const u = s / 90;
+      const px = gx + u * gw;
+      const py = gy - Math.sin(u * Math.PI * 3.0) * 115 - Math.cos(u * Math.PI * 1.5) * 32;
+      if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // 4 Seasonal Era Milestone Cards cleanly positioned clear of top headline & bottom axis!
+    const eras = [
+      { u: 0.11, m: 'JAN – MAR', name: 'Velvet Chill',    col: C_CYAN,   yOff:  205 },
+      { u: 0.37, m: 'APR – JUN', name: 'Neon Cardio',     col: C_LIME,   yOff: -205 },
+      { u: 0.64, m: 'JUL – SEP', name: 'Solar Disco',     col: C_ORANGE, yOff: -195 },
+      { u: 0.89, m: 'OCT – DEC', name: 'Midnight Synth',  col: C_PINK,   yOff:  205 }
+    ];
+    for (let i = 0; i < 4; i++) {
+      const er = eras[i];
+      const ep = easeOutBack(clamp((drawP - er.u + 0.08) / 0.16, 0, 1));
+      if (ep <= 0.01) continue;
+      const px = gx + er.u * gw;
+      const py = gy - Math.sin(er.u * Math.PI * 3.0) * 115 - Math.cos(er.u * Math.PI * 1.5) * 32;
+
+      // Connector stem + node dot
+      ctx.strokeStyle = er.col; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, py + er.yOff * 0.65); ctx.stroke();
+      ctx.beginPath(); ctx.arc(px, py, 16 * ep, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF'; ctx.fill();
+      ctx.strokeStyle = er.col; ctx.lineWidth = 5; ctx.stroke();
+
+      // Brutalist Era Card
+      ctx.save();
+      ctx.translate(px, py + er.yOff * 0.85);
+      ctx.scale(ep, ep);
+      roundRect(-165, -62, 330, 124, 24);
+      ctx.fillStyle = er.col; ctx.fill();
+      ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 4; ctx.stroke();
+      ctx.fillStyle = (er.col === C_CYAN || er.col === C_LIME) ? C_INK : '#FFFFFF';
+      ctx.font = `800 18px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(er.m, 0, -24);
+      ctx.font = `900 34px ${SANS}`;
+      ctx.fillText(er.name, 0, 20);
+      ctx.restore();
+    }
+
+    // Bottom 12-month mono axis ticks
+    const months = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+    ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = `700 18px ${MONO}`; ctx.textAlign = 'center';
+    for (let m = 0; m < 12; m++) {
+      ctx.fillText(months[m], gx + (m / 11) * gw, H - 72);
+    }
+  }
+
+  // =========================================================================
+  // SHOT 11 (27.00 - 28.60s — FILTER-HOUSE BREAKDOWN): TENSION BREATH!
+  // =========================================================================
+  function renderShot11Breakdown(t) {
+    const lt = t - S11;
+    ctx.fillStyle = C_INK; ctx.fillRect(0, 0, W, H);
+    const p = easeOutExpo(clamp(lt / 0.45, 0, 1));
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.font = `700 54px ${SANS}`;
+    ctx.fillText("You didn't just press play.", 0, -64 + lerp(20, 0, p));
+    ctx.fillStyle = C_GREEN; ctx.font = `900 116px ${SANS}`;
+    ctx.fillText('You lived in it.', 0, 56 + lerp(30, 0, p));
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 12 (28.60 - 30.50s): 4-BEAT HYPER-POP STROBE!
+  // =========================================================================
+  function renderShot12Strobe(t) {
+    const lt = t - S12;
+    const idx = clamp(Math.floor(lt / 0.475), 0, 3);
+    const bt = lt - idx * 0.475;
+    const p = easeOutExpo(clamp(bt / 0.18, 0, 1));
+    const slides = [
+      { bg: C_GREEN,  fg: C_INK,    word: '2026.',    sub: '48,920 MINUTES PLAYED' },
+      { bg: C_PINK,   fg: '#FFFFFF',word: 'LOUDER.',  sub: '312 REPEAT ANTHEMS' },
+      { bg: C_ORANGE, fg: C_INK,    word: 'WEIRDER.', sub: '142 GENRES UNLOCKED' },
+      { bg: C_LIME,   fg: C_INK,    word: 'YOURS.',   sub: 'SHARE YOUR WRAPPED' }
+    ];
+    const s = slides[idx];
+    ctx.fillStyle = s.bg; ctx.fillRect(0, 0, W, H);
+    drawStarburst(W * 0.5, H * 0.5, 920, 740, 18, idx * 0.4 + bt * 0.8, 'rgba(0,0,0,0.08)');
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5);
+    ctx.scale(lerp(0.84, 1.04, p), lerp(0.84, 1.04, p));
+    ctx.fillStyle = s.fg; ctx.font = `900 218px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(s.word, 0, -24);
+    drawWrappedPill(0, 140, s.sub, s.fg === C_INK ? C_INK : '#FFFFFF', s.fg === C_INK ? s.bg : C_INK, 22);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 13 (30.50 - 33.60s — SUPER-CLIMAX!):
+  // 1:1 MULTI-COLUMN PARALLAX SHAREABLE WRAPPED CARD WALL (thumb_UR9KUwrdoIs.jpg!)
+  // =========================================================================
+  function drawMiniWrappedCard(x, y, w, h, bg, fg, acc, mins, genre, artist) {
+    ctx.save();
+    roundRect(x, y, w, h, 24);
+    ctx.fillStyle = bg; ctx.fill();
+    ctx.strokeStyle = C_INK; ctx.lineWidth = 4; ctx.stroke();
+
+    // Top geometric art window
+    roundRect(x + 20, y + 20, w - 40, h * 0.42, 16);
+    ctx.fillStyle = C_INK; ctx.fill();
+    drawStarburst(x + w * 0.5, y + 20 + h * 0.21, w * 0.28, w * 0.19, 12, 0.3, acc);
+    ctx.beginPath(); ctx.arc(x + w * 0.5, y + 20 + h * 0.21, w * 0.10, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+
+    // Text metrics
+    ctx.fillStyle = fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = `800 13px ${MONO}`; ctx.fillText('TOP ARTIST', x + 24, y + h * 0.51);
+    ctx.font = `900 26px ${SANS}`; ctx.fillText(artist, x + 24, y + h * 0.57);
+    ctx.font = `800 13px ${MONO}`; ctx.fillText('MINUTES LISTENED', x + 24, y + h * 0.67);
+    ctx.font = `900 34px ${MONO}`; ctx.fillText(mins, x + 24, y + h * 0.74);
+    ctx.font = `800 18px ${SANS}`; ctx.fillText(genre, x + 24, y + h * 0.82);
+
+    // Bottom Spotify badge
+    drawSpotifyMark(x + 38, y + h - 32, 14, fg === '#FFFFFF' ? C_GREEN : C_INK, fg === '#FFFFFF' ? C_INK : bg);
+    ctx.fillStyle = fg; ctx.font = `800 13px ${MONO}`; ctx.textAlign = 'right';
+    ctx.fillText('2026 WRAPPED', x + w - 24, y + h - 31);
+    ctx.restore();
+  }
+
+  function renderShot13CardWall(t) {
+    const lt = t - S13;
+    ctx.fillStyle = C_INK; ctx.fillRect(0, 0, W, H);
+    const cols = [
+      { bg: C_LIME,   fg: C_INK,    acc: C_PINK,   dir: -1, sp: 190, m: '48,920', g: 'Synth-Pop',    a: 'Nova Pulse' },
+      { bg: C_PINK,   fg: '#FFFFFF',acc: C_LIME,   dir:  1, sp: 220, m: '64,110', g: 'French House', a: 'Velvet Static' },
+      { bg: C_ORANGE, fg: C_INK,    acc: C_VIOLET, dir: -1, sp: 240, m: '39,450', g: 'City Pop',     a: 'Solar Circuit' },
+      { bg: C_VIOLET, fg: '#FFFFFF',acc: C_GREEN,  dir:  1, sp: 210, m: '82,305', g: 'Hyper-Jazz',   a: 'Kira Monroe' },
+      { bg: C_GREEN,  fg: C_INK,    acc: C_COBALT, dir: -1, sp: 185, m: '51,770', g: 'Indie Rock',   a: 'Echo Avenue' }
+    ];
+    const cw = 344, ch = 500, gap = 28;
+    for (let c = 0; c < 5; c++) {
+      const col = cols[c];
+      const cx = 44 + c * (cw + gap);
+      const scroll = (lt * col.sp * col.dir) % (ch + gap);
+      for (let r = -1; r < 4; r++) {
+        const cy = r * (ch + gap) + scroll;
+        const alt = cols[(c + Math.abs(r)) % 5];
+        drawMiniWrappedCard(cx, cy, cw, ch, alt.bg, alt.fg, alt.acc, alt.m, alt.g, alt.a);
+      }
+    }
+
+    // Center floating dark-brutalist headline banner slicing over the live card wall!
+    const p = easeOutBack(clamp(lt / 0.45, 0, 1));
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5);
+    ctx.scale(p, p);
+    roundRect(-590, -108, 1180, 216, 40);
+    ctx.fillStyle = C_INK; ctx.fill();
+    ctx.strokeStyle = C_LIME; ctx.lineWidth = 7; ctx.stroke();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `900 80px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('156M+ STORIES SHARED.', 0, -18);
+    ctx.fillStyle = C_LIME; ctx.font = `800 24px ${MONO}`;
+    ctx.fillText('#SPOTIFYWRAPPED  ·  GLOBAL CULTURAL MOMENT', 0, 56);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 14 (33.60 - 35.60s -> BIGGEST PEAK -14.3dB AT 35.50s!):
+  // HERO SHAREABLE 2026 WRAPPED SUMMARY CARD!
+  // =========================================================================
+  function renderShot14HeroCard(t) {
+    const lt = t - S14;
+    ctx.fillStyle = C_COBALT; ctx.fillRect(0, 0, W, H);
+    const bp = beatPulse(t);
+    drawStarburst(W * 0.5, H * 0.5, 860 + bp * 34, 700, 22, lt * 0.65, C_VIOLET);
+    drawStarburst(W * 0.5, H * 0.5, 620 + bp * 24, 510, 18, -lt * 0.85, C_PINK);
+
+    const p = easeOutBack(clamp(lt / 0.42, 0, 1));
+    const cw = 720, ch = 880;
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5);
+    ctx.scale(p, p);
+
+    // Brutalist offset black shadow + Acid-Lime hero share card!
+    roundRect(-cw * 0.5 + 16, -ch * 0.5 + 16, cw, ch, 40);
+    ctx.fillStyle = C_INK; ctx.fill();
+    roundRect(-cw * 0.5, -ch * 0.5, cw, ch, 40);
+    ctx.fillStyle = C_LIME; ctx.fill();
+    ctx.strokeStyle = C_INK; ctx.lineWidth = 7; ctx.stroke();
+
+    // Top geometric mosaic artwork
+    roundRect(-cw * 0.5 + 36, -ch * 0.5 + 36, cw - 72, 270, 26);
+    ctx.fillStyle = C_INK; ctx.fill();
+    drawStarburst(0, -ch * 0.5 + 171, 124, 84, 14, lt * 1.1, C_ORANGE);
+    drawStarburst(0, -ch * 0.5 + 171, 78, 52, 10, -lt * 1.4, C_GREEN);
+    ctx.beginPath(); ctx.arc(0, -ch * 0.5 + 171, 30, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+
+    // Two-column Top Artists & Top Songs list (1:1 classic Spotify Wrapped share card!)
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const lx = -cw * 0.5 + 48, rx = 20, ty = -ch * 0.5 + 356;
+    ctx.fillStyle = C_INK; ctx.font = `900 18px ${MONO}`;
+    ctx.fillText('TOP ARTISTS', lx, ty);
+    ctx.fillText('TOP SONGS', rx, ty);
+
+    const ta = ['1  Nova Pulse', '2  Velvet Static', '3  Solar Circuit', '4  Kira Monroe', '5  Echo Avenue'];
+    const ts = ['1  Midnight Velocity', '2  Neon Horizon', '3  Electric Tokyo', '4  Velvet Static', '5  Afterhours'];
+    ctx.font = `800 24px ${SANS}`;
+    for (let i = 0; i < 5; i++) {
+      ctx.fillText(ta[i], lx, ty + 44 + i * 38);
+      ctx.fillText(ts[i], rx, ty + 44 + i * 38);
+    }
+
+    // Minutes Listened + Top Genre bottom row
+    ctx.font = `900 18px ${MONO}`;
+    ctx.fillText('MINUTES LISTENED', lx, ty + 266);
+    ctx.fillText('TOP GENRE', rx, ty + 266);
+    ctx.font = `900 54px ${SANS}`;
+    ctx.fillText('48,920', lx, ty + 318);
+    ctx.fillText('Synth-Pop', rx, ty + 318);
+
+    // Bottom official Spotify brand bar
+    drawSpotifyMark(lx + 24, ch * 0.5 - 56, 24, C_INK, C_LIME);
+    ctx.fillStyle = C_INK; ctx.font = `900 26px ${SANS}`;
+    ctx.fillText('Spotify', lx + 62, ch * 0.5 - 55);
+    ctx.font = `800 20px ${MONO}`; ctx.textAlign = 'right';
+    ctx.fillText('SPOTIFY.COM/WRAPPED', cw * 0.5 - 48, ch * 0.5 - 55);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 15 (35.60 - 38.80s): WEBGL2 3D GREEN RIBBON + OFFICIAL FINALE LOCKUP!
+  // =========================================================================
+  function renderShot15Finale(t) {
+    const lt = t - S15; // 0.00 -> 3.20s
+    const fadeOut = 1.0 - smoothstep(2.65, 3.20, lt);
+    const p = easeOutExpo(clamp(lt / 0.52, 0, 1));
+
+    ctx.save();
+    ctx.globalAlpha = fadeOut;
+    ctx.translate(W * 0.5, H * 0.5);
+
+    // Official Spotify Icon + Monumental "2026 Wrapped" Lockup over 3D Green Ribbon!
+    drawSpotifyMark(0, -172 + lerp(20, 0, p), 56, C_GREEN, C_INK);
+
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `900 154px ${SANS}`;
+    ctx.fillStyle = C_INK;
+    ctx.fillText('2026 Wrapped', 8, 8 + lerp(24, 0, p));
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText('2026 Wrapped', 0, lerp(24, 0, p));
+
+    drawWrappedPill(0, 146, 'SPOTIFY.COM/WRAPPED', C_LIME, C_INK, 24);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.font = `700 19px ${MONO}`;
+    ctx.fillText('YOUR YEAR IN AUDIO  ·  1080P · 60FPS', 0, 260);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 2. WEBGL2 3D ACID-GREEN TWISTED RIBBON + AUDIO AURA SHADER COMPOSITOR!
+  // =========================================================================
+  const glCanvas = document.getElementById('gl');
+  const gl = glCanvas.getContext('webgl2', {
+    antialias: false, alpha: false, preserveDrawingBuffer: true
+  });
+  if (!gl) throw new Error('WebGL2 unavailable');
+
+  const VERT_SRC = `#version 300 es
+  in vec2 aPos;
+  out vec2 vUv;
+  void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+  }`;
+
+  const FRAG_SRC = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  out vec4 fragColor;
+
+  uniform sampler2D u_tex;
+  uniform float u_time;
+  uniform float u_mode;  // 0: 2D UI + Beat Punch, 1: 3D Sculpted Acid-Green Ribbon, 2: Luminous Audio Aura Orb
+  uniform float u_punch;
+  uniform float u_fade;
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  // Mode 1: Sculpted 3D Metallic Acid-Green Twisted Ribbon (1:1 Official Spotify Wrapped!)
+  vec3 renderGreenRibbon(vec2 uv, float t) {
+    vec2 p = (uv - 0.5) * vec2(1.777, 1.0);
+    vec3 col = vec3(0.025, 0.032, 0.028);
+
+    // Three layered sweeping sinusoidal 3D metallic satin green ribbons with specular ridges!
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i);
+      float freq = 2.1 + fi * 0.55;
+      float amp = 0.24 - fi * 0.04;
+      float phase = t * (1.25 + fi * 0.35) + fi * 2.1;
+      float center = sin(p.x * freq + phase) * amp + cos(p.x * 1.1 - t * 0.8 + fi) * 0.08;
+      float d = p.y - center;
+      float width = 0.14 + 0.045 * sin(p.x * 3.0 - t * 1.6 + fi);
+      float mask = smoothstep(width, width * 0.72, abs(d));
+      if (mask > 0.001) {
+        // Anisotropic cylindrical specular lighting across ribbon cross-section!
+        float n = clamp(d / width, -1.0, 1.0);
+        float ridge = pow(max(0.0, 1.0 - abs(n + 0.22)), 2.2);
+        float rim = pow(max(0.0, 1.0 - abs(n - 0.55)), 5.0);
+        vec3 darkG = vec3(0.02, 0.18, 0.08);
+        vec3 midG  = vec3(0.118, 0.843, 0.376); // #1ED760 Spotify Green!
+        vec3 hiG   = vec3(0.831, 1.000, 0.200); // Electric Acid Lime highlight!
+        vec3 rCol = mix(darkG, midG, ridge) + hiG * rim * 0.65;
+        col = mix(col, rCol, mask * (0.94 - fi * 0.10));
+      }
+    }
+    // Subtle dark emerald radial bloom behind ribbon
+    float glow = exp(-length(p) * 1.8) * 0.22;
+    col += vec3(0.11, 0.84, 0.38) * glow;
+    return col;
+  }
+
+  // Mode 2: Swirling Multi-Color Luminous Audio Aura Plasma Orb!
+  vec3 renderAudioAura(vec2 uv, float t) {
+    vec2 p = (uv - 0.5) * vec2(1.777, 1.0);
+    vec2 q = p;
+    q.x += 0.22 * sin(p.y * 3.2 + t * 1.4);
+    q.y += 0.22 * cos(p.x * 2.8 - t * 1.2);
+    float d1 = length(q - vec2(-0.34 * cos(t * 0.9), 0.22 * sin(t * 1.1)));
+    float d2 = length(q - vec2( 0.38 * sin(t * 0.8), -0.20 * cos(t * 1.0)));
+    float d3 = length(q - vec2( 0.08 * sin(t * 1.3), 0.28 * cos(t * 0.7)));
+
+    vec3 cPink   = vec3(1.00, 0.24, 0.71);
+    vec3 cOrange = vec3(1.00, 0.36, 0.00);
+    vec3 cViolet = vec3(0.42, 0.00, 0.91);
+    vec3 cLime   = vec3(0.83, 1.00, 0.00);
+    vec3 cCyan   = vec3(0.00, 0.90, 1.00);
+
+    vec3 bg = vec3(0.05, 0.03, 0.12);
+    bg += cPink   * exp(-d1 * 2.1) * 0.95;
+    bg += cOrange * exp(-d2 * 2.2) * 0.90;
+    bg += cCyan   * exp(-d3 * 2.4) * 0.78;
+    bg += cLime   * exp(-length(p) * 2.8) * 0.45;
+    bg = mix(bg, cViolet, 0.18 * smoothstep(0.4, 1.2, length(p)));
+    return clamp(bg, 0.0, 1.0);
+  }
+
+  void main() {
+    vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+    vec2 cUv = (uv - 0.5) / (1.0 + u_punch * 0.018) + 0.5;
+    vec2 ca = (uv - 0.5) * u_punch * 0.0055;
+
+    vec4 fg;
+    fg.r = texture(u_tex, clamp(cUv + ca, 0.0, 1.0)).r;
+    fg.g = texture(u_tex, clamp(cUv, 0.0, 1.0)).g;
+    fg.b = texture(u_tex, clamp(cUv - ca, 0.0, 1.0)).b;
+    fg.a = texture(u_tex, clamp(cUv, 0.0, 1.0)).a;
+
+    vec3 col;
+    if (u_mode > 1.5) {
+      vec3 bg = renderAudioAura(vUv, u_time);
+      col = mix(bg, fg.rgb, fg.a);
+    } else if (u_mode > 0.5) {
+      vec3 bg = renderGreenRibbon(vUv, u_time) * u_fade;
+      col = mix(bg, fg.rgb, fg.a);
+    } else {
+      col = fg.rgb;
+    }
+
+    // Crisp subtle studio grain
+    float grain = (hash12(gl_FragCoord.xy + floor(u_time * 24.0) * 19.0) - 0.5) * 0.015;
+    col = clamp(col + grain, 0.0, 1.0);
+    fragColor = vec4(col, 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT_SRC));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG_SRC));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  const uTime  = gl.getUniformLocation(prog, 'u_time');
+  const uMode  = gl.getUniformLocation(prog, 'u_mode');
+  const uPunch = gl.getUniformLocation(prog, 'u_punch');
+  const uFade  = gl.getUniformLocation(prog, 'u_fade');
+
+  function getPunch(t) {
+    const hits = [0.48, 2.35, 4.00, 7.00, 11.60, 15.80, 17.20, 20.50, 28.60, 29.07, 29.55, 30.02, 30.50, 33.60, 35.50];
+    let p = 0.0;
+    for (const h of hits) {
+      if (t >= h && t < h + 0.20) p = Math.max(p, Math.exp(-(t - h) * 16.0));
+    }
+    return p;
+  }
+
+  // =========================================================================
+  // 3. DETERMINISTIC FRAME ROUTER
+  // =========================================================================
+  window.__RENDER_FRAME = function(frameIdx) {
+    const f = clamp(Math.round(frameIdx), 0, TOTAL_FRAMES - 1);
+    const t = f / FPS;
+
+    ctx.clearRect(0, 0, W, H);
+    resetShadow();
+
+    let mode = 0.0;
+    let fade = 1.0;
+
+    if (t < S2) {
+      mode = 1.0; renderShot1Intro(t);
+    } else if (t < S3) {
+      renderShot2Opener(t);
+    } else if (t < S4) {
+      renderShot3Minutes(t);
+    } else if (t < S5) {
+      renderShot4TopPct(t);
+    } else if (t < S6) {
+      mode = 2.0; renderShot5AudioAura(t);
+    } else if (t < S7) {
+      renderShot6Genres(t);
+    } else if (t < S8) {
+      renderShot7Kaleidoscope(t);
+    } else if (t < S9) {
+      renderShot8TopSong(t);
+    } else if (t < S10) {
+      renderShot9Artists(t);
+    } else if (t < S11) {
+      renderShot10Evolution(t);
+    } else if (t < S12) {
+      renderShot11Breakdown(t);
+    } else if (t < S13) {
+      renderShot12Strobe(t);
+    } else if (t < S14) {
+      renderShot13CardWall(t);
+    } else if (t < S15) {
+      renderShot14HeroCard(t);
+    } else {
+      mode = 1.0;
+      fade = 1.0 - smoothstep(38.25, 38.80, t);
+      renderShot15Finale(t);
+    }
+
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ui);
+    gl.uniform1f(uTime, t);
+    gl.uniform1f(uMode, mode);
+    gl.uniform1f(uPunch, getPunch(t));
+    gl.uniform1f(uFade, fade);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  };
+
+  window.setFrame = window.renderFrame = window.__RENDER_FRAME;
+  window.__TOTAL_FRAMES = TOTAL_FRAMES;
+
+  const params = new URLSearchParams(location.search);
+  if (!params.get('capture')) {
+    let f = 0;
+    (function loop() {
+      window.setFrame(f % TOTAL_FRAMES);
+      f++;
+      requestAnimationFrame(loop);
+    })();
+  } else {
+    window.setFrame(0);
+  }
+})();
+</script>
+</body>
+</html>

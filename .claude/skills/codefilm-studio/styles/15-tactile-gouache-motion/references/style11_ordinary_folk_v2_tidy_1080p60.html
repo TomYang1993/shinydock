@@ -1,0 +1,1542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Style 11 v2 — Ordinary Folk / Buck Narrative Brand Film: TIDY. (1080p 60fps)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background: #EAE1D5;
+  }
+  canvas#gl {
+    display: block;
+    width: 1920px; height: 1080px;
+  }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  const W = 1920, H = 1080, FPS = 60, TOTAL_FRAMES = 1380; // 23.00s @ 120.0 BPM exact 30-frame beats!
+
+  // Exact 120.0 BPM beat grid aligned to Suno Track A (T_START = 0.036s -> Bar 1 Beat 1 = 1.000s)
+  const BEAT_DUR = 0.500;
+  const T_ACT1  = 1.000; // Bar 1.1: TOO MANY TABS. (Chaos sticky notes + notifications piling up)
+  const T_ACT2A = 5.000; // Bar 3.1: SORT IT OUT. (Magnetic swirling into NOTES / TASKS / IDEAS hoops)
+  const T_ACT2B = 7.000; // Bar 4.1 (Section B!): EVERYTHING CLICKS. (3 clean workspace cards + checkmarks)
+  const T_ACT3  = 11.000; // Bar 6.1: MAKE IT MOVE. (5 ascending workflow blocks DRAFT->READY + fold into plane)
+  const T_ACT4  = 15.000; // Bar 8.1 (Section B Reprise!): SHIP TOGETHER. (Paper airplane + 3 buddies in color tunnel)
+  const T_ACT5  = 19.000; // Bar 10.1: TIDY. — TURN CHAOS INTO CRAFT. (Plane emblem + Buddy lands as "." at 20.50s)
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lerp(a, b, x) { return a + (b - a) * x; }
+  function smoothstep(a, b, x) {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+  function easeOutCubic(x) { const t = clamp(x, 0, 1); return 1 - Math.pow(1 - t, 3); }
+  function easeInCubic(x) { const t = clamp(x, 0, 1); return t * t * t; }
+  function easeInOutCubic(x) {
+    const t = clamp(x, 0, 1);
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+  function easeOutElastic(x) {
+    const t = clamp(x, 0, 1);
+    if (t === 0 || t === 1) return t;
+    return Math.pow(2, -9 * t) * Math.sin((t * 10 - 0.75) * (2 * Math.PI / 3)) + 1;
+  }
+  function easeOutBack(x) {
+    const t = clamp(x, 0, 1);
+    const c1 = 1.70158, c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  }
+  function hash1(n) {
+    const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+    return x - Math.floor(x);
+  }
+
+  // Ordinary Folk Curated Gouache Palette
+  const PAL = {
+    oat:        "#EAE1D5",
+    oatLight:   "#F6F1E9",
+    cardCream:  "#FAF6F0",
+    sage:       "#D8E8D4",
+    sageDeep:   "#BFD8BA",
+    terracotta: "#E89852",
+    terraDark:  "#C97634",
+    coral:      "#E85A42",
+    coralDark:  "#B83828",
+    coralLight: "#FF8B6B",
+    plum:       "#221C29",
+    plumMid:    "#3E294A",
+    lilac:      "#B59EC4",
+    lilacDark:  "#886E9B",
+    cobalt:     "#4E718F",
+    cobaltDark: "#324F68",
+    butter:     "#F4C844",
+    butterDark: "#CC9C1E",
+    emerald:    "#1F8E52",
+    emeraldDark:"#14663A",
+    mint:       "#5EC782",
+    vermilion:  "#D93B32"
+  };
+
+  // =========================================================================
+  // 1. 2D TACTILE VECTOR & GOUACHE STIPPLE CANVAS (1920 x 1080)
+  // =========================================================================
+  const sceneCanvas = document.createElement("canvas");
+  sceneCanvas.width = W;
+  sceneCanvas.height = H;
+  const ctx = sceneCanvas.getContext("2d");
+
+  // Pre-rendered tileable gouache dissolve-brush stipple grain pattern
+  const stippleCanvas = document.createElement("canvas");
+  stippleCanvas.width = 256; stippleCanvas.height = 256;
+  const sctx = stippleCanvas.getContext("2d");
+  for (let i = 0; i < 6200; i++) {
+    const x = hash1(i * 1.17) * 256;
+    const y = hash1(i * 2.93) * 256;
+    const r = 0.7 + hash1(i * 4.31) * 1.3;
+    sctx.fillStyle = (i % 3 === 0) ? "rgba(34,28,41,0.22)" : "rgba(255,245,235,0.14)";
+    sctx.beginPath();
+    sctx.arc(x, y, r, 0, Math.PI * 2);
+    sctx.fill();
+  }
+  const stipplePattern = ctx.createPattern(stippleCanvas, "repeat");
+
+  function roundRectPath(x, y, w, h, r) {
+    const rr = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.lineTo(x + w - rr, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+    ctx.lineTo(x + w, y + h - rr);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+    ctx.lineTo(x + rr, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+    ctx.lineTo(x, y + rr);
+    ctx.quadraticCurveTo(x, y, x + rr, y);
+    ctx.closePath();
+  }
+
+  function drawStippleCrescent(r, darkCol, lightCol) {
+    const gDark = ctx.createRadialGradient(r * 0.35, r * 0.42, r * 0.1, r * 0.25, r * 0.35, r * 1.15);
+    gDark.addColorStop(0, darkCol);
+    gDark.addColorStop(0.55, "rgba(0,0,0,0)");
+    ctx.fillStyle = gDark;
+    ctx.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+
+    const gLight = ctx.createRadialGradient(-r * 0.38, -r * 0.42, r * 0.05, -r * 0.35, -r * 0.35, r * 0.9);
+    gLight.addColorStop(0, lightCol);
+    gLight.addColorStop(0.6, "rgba(255,255,255,0)");
+    ctx.fillStyle = gLight;
+    ctx.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+
+    ctx.globalAlpha = 0.36;
+    ctx.fillStyle = stipplePattern;
+    ctx.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+    ctx.globalAlpha = 1.0;
+  }
+
+  // Expressive Minimalist Jelly Buddy (supports Coral, Cobalt, Butter companions & mood!)
+  function drawJellyBuddy(cx, cy, r, sx, sy, rot, lookX, lookY, blinkAmt, opts = {}) {
+    const bodyCol  = opts.color || PAL.coral;
+    const darkCol  = opts.dark  || "rgba(150,36,24,0.46)";
+    const lightCol = opts.light || "rgba(255,205,155,0.44)";
+    const mood     = opts.mood  || "happy"; // "happy" | "dizzy" | "wide" | "squint"
+    const showEyes = opts.showEyes !== false;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.scale(sx, sy);
+
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fillStyle = bodyCol;
+    ctx.fill();
+
+    ctx.save();
+    ctx.clip();
+    drawStippleCrescent(r, darkCol, lightCol);
+    ctx.restore();
+
+    if (showEyes) {
+      const eyeGap = r * 0.24;
+      const eyeY = -r * 0.05 + lookY * r * 0.14;
+      const eyeXOff = lookX * r * 0.16;
+
+      if (mood === "squint") {
+        // Joyful laughing curved arcs ^_^
+        ctx.strokeStyle = PAL.plum;
+        ctx.lineWidth = Math.max(3.5, r * 0.085);
+        ctx.lineCap = "round";
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          ctx.arc(eyeXOff + side * eyeGap, eyeY + r * 0.04, r * 0.11, Math.PI * 1.15, Math.PI * 1.85);
+          ctx.stroke();
+        }
+      } else {
+        const mult = mood === "wide" ? 1.25 : 1.0;
+        const eyeH = Math.max(2.5, r * 0.17 * mult * (1.0 - blinkAmt * 0.88));
+        const eyeW = r * 0.095 * (mood === "wide" ? 1.15 : 1.0);
+        ctx.fillStyle = PAL.plum;
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          ctx.ellipse(eyeXOff + side * eyeGap, eyeY, eyeW, eyeH, 0, 0, Math.PI * 2);
+          ctx.fill();
+          if (blinkAmt < 0.4) {
+            ctx.fillStyle = "#FFF7EE";
+            ctx.beginPath();
+            ctx.arc(eyeXOff + side * eyeGap - eyeW * 0.28, eyeY - eyeH * 0.30, eyeW * 0.30, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = PAL.plum;
+          }
+        }
+        if (mood === "dizzy") {
+          // Cute tiny worried brow tilt
+          ctx.strokeStyle = PAL.plum;
+          ctx.lineWidth = Math.max(3, r * 0.055);
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(eyeXOff - eyeGap - r * 0.11, eyeY - r * 0.20);
+          ctx.lineTo(eyeXOff - eyeGap + r * 0.08, eyeY - r * 0.26);
+          ctx.moveTo(eyeXOff + eyeGap + r * 0.11, eyeY - r * 0.20);
+          ctx.lineTo(eyeXOff + eyeGap - r * 0.08, eyeY - r * 0.26);
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  // Clean Ordinary Folk Story Chapter Header (strictly inside top safe zone y=112)
+  function drawHeadline(title, sub, darkBg, enterP) {
+    const p = easeOutBack(clamp(enterP, 0, 1));
+    const yOff = lerp(26, 0, easeOutCubic(clamp(enterP, 0, 1)));
+    const alpha = smoothstep(0.0, 0.35, enterP);
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(W * 0.5, 114 + yOff);
+    ctx.scale(lerp(0.94, 1.0, p), lerp(0.94, 1.0, p));
+
+    // Tiny subtle kicker label above
+    if (sub) {
+      ctx.font = "700 18px 'Helvetica Neue', 'Arial', sans-serif";
+      ctx.fillStyle = darkBg ? "rgba(246,241,233,0.62)" : "rgba(34,28,41,0.52)";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(sub, 0, -46);
+    }
+
+    ctx.font = "800 66px 'Arial Rounded MT Bold', 'Helvetica Neue', sans-serif";
+    ctx.fillStyle = darkBg ? PAL.oatLight : PAL.plum;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(title, 0, 6);
+    ctx.restore();
+  }
+
+  // Tactile Gouache Sticky Note / Cluttered Tab Card
+  function drawStickyNote(x, y, w, h, rot, fillCol, accentCol, label, kind, scale = 1.0) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.scale(scale, scale);
+
+    // Offset paper cast shadow
+    ctx.fillStyle = "rgba(34,28,41,0.13)";
+    roundRectPath(-w * 0.5 + 9, -h * 0.5 + 12, w, h, 16);
+    ctx.fill();
+
+    // Main note body
+    ctx.fillStyle = fillCol;
+    roundRectPath(-w * 0.5, -h * 0.5, w, h, 16);
+    ctx.fill();
+
+    // Subtle gouache stipple inside
+    ctx.save();
+    ctx.clip();
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = stipplePattern;
+    ctx.fillRect(-w * 0.5, -h * 0.5, w, h);
+    ctx.globalAlpha = 1.0;
+
+    // Top bar for browser-tab style or tape strip for sticky note
+    if (kind === "tab") {
+      ctx.fillStyle = accentCol;
+      ctx.fillRect(-w * 0.5, -h * 0.5, w, 34);
+      for (let d = 0; d < 3; d++) {
+        ctx.fillStyle = "rgba(255,255,255,0.72)";
+        ctx.beginPath();
+        ctx.arc(-w * 0.5 + 22 + d * 18, -h * 0.5 + 17, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      // Corner fold shadow
+      ctx.fillStyle = "rgba(34,28,41,0.09)";
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5 - 28, h * 0.5);
+      ctx.lineTo(w * 0.5, h * 0.5 - 28);
+      ctx.lineTo(w * 0.5, h * 0.5);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Crisp outline
+    ctx.strokeStyle = "rgba(34,28,41,0.16)";
+    ctx.lineWidth = 2.5;
+    roundRectPath(-w * 0.5, -h * 0.5, w, h, 16);
+    ctx.stroke();
+
+    // Label text
+    const textDark = (fillCol === PAL.cobalt || fillCol === PAL.coral || fillCol === PAL.emerald);
+    ctx.font = "800 24px 'Arial Rounded MT Bold', 'Helvetica Neue', sans-serif";
+    ctx.fillStyle = textDark ? PAL.cardCream : PAL.plum;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    const ty = kind === "tab" ? -h * 0.5 + 62 : -h * 0.5 + 38;
+    ctx.fillText(label, -w * 0.5 + 20, ty);
+
+    // Messy hand-drawn squiggle lines underneath
+    ctx.strokeStyle = textDark ? "rgba(255,250,240,0.55)" : "rgba(34,28,41,0.34)";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    for (let ln = 0; ln < 2; ln++) {
+      const ly = ty + 30 + ln * 22;
+      const lw = (ln === 0 ? w * 0.68 : w * 0.45);
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.5 + 20, ly);
+      ctx.quadraticCurveTo(-w * 0.5 + 20 + lw * 0.5, ly + (ln % 2 === 0 ? -4 : 4), -w * 0.5 + 20 + lw, ly);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Red bouncing notification pill badge
+  function drawNotifBadge(x, y, text, scale, rot) {
+    if (scale <= 0.01) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.scale(scale, scale);
+
+    const w = text.length > 2 ? 84 : 62;
+    const h = 48;
+    ctx.fillStyle = "rgba(34,28,41,0.18)";
+    roundRectPath(-w * 0.5 + 4, -h * 0.5 + 6, w, h, 24);
+    ctx.fill();
+
+    ctx.fillStyle = PAL.vermilion;
+    roundRectPath(-w * 0.5, -h * 0.5, w, h, 24);
+    ctx.fill();
+
+    ctx.strokeStyle = PAL.cardCream;
+    ctx.lineWidth = 4;
+    roundRectPath(-w * 0.5, -h * 0.5, w, h, 24);
+    ctx.stroke();
+
+    ctx.font = "800 24px 'Arial Rounded MT Bold', 'Helvetica Neue', sans-serif";
+    ctx.fillStyle = PAL.cardCream;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, 0, 1);
+    ctx.restore();
+  }
+
+  // Hand-drawn crisp icons for NOTES, TASKS, IDEAS, DRAFT, PLAN, BUILD, TEST, READY
+  function drawIcon(name, cx, cy, s, col) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = col;
+    ctx.fillStyle = col;
+    ctx.lineWidth = Math.max(3, s * 0.11);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    if (name === "notes" || name === "plan") {
+      roundRectPath(-s * 0.42, -s * 0.48, s * 0.84, s * 0.96, s * 0.12);
+      ctx.stroke();
+      for (let i = -1; i <= 1; i++) {
+        ctx.beginPath();
+        ctx.moveTo(-s * 0.24, i * s * 0.22);
+        ctx.lineTo(s * 0.24, i * s * 0.22);
+        ctx.stroke();
+      }
+    } else if (name === "tasks") {
+      roundRectPath(-s * 0.44, -s * 0.44, s * 0.88, s * 0.88, s * 0.16);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.22, s * 0.02);
+      ctx.lineTo(-s * 0.04, s * 0.20);
+      ctx.lineTo(s * 0.26, -s * 0.18);
+      ctx.stroke();
+    } else if (name === "ideas") {
+      // Crisp lightbulb + top rays
+      ctx.beginPath();
+      ctx.arc(0, -s * 0.08, s * 0.30, Math.PI * 0.72, Math.PI * 2.28);
+      ctx.lineTo(s * 0.14, s * 0.30);
+      ctx.lineTo(-s * 0.14, s * 0.30);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.12, s * 0.44);
+      ctx.lineTo(s * 0.12, s * 0.44);
+      ctx.stroke();
+      for (const a of [-Math.PI * 0.8, -Math.PI * 0.5, -Math.PI * 0.2]) {
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * s * 0.44, -s * 0.08 + Math.sin(a) * s * 0.44);
+        ctx.lineTo(Math.cos(a) * s * 0.56, -s * 0.08 + Math.sin(a) * s * 0.56);
+        ctx.stroke();
+      }
+    } else if (name === "draft") {
+      // Tilted pencil
+      ctx.rotate(-0.65);
+      roundRectPath(-s * 0.14, -s * 0.45, s * 0.28, s * 0.68, s * 0.06);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.14, s * 0.23);
+      ctx.lineTo(0, s * 0.48);
+      ctx.lineTo(s * 0.14, s * 0.23);
+      ctx.stroke();
+    } else if (name === "build") {
+      // Interlocking 3 stacked craft blocks
+      roundRectPath(-s * 0.42, s * 0.02, s * 0.38, s * 0.38, s * 0.08); ctx.stroke();
+      roundRectPath(s * 0.04, s * 0.02, s * 0.38, s * 0.38, s * 0.08); ctx.stroke();
+      roundRectPath(-s * 0.19, -s * 0.42, s * 0.38, s * 0.38, s * 0.08); ctx.stroke();
+    } else if (name === "test") {
+      // 4-point sparkle star
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.48);
+      ctx.quadraticCurveTo(s * 0.08, -s * 0.08, s * 0.48, 0);
+      ctx.quadraticCurveTo(s * 0.08, s * 0.08, 0, s * 0.48);
+      ctx.quadraticCurveTo(-s * 0.08, s * 0.08, -s * 0.48, 0);
+      ctx.quadraticCurveTo(-s * 0.08, -s * 0.08, 0, -s * 0.48);
+      ctx.closePath();
+      ctx.fill();
+    } else if (name === "check") {
+      ctx.lineWidth = Math.max(4, s * 0.16);
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.34, s * 0.02);
+      ctx.lineTo(-s * 0.08, s * 0.28);
+      ctx.lineTo(s * 0.38, -s * 0.26);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Iconic Tactile Gouache Folded Paper Airplane
+  function drawPaperAirplane(cx, cy, scale, rot, withShadow = true) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.scale(scale, scale);
+
+    if (withShadow) {
+      ctx.fillStyle = "rgba(34,28,41,0.16)";
+      ctx.beginPath();
+      ctx.moveTo(118, 22);
+      ctx.lineTo(-96, -54);
+      ctx.lineTo(-42, 26);
+      ctx.lineTo(-86, 86);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Upper broad cream wing
+    ctx.fillStyle = PAL.cardCream;
+    ctx.beginPath();
+    ctx.moveTo(120, -4);
+    ctx.lineTo(-104, -76);
+    ctx.lineTo(-56, 8);
+    ctx.closePath();
+    ctx.fill();
+
+    // Coral racing stripe along top wing
+    ctx.fillStyle = PAL.coral;
+    ctx.beginPath();
+    ctx.moveTo(120, -4);
+    ctx.lineTo(-80, -52);
+    ctx.lineTo(-70, -34);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner shaded fuselage fold (warm oat-butter)
+    ctx.fillStyle = "#D6C5B0";
+    ctx.beginPath();
+    ctx.moveTo(120, -4);
+    ctx.lineTo(-56, 8);
+    ctx.lineTo(-42, 66);
+    ctx.closePath();
+    ctx.fill();
+
+    // Lower tucked under-wing
+    ctx.fillStyle = "#EFE7DC";
+    ctx.beginPath();
+    ctx.moveTo(120, -4);
+    ctx.lineTo(-42, 66);
+    ctx.lineTo(-88, 36);
+    ctx.lineTo(-56, 8);
+    ctx.closePath();
+    ctx.fill();
+
+    // Crisp hand-inked crease edges
+    ctx.strokeStyle = PAL.plum;
+    ctx.lineWidth = 3.5;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(120, -4);
+    ctx.lineTo(-104, -76);
+    ctx.lineTo(-56, 8);
+    ctx.lineTo(120, -4);
+    ctx.lineTo(-42, 66);
+    ctx.lineTo(-56, 8);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // INTRO (0.00 - 1.00s): A NEW IDEA. (Clean notebook opens + Buddy peeks!)
+  // =========================================================================
+  function renderIntro(t) {
+    ctx.fillStyle = PAL.oat;
+    ctx.fillRect(0, 0, W, H);
+
+    const p = clamp(t / T_ACT1, 0, 1);
+    const pop = easeOutBack(clamp(p / 0.55, 0, 1));
+    const dread = smoothstep(0.76, 1.0, p);
+
+    drawHeadline("A NEW IDEA.", "01 / MONDAY MORNING", false, clamp(p / 0.45, 0, 1));
+
+    // Buddy peeking happily over the top of the notebook card, then looking UP at incoming clutter!
+    const buddyY = lerp(520, 392, easeOutBack(clamp((p - 0.12) / 0.45, 0, 1)));
+    const lookY = lerp(0.1, -0.95, dread);
+    drawJellyBuddy(W * 0.5, buddyY, 74, lerp(1.0, 1.08, dread), lerp(1.0, 0.92, dread), 0, 0, lookY, 0, {
+      mood: dread > 0.35 ? "wide" : "happy"
+    });
+
+    // Clean warm notebook card in center
+    ctx.save();
+    ctx.translate(W * 0.5, 595);
+    ctx.scale(pop, pop);
+
+    ctx.fillStyle = "rgba(34,28,41,0.12)";
+    roundRectPath(-246, -158, 510, 336, 26);
+    ctx.fill();
+
+    ctx.fillStyle = PAL.cardCream;
+    roundRectPath(-255, -168, 510, 336, 26);
+    ctx.fill();
+
+    ctx.strokeStyle = PAL.plum;
+    ctx.lineWidth = 4;
+    roundRectPath(-255, -168, 510, 336, 26);
+    ctx.stroke();
+
+    // Lightbulb icon + neat starter lines
+    drawIcon("ideas", -135, -6, 92, PAL.coral);
+
+    ctx.fillStyle = PAL.plum;
+    ctx.font = "800 34px 'Arial Rounded MT Bold', 'Helvetica Neue', sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("PROJECT ONE", -45, -42);
+
+    ctx.strokeStyle = "rgba(34,28,41,0.28)";
+    ctx.lineWidth = 8;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-45, 8); ctx.lineTo(180, 8);
+    ctx.moveTo(-45, 42); ctx.lineTo(130, 42);
+    ctx.stroke();
+
+    // Shadow looming from top right before Act 1 hits!
+    if (dread > 0.01) {
+      ctx.fillStyle = `rgba(34,28,41,${0.16 * dread})`;
+      ctx.beginPath();
+      ctx.ellipse(0, 185, 360 * dread, 38 * dread, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // ACT 1 (1.00 - 5.00s): TOO MANY TABS. (Chaos sticky notes & alerts!)
+  // =========================================================================
+  const CHAOS_NOTES = [
+    // { t0, x, y, w, h, rot, fill, acc, label, kind, cat: 0=NOTES, 1=TASKS, 2=IDEAS }
+    { t0: 1.00, x: 470,  y: 430, w: 280, h: 170, rot: -0.16, fill: PAL.butter,    acc: PAL.butterDark, label: "TODO ???",    kind: "note", cat: 1 },
+    { t0: 1.50, x: 1430, y: 420, w: 300, h: 175, rot:  0.14, fill: PAL.cobalt,    acc: PAL.cobaltDark, label: "v2_FINAL_2",  kind: "tab",  cat: 0 },
+    { t0: 2.00, x: 610,  y: 675, w: 270, h: 165, rot:  0.11, fill: PAL.lilac,     acc: PAL.lilacDark,  label: "MEETING 3PM", kind: "note", cat: 1 },
+    { t0: 2.50, x: 1320, y: 690, w: 280, h: 170, rot: -0.12, fill: PAL.cardCream, acc: PAL.coral,      label: "IDEA #47",    kind: "tab",  cat: 2 },
+    { t0: 3.00, x: 380,  y: 740, w: 275, h: 165, rot: -0.09, fill: PAL.coral,     acc: PAL.coralDark,  label: "URGENT!",     kind: "note", cat: 1 },
+    { t0: 3.50, x: 1520, y: 745, w: 270, h: 165, rot:  0.17, fill: PAL.sage,      acc: PAL.emerald,    label: "DRAFT NOTES", kind: "note", cat: 0 },
+    { t0: 4.00, x: 960,  y: 435, w: 310, h: 175, rot: -0.05, fill: PAL.butter,    acc: PAL.butterDark, label: "42 OPEN TABS",kind: "tab",  cat: 2 }
+  ];
+
+  const NOTIF_BADGES = [
+    { t0: 1.50, x: 1565, y: 335, text: "99+" },
+    { t0: 2.50, x: 1445, y: 605, text: "12"  },
+    { t0: 3.50, x: 505,  y: 665, text: "!"   },
+    { t0: 4.00, x: 1105, y: 350, text: "42"  }
+  ];
+
+  function renderAct1(t) {
+    ctx.fillStyle = PAL.oat;
+    ctx.fillRect(0, 0, W, H);
+
+    const lt = t - T_ACT1; // 0 .. 4.00s
+    drawHeadline("TOO MANY TABS.", "01 / THE MESS", false, clamp(lt / 0.35, 0, 1));
+
+    // Desk ground shadow under Buddy
+    const pileCount = CHAOS_NOTES.filter(n => t >= n.t0).length;
+    const squishAmt = clamp(pileCount / 7, 0, 1);
+
+    // Draw back layer of chaotic sticky notes
+    for (let i = 0; i < CHAOS_NOTES.length; i++) {
+      const n = CHAOS_NOTES[i];
+      if (t < n.t0) continue;
+      const np = clamp((t - n.t0) / 0.34, 0, 1);
+      const dropY = lerp(n.y - 460, n.y, easeOutBack(np));
+      const wobble = Math.sin((t - n.t0) * 8.0 + i) * 0.03 * Math.exp(-(t - n.t0) * 3.0);
+      // Slight shake when later notes slam down
+      const hitShake = (lt > 0.05) ? Math.sin(lt * 32 + i * 2) * 3.0 * Math.exp(-((lt % 0.5) * 9.0)) : 0;
+      drawStickyNote(n.x + hitShake, dropY, n.w, n.h, n.rot + wobble, n.fill, n.acc, n.label, n.kind, lerp(0.82, 1.0, easeOutCubic(np)));
+    }
+
+    // Center hero Coral Jelly Buddy getting gradually overwhelmed, then taking a big breath at 4.55s!
+    const prePop = smoothstep(3.55, 3.88, lt);
+    const beatPulse = Math.exp(-((lt % BEAT_DUR) * 9.0));
+    let bx = W * 0.5;
+    let by = 735 + squishAmt * 14;
+    let sx = 1.0 + squishAmt * 0.16 + beatPulse * 0.07;
+    let sy = 1.0 / sx;
+    if (prePop > 0) {
+      // Determined inhale anticipation before popping into order!
+      sx = lerp(sx, 1.24, prePop);
+      sy = lerp(sy, 1.22, prePop);
+      by = lerp(by, 685, prePop);
+    }
+
+    // Floor shadow
+    ctx.fillStyle = "rgba(34,28,41,0.14)";
+    ctx.beginPath();
+    ctx.ellipse(bx, 855, 118 * sx, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Eyes darting left-right at each newly fallen note!
+    const dartX = Math.sin(lt * Math.PI * 2.0) * (1.0 - prePop);
+    const dartY = lerp(-0.35, -0.75, squishAmt) * (1.0 - prePop);
+    const blink = (lt > 3.55 && lt < 3.82) ? 0.9 : 0.0;
+    drawJellyBuddy(bx, by, 108, sx, sy, dartX * 0.07, dartX, dartY, blink, {
+      mood: prePop > 0.3 ? "squint" : (pileCount >= 3 ? "dizzy" : "wide")
+    });
+
+    // Cute tiny sweat drop flying off Buddy while overwhelmed
+    if (pileCount >= 3 && prePop < 0.25) {
+      const sp = (lt * 2.0) % 1.0;
+      ctx.save();
+      ctx.translate(bx + 108 + sp * 34, by - 55 - sp * 45 + sp * sp * 65);
+      ctx.rotate(0.45);
+      ctx.fillStyle = PAL.cobalt;
+      ctx.globalAlpha = 1.0 - sp;
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.quadraticCurveTo(10, 4, 0, 14);
+      ctx.quadraticCurveTo(-10, 4, 0, -14);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Bouncy red notification badges popping in on top
+    for (let i = 0; i < NOTIF_BADGES.length; i++) {
+      const b = NOTIF_BADGES[i];
+      if (t < b.t0) continue;
+      const bp = clamp((t - b.t0) / 0.28, 0, 1);
+      const jiggle = Math.sin((t - b.t0) * 14.0) * 0.12 * Math.exp(-(t - b.t0) * 2.5);
+      drawNotifBadge(b.x, b.y, b.text, easeOutBack(bp), jiggle);
+    }
+
+    // Seamless circular sage-mint gouache bloom wipe at 4.70 - 5.00s!
+    const wipe = smoothstep(3.72, 4.00, lt);
+    if (wipe > 0.001) {
+      ctx.fillStyle = PAL.sage;
+      ctx.beginPath();
+      ctx.arc(bx, by, easeInCubic(wipe) * 1450, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // =========================================================================
+  // ACT 2A (5.00 - 7.00s): SORT IT OUT. (Notes swirl into 3 color hoops!)
+  // =========================================================================
+  const BUCKETS = [
+    { x: 460,  y: 590, r: 162, color: PAL.butter, dark: "rgba(180,130,15,0.42)", light: "rgba(255,246,195,0.52)", title: "NOTES", icon: "notes", textCol: PAL.plum },
+    { x: 960,  y: 590, r: 162, color: PAL.cobalt, dark: "rgba(32,58,82,0.48)",   light: "rgba(165,205,235,0.42)", title: "TASKS", icon: "tasks", textCol: PAL.cardCream },
+    { x: 1460, y: 590, r: 162, color: PAL.coral,  dark: "rgba(150,36,24,0.48)",  light: "rgba(255,195,145,0.45)", title: "IDEAS", icon: "ideas", textCol: PAL.cardCream }
+  ];
+
+  function renderAct2A(t) {
+    ctx.fillStyle = PAL.sage;
+    ctx.fillRect(0, 0, W, H);
+
+    const lt = t - T_ACT2A; // 0 .. 2.00s
+    drawHeadline("SORT IT OUT.", "02 / CLARITY", false, clamp(lt / 0.35, 0, 1));
+
+    // Soft dashed sorting tracks behind hoops
+    ctx.save();
+    ctx.strokeStyle = "rgba(34,28,41,0.12)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([10, 12]);
+    ctx.beginPath();
+    ctx.moveTo(460, 590);
+    ctx.lineTo(1460, 590);
+    ctx.stroke();
+    ctx.restore();
+
+    // Draw the 3 gouache sorting circles (with magnetic squash pulse when notes arrive!)
+    for (let bi = 0; bi < 3; bi++) {
+      const b = BUCKETS[bi];
+      const appear = easeOutBack(clamp((lt - bi * 0.08) / 0.36, 0, 1));
+      const catchT = 0.50 + bi * 0.50; // 5.50, 6.00, 6.50s exact beats!
+      let pulse = 0;
+      if (lt >= catchT) {
+        const dt = lt - catchT;
+        pulse = Math.sin(dt * 26.0) * Math.exp(-dt * 9.0) * 0.16;
+      }
+
+      const sx = appear * (1.0 + pulse);
+      const sy = appear * (1.0 / (1.0 + pulse * 0.85));
+
+      ctx.save();
+      ctx.translate(b.x, b.y);
+
+      // Floor drop shadow
+      ctx.fillStyle = "rgba(34,28,41,0.10)";
+      ctx.beginPath();
+      ctx.ellipse(0, b.r + 36, b.r * 0.78 * appear, 18 * appear, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.scale(sx, sy);
+
+      // Outer dashed halo ring
+      ctx.strokeStyle = "rgba(34,28,41,0.18)";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 10]);
+      ctx.beginPath();
+      ctx.arc(0, 0, b.r + 22, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Stippled gouache circle body
+      ctx.beginPath();
+      ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+      ctx.fillStyle = b.color;
+      ctx.fill();
+
+      ctx.save();
+      ctx.clip();
+      drawStippleCrescent(b.r, b.dark, b.light);
+      ctx.restore();
+
+      // Icon + big crisp category label
+      drawIcon(b.icon, 0, -24, 78, b.textCol);
+      ctx.font = "800 32px 'Arial Rounded MT Bold', 'Helvetica Neue', sans-serif";
+      ctx.fillStyle = b.textCol;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(b.title, 0, 56);
+
+      // Small sorted counter badge popping on catch!
+      if (lt >= catchT) {
+        const cp = easeOutBack(clamp((lt - catchT) / 0.25, 0, 1));
+        ctx.save();
+        ctx.translate(b.r * 0.68, -b.r * 0.68);
+        ctx.scale(cp, cp);
+        ctx.fillStyle = PAL.plum;
+        ctx.beginPath();
+        ctx.arc(0, 0, 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = PAL.cardCream;
+        ctx.font = "800 24px 'Arial Rounded MT Bold', sans-serif";
+        ctx.fillText("✓", 0, 2);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // Chaotic notes flying along curved arcs straight into their matching color hoop!
+    for (let i = 0; i < CHAOS_NOTES.length; i++) {
+      const n = CHAOS_NOTES[i];
+      const b = BUCKETS[n.cat];
+      const arrival = 0.50 + n.cat * 0.50;
+      const startFlight = Math.max(0.02, arrival - 0.58);
+      if (lt > arrival + 0.03) continue;
+
+      const fp = clamp((lt - startFlight) / (arrival - startFlight), 0, 1);
+      const e = easeInOutCubic(fp);
+      const midX = (n.x + b.x) * 0.5;
+      const midY = Math.min(n.y, b.y) - 180 - (i % 2) * 70;
+      const x = (1 - e) * (1 - e) * n.x + 2 * (1 - e) * e * midX + e * e * b.x;
+      const y = (1 - e) * (1 - e) * n.y + 2 * (1 - e) * e * midY + e * e * b.y;
+      const sc = lerp(0.88, 0.14, Math.pow(fp, 1.6));
+      drawStickyNote(x, y, n.w, n.h, lerp(n.rot, 0, e), n.fill, n.acc, n.label, n.kind, sc);
+    }
+  }
+
+  // =========================================================================
+  // ACT 2B (7.00 - 11.00s): EVERYTHING CLICKS. (3 tidy cards + Buddy checks!)
+  // =========================================================================
+  const CLEAN_CARDS = [
+    {
+      x: 460, color: PAL.butter, textCol: PAL.plum, title: "NOTES", icon: "notes",
+      rows: ["Brand Story", "Color Palette", "Draft Copy"], checkT: 1.00 // 8.00s
+    },
+    {
+      x: 960, color: PAL.cobalt, textCol: PAL.cardCream, title: "TASKS", icon: "tasks",
+      rows: ["Sketch Frames", "Motion Test", "Final Export"], checkT: 1.50 // 8.50s
+    },
+    {
+      x: 1460, color: PAL.coral, textCol: PAL.cardCream, title: "IDEAS", icon: "ideas",
+      rows: ["Paper Plane", "Jelly Mascot", "Launch Post"], checkT: 2.00 // 9.00s
+    }
+  ];
+
+  function renderAct2B(t) {
+    ctx.fillStyle = PAL.sage;
+    ctx.fillRect(0, 0, W, H);
+
+    const lt = t - T_ACT2B; // 0 .. 4.00s
+    drawHeadline("EVERYTHING CLICKS.", "02 / CLARITY", false, clamp(lt / 0.35, 0, 1));
+
+    const morph = easeOutBack(clamp(lt / 0.52, 0, 1));
+
+    // 3 sleek rounded gouache workspace cards
+    for (let ci = 0; ci < 3; ci++) {
+      const c = CLEAN_CARDS[ci];
+      const cw = lerp(324, 410, morph);
+      const ch = lerp(324, 470, morph);
+      const rad = lerp(162, 28, clamp(lt / 0.42, 0, 1));
+      const cy = 625;
+
+      // Subtle press-down bounce when Buddy lands on this card!
+      let pressY = 0;
+      if (lt >= c.checkT) {
+        const dt = lt - c.checkT;
+        pressY = Math.sin(dt * 24.0) * Math.exp(-dt * 9.0) * 16;
+      }
+
+      ctx.save();
+      ctx.translate(c.x, cy + pressY);
+
+      // Soft paper drop shadow
+      ctx.fillStyle = "rgba(34,28,41,0.12)";
+      roundRectPath(-cw * 0.5 + 12, -ch * 0.5 + 16, cw, ch, rad);
+      ctx.fill();
+
+      // Main card cream base
+      ctx.fillStyle = PAL.cardCream;
+      roundRectPath(-cw * 0.5, -ch * 0.5, cw, ch, rad);
+      ctx.fill();
+
+      ctx.save();
+      ctx.clip();
+
+      // Colored header band
+      const bandH = lerp(ch, 114, clamp(lt / 0.45, 0, 1));
+      ctx.fillStyle = c.color;
+      ctx.fillRect(-cw * 0.5, -ch * 0.5, cw, bandH);
+      ctx.globalAlpha = 0.24;
+      ctx.fillStyle = stipplePattern;
+      ctx.fillRect(-cw * 0.5, -ch * 0.5, cw, bandH);
+      ctx.globalAlpha = 1.0;
+
+      // Header icon & label
+      drawIcon(c.icon, -cw * 0.5 + 56, -ch * 0.5 + 57, 46, c.textCol);
+      ctx.font = "800 30px 'Arial Rounded MT Bold', 'Helvetica Neue', sans-serif";
+      ctx.fillStyle = c.textCol;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(c.title, -cw * 0.5 + 96, -ch * 0.5 + 58);
+
+      // Tidy checklist rows fading in once card expands
+      const rowsAlpha = smoothstep(0.28, 0.58, lt);
+      if (rowsAlpha > 0.01) {
+        ctx.globalAlpha = rowsAlpha;
+        for (let r = 0; r < 3; r++) {
+          const ry = -ch * 0.5 + 178 + r * 92;
+          const checked = lt >= (c.checkT + r * 0.10);
+          const cp = checked ? easeOutBack(clamp((lt - (c.checkT + r * 0.10)) / 0.22, 0, 1)) : 0;
+
+          // Subtle row divider pill
+          ctx.fillStyle = checked ? "rgba(31,142,82,0.08)" : "rgba(34,28,41,0.04)";
+          roundRectPath(-cw * 0.5 + 24, ry - 32, cw - 48, 64, 16);
+          ctx.fill();
+
+          // Checkbox circle
+          const cbx = -cw * 0.5 + 62;
+          ctx.beginPath();
+          ctx.arc(cbx, ry, 20, 0, Math.PI * 2);
+          ctx.fillStyle = checked ? PAL.emerald : "transparent";
+          ctx.fill();
+          ctx.strokeStyle = checked ? PAL.emerald : "rgba(34,28,41,0.32)";
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+
+          if (checked) {
+            ctx.save();
+            ctx.translate(cbx, ry);
+            ctx.scale(cp, cp);
+            drawIcon("check", 0, 0, 24, PAL.cardCream);
+            ctx.restore();
+          }
+
+          // Row text
+          ctx.font = "700 24px 'Helvetica Neue', 'Arial', sans-serif";
+          ctx.fillStyle = PAL.plum;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillText(c.rows[r], cbx + 36, ry + 1);
+        }
+        ctx.globalAlpha = 1.0;
+      }
+      ctx.restore();
+
+      // Clean ink border
+      ctx.strokeStyle = "rgba(34,28,41,0.18)";
+      ctx.lineWidth = 3;
+      roundRectPath(-cw * 0.5, -ch * 0.5, cw, ch, rad);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Cheerful Coral Jelly Buddy hopping cleanly across the top edge of the 3 cards (8.00, 8.50, 9.00s)!
+    const hopStart = 0.50; // 7.50s
+    if (lt >= hopStart) {
+      let bx = 460, by = 325, sx = 1.0, sy = 1.0, lookX = 0.6, mood = "happy";
+      if (lt < 1.00) {
+        // Hop in from left onto Card 1 (7.50 -> 8.00s)
+        const p = (lt - 0.50) / 0.50;
+        bx = lerp(180, 460, p);
+        by = 328 - Math.sin(p * Math.PI) * 140;
+        sy = 1.0 + Math.sin(p * Math.PI) * 0.16;
+        sx = 1.0 / sy;
+      } else if (lt < 1.50) {
+        // Card 1 -> Card 2 (8.00 -> 8.50s)
+        const p = (lt - 1.00) / 0.50;
+        bx = lerp(460, 960, p);
+        by = 328 - Math.sin(p * Math.PI) * 165;
+        const impact = Math.exp(-p * 12.0);
+        sx = 1.0 + impact * 0.28 - Math.sin(p * Math.PI) * 0.12;
+        sy = 1.0 / sx;
+      } else if (lt < 2.00) {
+        // Card 2 -> Card 3 (8.50 -> 9.00s)
+        const p = (lt - 1.50) / 0.50;
+        bx = lerp(960, 1460, p);
+        by = 328 - Math.sin(p * Math.PI) * 165;
+        const impact = Math.exp(-p * 12.0);
+        sx = 1.0 + impact * 0.28 - Math.sin(p * Math.PI) * 0.12;
+        sy = 1.0 / sx;
+      } else {
+        // Happy celebratory bounce on Card 3 (9.00 -> 11.00s)
+        const dt = lt - 2.00;
+        const b = Math.abs(Math.sin(dt * Math.PI * 2.0));
+        bx = 1460;
+        by = 328 - b * 46;
+        sx = 1.0 + (1.0 - b) * 0.16;
+        sy = 1.0 / sx;
+        lookX = -0.35;
+        mood = "squint";
+      }
+
+      // Shadow right on top of the cards
+      ctx.fillStyle = "rgba(34,28,41,0.14)";
+      ctx.beginPath();
+      ctx.ellipse(bx, 390, 52 * clamp(1.0 - (328 - by) / 260, 0.3, 1.0), 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      drawJellyBuddy(bx, by, 62, sx, sy, 0, lookX, 0.1, 0, { mood });
+    }
+
+    // Warm terracotta rising curtain transition at 10.60 - 11.00s!
+    const wipe = smoothstep(3.60, 4.00, lt);
+    if (wipe > 0.001) {
+      const wy = lerp(H + 120, -60, easeInOutCubic(wipe));
+      ctx.fillStyle = PAL.terracotta;
+      ctx.beginPath();
+      ctx.moveTo(0, wy + 80);
+      ctx.quadraticCurveTo(W * 0.5, wy - 80, W, wy + 80);
+      ctx.lineTo(W, H + 40);
+      ctx.lineTo(0, H + 40);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // =========================================================================
+  // ACT 3 (11.00 - 15.00s): MAKE IT MOVE. (5 milestone steps + Paper Plane fold!)
+  // =========================================================================
+  const STEPS = [
+    { x: 340,  topY: 755, color: PAL.butter,  textCol: PAL.plum,      label: "DRAFT", icon: "draft", hitT: 0.00 },
+    { x: 650,  topY: 675, color: PAL.cobalt,  textCol: PAL.cardCream, label: "PLAN",  icon: "plan",  hitT: 0.50 },
+    { x: 960,  topY: 595, color: PAL.lilac,   textCol: PAL.plum,      label: "BUILD", icon: "build", hitT: 1.00 },
+    { x: 1270, topY: 515, color: PAL.coral,   textCol: PAL.cardCream, label: "TEST",  icon: "test",  hitT: 1.50 },
+    { x: 1580, topY: 435, color: PAL.emerald, textCol: PAL.cardCream, label: "READY", icon: "check", hitT: 2.00 }
+  ];
+
+  function renderAct3(t) {
+    ctx.fillStyle = PAL.terracotta;
+    ctx.fillRect(0, 0, W, H);
+
+    const lt = t - T_ACT3; // 0 .. 4.00s
+    drawHeadline("MAKE IT MOVE.", "03 / MOMENTUM", false, clamp(lt / 0.35, 0, 1));
+
+    // Subtle ascending guide line behind blocks
+    ctx.save();
+    ctx.strokeStyle = "rgba(34,28,41,0.10)";
+    ctx.lineWidth = 4;
+    ctx.setLineDash([12, 14]);
+    ctx.beginPath();
+    ctx.moveTo(220, 815);
+    ctx.lineTo(1700, 400);
+    ctx.stroke();
+    ctx.restore();
+
+    // Draw the 5 stepped milestone blocks
+    const bw = 244;
+    for (let i = 0; i < STEPS.length; i++) {
+      const s = STEPS[i];
+      const lit = lt >= s.hitT;
+      const dt = Math.max(0, lt - s.hitT);
+      const depress = lit ? Math.sin(dt * 24.0) * Math.exp(-dt * 9.0) * 24 : 0;
+      const topY = s.topY + depress;
+      const bh = H - topY + 60;
+
+      ctx.save();
+      // Deep warm cast shadow
+      ctx.fillStyle = "rgba(34,28,41,0.17)";
+      roundRectPath(s.x - bw * 0.5 + 16, topY + 18, bw, bh, 26);
+      ctx.fill();
+
+      // Block body (unlit warm cream -> lit vibrant gouache!)
+      ctx.fillStyle = lit ? s.color : "#F3E8DC";
+      roundRectPath(s.x - bw * 0.5, topY, bw, bh, 26);
+      ctx.fill();
+
+      ctx.save();
+      ctx.clip();
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = stipplePattern;
+      ctx.fillRect(s.x - bw * 0.5, topY, bw, bh);
+      ctx.globalAlpha = 1.0;
+
+      // Top glossy rim band
+      ctx.fillStyle = "rgba(255,255,255,0.22)";
+      ctx.fillRect(s.x - bw * 0.5, topY, bw, 18);
+      ctx.restore();
+
+      // Icon & label inside top of block
+      const fg = lit ? s.textCol : "rgba(34,28,41,0.45)";
+      drawIcon(s.icon, s.x, topY + 76, 62, fg);
+      ctx.font = "800 30px 'Arial Rounded MT Bold', 'Helvetica Neue', sans-serif";
+      ctx.fillStyle = fg;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(s.label, s.x, topY + 148);
+
+      // Step number badge
+      ctx.font = "700 18px 'Helvetica Neue', sans-serif";
+      ctx.globalAlpha = 0.65;
+      ctx.fillText("0" + (i + 1), s.x, topY + 190);
+      ctx.globalAlpha = 1.0;
+
+      // Celebratory confetti spark burst when lit!
+      if (lit && dt < 0.45) {
+        const sp = dt / 0.45;
+        ctx.fillStyle = PAL.cardCream;
+        ctx.globalAlpha = 1.0 - sp;
+        for (let k = 0; k < 6; k++) {
+          const ang = -Math.PI * 0.9 + (k / 5) * Math.PI * 0.8;
+          const dist = 36 + sp * 90;
+          ctx.beginPath();
+          ctx.arc(s.x + Math.cos(ang) * dist, topY - 12 + Math.sin(ang) * dist, lerp(8, 2, sp), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1.0;
+      }
+      ctx.restore();
+    }
+
+    // Coral Jelly Buddy hopping beat-by-beat up the 5 milestone steps (11.00 .. 13.00s),
+    // then leaping off READY at 13.50s to launch the Paper Airplane!
+    const r = 64;
+    if (lt < 2.50) {
+      const seg = Math.min(3, Math.floor(lt / 0.50));
+      const sf = (lt - seg * 0.50) / 0.50;
+      let bx, by, sx = 1.0, sy = 1.0, rot = 0;
+      if (lt < 2.00) {
+        const a = STEPS[seg], b = STEPS[seg + 1];
+        bx = lerp(a.x, b.x, sf);
+        const groundY = lerp(a.topY, b.topY, sf);
+        const arc = Math.sin(sf * Math.PI) * 165;
+        by = groundY - r - arc;
+        const impact = Math.exp(-sf * 11.0);
+        sx = 1.0 + impact * 0.30 - Math.sin(sf * Math.PI) * 0.14;
+        sy = 1.0 / sx;
+        rot = Math.cos(sf * Math.PI) * 0.16;
+      } else {
+        // Joyful landing & celebratory spring on READY (13.00 - 13.50s)
+        const p = (lt - 2.00) / 0.50;
+        bx = STEPS[4].x;
+        const impact = Math.sin(p * Math.PI * 2.0) * Math.exp(-p * 4.0);
+        sx = 1.0 + impact * 0.22;
+        sy = 1.0 / sx;
+        by = STEPS[4].topY - r * sy;
+      }
+      drawJellyBuddy(bx, by, r, sx, sy, rot, 0.55, -0.15, 0, { mood: lt >= 2.0 ? "squint" : "happy" });
+    } else {
+      // 13.50 - 15.00s: Triumphant leap + crisp Paper Airplane folds out & swoops toward center!
+      const lp = clamp((lt - 2.50) / 1.15, 0, 1);
+      const planeX = lerp(STEPS[4].x - 20, W * 0.5, easeInOutCubic(lp));
+      const planeY = lerp(STEPS[4].topY - 90, H * 0.52, easeInOutCubic(lp)) - Math.sin(lp * Math.PI) * 120;
+      const planeScale = lerp(0.35, 1.55, easeOutBack(lp));
+      const planeRot = lerp(-0.55, -0.10, easeOutCubic(lp));
+
+      // Dashed takeoff arc trail
+      ctx.save();
+      ctx.strokeStyle = PAL.cardCream;
+      ctx.lineWidth = 5;
+      ctx.setLineDash([14, 14]);
+      ctx.beginPath();
+      ctx.moveTo(STEPS[4].x, STEPS[4].topY - 65);
+      ctx.quadraticCurveTo(1320, 210, planeX, planeY);
+      ctx.stroke();
+      ctx.restore();
+
+      drawPaperAirplane(planeX, planeY, planeScale, planeRot, true);
+      drawJellyBuddy(planeX - 24 * planeScale * 0.45, planeY - 56 * planeScale * 0.45, 34 * planeScale * 0.72, 1.05, 0.95, planeRot, 0.6, -0.2, 0, { mood: "squint" });
+    }
+
+    // Deep plum iris opening wipe right into Act 4 (14.68 - 15.00s)!
+    const wipe = smoothstep(3.68, 4.00, lt);
+    if (wipe > 0.001) {
+      ctx.fillStyle = PAL.plum;
+      ctx.beginPath();
+      ctx.arc(W * 0.5, H * 0.52, easeInCubic(wipe) * 1350, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // =========================================================================
+  // ACT 4 (15.00 - 19.00s): SHIP TOGETHER. (Paper Plane + 3 Buddies in Tunnel!)
+  // =========================================================================
+  function renderAct4(t) {
+    ctx.fillStyle = PAL.plum;
+    ctx.fillRect(0, 0, W, H);
+
+    const lt = t - T_ACT4; // 0 .. 4.00s
+    // Concentric Ordinary Folk color-block perspective tunnel rushing outward (draw OUTERMOST -> INNERMOST!)
+    const ringColors = [PAL.plumMid, PAL.cobalt, PAL.emerald, PAL.terracotta, PAL.coral, PAL.plum];
+    const speed = lt * 1.65;
+    const rings = [];
+    for (let i = 0; i < 9; i++) {
+      const z = ((i + (speed % 1.0)) / 9.0); // 0 (center) -> 1 (outer edge)
+      const rad = 110 + Math.pow(z, 1.85) * 1480;
+      const colIdx = ((Math.floor(speed) - i) % ringColors.length + ringColors.length) % ringColors.length;
+      rings.push({ z, rad, colIdx, i });
+    }
+    // Sort largest radius FIRST so smaller rings nest cleanly inside!
+    rings.sort((a, b) => b.rad - a.rad);
+    for (const rg of rings) {
+      const wobX = Math.sin(lt * 2.0 + rg.i * 0.55) * 26 * rg.z;
+      const wobY = Math.cos(lt * 1.7 + rg.i * 0.65) * 18 * rg.z;
+      ctx.save();
+      ctx.translate(W * 0.5 + wobX, H * 0.56 + wobY);
+      ctx.rotate(Math.sin(lt * 1.1 + rg.i * 0.25) * 0.06);
+      ctx.fillStyle = ringColors[rg.colIdx];
+      roundRectPath(-rg.rad, -rg.rad * 0.60, rg.rad * 2, rg.rad * 1.20, rg.rad * 0.28);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(34,28,41,0.16)";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Calm deep-plum radial hero stage behind the Paper Airplane & 3 Buddies so they ALWAYS pop!
+    const heroScrim = ctx.createRadialGradient(W * 0.5, H * 0.57, 80, W * 0.5, H * 0.57, 560);
+    heroScrim.addColorStop(0, "rgba(34,28,41,0.78)");
+    heroScrim.addColorStop(0.65, "rgba(34,28,41,0.34)");
+    heroScrim.addColorStop(1, "rgba(34,28,41,0.0)");
+    ctx.fillStyle = heroScrim;
+    ctx.fillRect(0, 0, W, H);
+
+    // Floating crisp paper-cut speed clouds zipping past in the tunnel
+    for (let k = 0; k < 5; k++) {
+      const cp = ((lt * 0.85 + k * 0.21) % 1.0);
+      const cx = lerp(W + 140, -180, cp);
+      const cy = 270 + (k % 3) * 255 + Math.sin(k * 3.1) * 55;
+      const cs = 0.65 + (k % 2) * 0.35;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(cs, cs);
+      ctx.fillStyle = "rgba(250,246,240,0.22)";
+      ctx.beginPath();
+      ctx.arc(-28, 8, 22, 0, Math.PI * 2);
+      ctx.arc(0, -6, 30, 0, Math.PI * 2);
+      ctx.arc(32, 8, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Soft dark plum radial scrim behind headline so title stays 100% readable
+    const topGrad = ctx.createLinearGradient(0, 0, 0, 230);
+    topGrad.addColorStop(0, "rgba(34,28,41,0.72)");
+    topGrad.addColorStop(1, "rgba(34,28,41,0)");
+    ctx.fillStyle = topGrad;
+    ctx.fillRect(0, 0, W, 230);
+
+    drawHeadline("SHIP TOGETHER.", "04 / LAUNCH", true, clamp(lt / 0.35, 0, 1));
+
+    // Speed-stream clouds & dashed flight ribbons
+    const bobY = Math.sin(lt * Math.PI * 4.0) * 18;
+    const bankRot = -0.10 + Math.sin(lt * Math.PI * 2.0) * 0.06;
+    const planeX = W * 0.5 + Math.cos(lt * 3.0) * 22;
+    const planeY = H * 0.58 + bobY;
+
+    // Sweeping white dashed flight trail behind the paper airplane
+    ctx.save();
+    ctx.strokeStyle = "rgba(250,246,240,0.82)";
+    ctx.lineWidth = 7;
+    ctx.lineCap = "round";
+    ctx.setLineDash([22, 20]);
+    ctx.lineDashOffset = -lt * 340;
+    ctx.beginPath();
+    ctx.moveTo(110, planeY + 185);
+    ctx.bezierCurveTo(380, planeY + 160, 620, planeY + 50, planeX - 110, planeY + 12);
+    ctx.stroke();
+    ctx.restore();
+
+    // Companion Jelly Buddies flying in V-formation with our hero!
+    // Left Wingmate: Cobalt Buddy
+    const cbx = planeX - 310 + Math.sin(lt * 5.0) * 14;
+    const cby = planeY + 88 + Math.cos(lt * 4.2) * 16;
+    drawJellyBuddy(cbx, cby, 66, 1.12, 0.89, -0.12, 0.72, -0.15, 0, {
+      color: PAL.cobalt, dark: "rgba(32,58,82,0.52)", light: "rgba(175,215,245,0.45)", mood: "squint"
+    });
+
+    // Right Wingmate: Butter Buddy
+    const bbx = planeX + 295 + Math.cos(lt * 4.8) * 14;
+    const bby = planeY - 96 + Math.sin(lt * 4.4) * 16;
+    drawJellyBuddy(bbx, bby, 60, 1.12, 0.89, -0.14, 0.65, -0.15, 0, {
+      color: PAL.butter, dark: "rgba(180,130,15,0.45)", light: "rgba(255,246,195,0.55)", mood: "squint"
+    });
+
+    // Hero Paper Airplane + Coral Pilot Buddy riding joyfully on top!
+    drawPaperAirplane(planeX, planeY, 1.85, bankRot, true);
+    drawJellyBuddy(planeX - 28, planeY - 82, 58, 1.08, 0.93, bankRot, 0.72, -0.18, 0, { mood: "squint" });
+
+    // Clean oatmeal paper sweep wipe at 18.62 - 19.00s!
+    const wipe = smoothstep(3.62, 4.00, lt);
+    if (wipe > 0.001) {
+      const wx = lerp(-180, W + 240, easeInOutCubic(wipe));
+      ctx.fillStyle = PAL.oat;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(wx, 0);
+      ctx.quadraticCurveTo(wx + 180, H * 0.5, wx - 60, H);
+      ctx.lineTo(0, H);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // =========================================================================
+  // ACT 5 (19.00 - 23.00s): TIDY. — TURN CHAOS INTO CRAFT.
+  // =========================================================================
+  function renderAct5(t) {
+    ctx.fillStyle = PAL.oat;
+    ctx.fillRect(0, 0, W, H);
+
+    const lt = t - T_ACT5; // 0 .. 4.00s (Buddy lands on "." at lt = 1.50s -> t = 20.50s!)
+    const wordP = easeOutBack(clamp(lt / 0.55, 0, 1));
+
+    // Graceful dashed loop + Paper Airplane emblem gliding into place above TIDY.
+    const planeP = easeOutCubic(clamp(lt / 0.95, 0, 1));
+    ctx.save();
+    ctx.strokeStyle = "rgba(34,28,41,0.22)";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.setLineDash([12, 14]);
+    ctx.beginPath();
+    ctx.moveTo(540, 315);
+    ctx.bezierCurveTo(690, 210, 820, 345, lerp(540, 935, planeP), lerp(315, 275, planeP));
+    ctx.stroke();
+    ctx.restore();
+
+    const pEx = lerp(520, 960, planeP);
+    const pEy = lerp(320, 268, planeP) - Math.sin(planeP * Math.PI) * 48;
+    const pRot = lerp(-0.28, -0.14, planeP) + Math.sin(lt * 2.4) * 0.025;
+    drawPaperAirplane(pEx, pEy, 0.78, pRot, true);
+
+    // Measure giant TIDY wordmark so TIDY + coral Buddy "." sit perfectly centered!
+    ctx.save();
+    ctx.font = "900 228px 'Arial Rounded MT Bold', 'Helvetica Neue', sans-serif";
+    const tidyW = ctx.measureText("TIDY").width;
+    const dotR = 34;
+    const dotGap = 24;
+    const totalW = tidyW + dotGap + dotR * 2;
+    const startX = W * 0.5 - totalW * 0.5;
+    const baseY = 588;
+
+    // Wordmark reveal with slight elastic rise
+    ctx.translate(startX, baseY + lerp(36, 0, easeOutCubic(clamp(lt / 0.45, 0, 1))));
+    ctx.scale(lerp(0.92, 1.0, wordP), lerp(0.92, 1.0, wordP));
+    ctx.fillStyle = PAL.plum;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText("TIDY", 0, 0);
+    ctx.restore();
+
+    // Target period position right next to "TIDY"
+    const periodX = startX + tidyW + dotGap + dotR;
+    const periodY = baseY - dotR + 2;
+
+    // Coral Jelly Buddy bounces in from upper-left and lands squarely as "." at lt = 1.50s (20.50s)!
+    const landT = 1.50;
+    if (lt >= 0.45) {
+      let bx, by, sx = 1.0, sy = 1.0, rot = 0, blink = 0, mood = "happy";
+      if (lt < landT) {
+        const hp = (lt - 0.45) / (landT - 0.45); // 0 .. 1
+        // 2 joyful hops toward the period!
+        const hopPhase = hp * 2.0;
+        const hopIdx = Math.floor(hopPhase);
+        const f = hopPhase - hopIdx;
+        if (hopIdx === 0) {
+          bx = lerp(periodX - 540, periodX - 240, f);
+          by = periodY - Math.sin(f * Math.PI) * 180;
+        } else {
+          bx = lerp(periodX - 240, periodX, f);
+          by = periodY - Math.sin(f * Math.PI) * 210;
+        }
+        sy = 1.0 + Math.sin(f * Math.PI) * 0.22;
+        sx = 1.0 / sy;
+        rot = Math.cos(f * Math.PI) * 0.18;
+      } else {
+        // Juicy damped squash landing on period "." + adorable double-blink!
+        const dt = lt - landT;
+        const damp = Math.exp(-dt * 7.2);
+        const osc = Math.cos(dt * 21.0) * damp;
+        sx = 1.0 + osc * 0.36;
+        sy = 1.0 / sx;
+        bx = periodX;
+        by = periodY + (1.0 - sy) * dotR;
+        // Double blink at dt = 0.70s and 1.05s
+        if ((dt > 0.65 && dt < 0.82) || (dt > 1.00 && dt < 1.16)) {
+          const bLocal = dt < 0.9 ? (dt - 0.65) / 0.17 : (dt - 1.00) / 0.16;
+          blink = Math.sin(bLocal * Math.PI);
+        }
+        if (dt > 1.35) mood = "squint";
+      }
+
+      // Soft contact shadow beneath period
+      const shadowScale = clamp(1.0 - (periodY - by) / 240, 0.25, 1.0);
+      ctx.fillStyle = "rgba(34,28,41,0.14)";
+      ctx.beginPath();
+      ctx.ellipse(bx, baseY + 6, dotR * 0.95 * sx * shadowScale, 8 * shadowScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      drawJellyBuddy(bx, by, dotR, sx, sy, rot, -0.15, 0.0, blink, { mood });
+    }
+
+    // Tagline & crystal-clear brand summary below!
+    const subA = smoothstep(0.45, 0.95, lt);
+    ctx.save();
+    ctx.globalAlpha = subA;
+    ctx.font = "800 38px 'Arial Rounded MT Bold', 'Helvetica Neue', sans-serif";
+    ctx.fillStyle = PAL.coral;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("TURN CHAOS INTO CRAFT.", W * 0.5, 696);
+
+    // 3 tiny color-dot category pills below tagline
+    const pills = [
+      { label: "NOTES", col: PAL.butter, textCol: PAL.plum },
+      { label: "TASKS", col: PAL.cobalt, textCol: PAL.cardCream },
+      { label: "IDEAS", col: PAL.coral,  textCol: PAL.cardCream }
+    ];
+    const pillW = 148, pillH = 44, gap = 22;
+    const rowW = pills.length * pillW + (pills.length - 1) * gap;
+    for (let i = 0; i < pills.length; i++) {
+      const px = W * 0.5 - rowW * 0.5 + i * (pillW + gap);
+      const py = 768;
+      ctx.fillStyle = pills[i].col;
+      roundRectPath(px, py, pillW, pillH, 22);
+      ctx.fill();
+      ctx.font = "800 18px 'Arial Rounded MT Bold', sans-serif";
+      ctx.fillStyle = pills[i].textCol;
+      ctx.fillText(pills[i].label, px + pillW * 0.5, py + pillH * 0.5 + 1);
+    }
+
+    ctx.font = "600 20px 'Helvetica Neue', 'Arial', sans-serif";
+    ctx.fillStyle = "rgba(34,28,41,0.52)";
+    ctx.fillText("ALL IN ONE CALM WORKSPACE", W * 0.5, 868);
+    ctx.restore();
+  }
+
+  function renderScene2D(t) {
+    if (t < T_ACT1) renderIntro(t);
+    else if (t < T_ACT2A) renderAct1(t);
+    else if (t < T_ACT2B) renderAct2A(t);
+    else if (t < T_ACT3) renderAct2B(t);
+    else if (t < T_ACT4) renderAct3(t);
+    else if (t < T_ACT5) renderAct4(t);
+    else renderAct5(t);
+  }
+
+  // =========================================================================
+  // 2. WEBGL2 GOUACHE PAPER-TOOTH & 12FPS DISSOLVE-BRUSH POST-PASS
+  // =========================================================================
+  const glCanvas = document.getElementById("gl");
+  const gl = glCanvas.getContext("webgl2", {
+    antialias: false, alpha: false, preserveDrawingBuffer: true
+  });
+  if (!gl) throw new Error("WebGL2 unavailable");
+
+  const VERT_SRC = `#version 300 es
+  in vec2 aPos;
+  out vec2 vUv;
+  void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+  }`;
+
+  const FRAG_SRC = `#version 300 es
+  precision highp float;
+
+  in vec2 vUv;
+  out vec4 fragColor;
+
+  uniform sampler2D u_tex;
+  uniform float u_boil; // 12fps tactile paper boil
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x),
+      mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), f.x),
+      f.y
+    );
+  }
+
+  void main() {
+    vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+    // Delicate 0.4px risograph warm ink plate offset
+    vec2 px = vec2(1.0 / 1920.0, 1.0 / 1080.0);
+    float r = texture(u_tex, clamp(uv + vec2(0.4, 0.0) * px, 0.0, 1.0)).r;
+    float g = texture(u_tex, clamp(uv, 0.0, 1.0)).g;
+    float b = texture(u_tex, clamp(uv - vec2(0.4, 0.0) * px, 0.0, 1.0)).b;
+    vec3 col = vec3(r, g, b);
+
+    // Warm cotton gouache paper tooth & 12fps organic boil
+    float fiber = noise2(gl_FragCoord.xy * 0.22 + vec2(u_boil * 4.3, u_boil * 2.1)) - 0.5;
+    float fine = hash12(gl_FragCoord.xy + vec2(u_boil * 23.7, u_boil * 17.3)) - 0.5;
+    col += (fiber * 0.55 + fine * 0.45) * 0.036;
+
+    // Soft boutique gallery vignette
+    vec2 d = (vUv - 0.5) * vec2(1.15, 1.0);
+    col *= clamp(1.0 - dot(d, d) * 0.14, 0.84, 1.02);
+
+    fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  }`;
+
+  function compileShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      throw new Error("Shader compile error: " + gl.getShaderInfoLog(s));
+    }
+    return s;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VERT_SRC));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FRAG_SRC));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    throw new Error("Program link error: " + gl.getProgramInfoLog(prog));
+  }
+  gl.useProgram(prog);
+
+  // Fullscreen 6-vertex VBO (ANGLE/Metal safe)
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+    -1, -1,  1, -1, -1,  1,
+    -1,  1,  1, -1,  1,  1
+  ]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, "aPos");
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sceneCanvas);
+
+  const U = {
+    tex: gl.getUniformLocation(prog, "u_tex"),
+    boil: gl.getUniformLocation(prog, "u_boil")
+  };
+  gl.uniform1i(U.tex, 0);
+
+  function renderFrame(frameIdx) {
+    const t = clamp(frameIdx / FPS, 0, TOTAL_FRAMES / FPS);
+    renderScene2D(t);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, sceneCanvas);
+
+    gl.viewport(0, 0, W, H);
+    gl.uniform1f(U.boil, Math.floor(frameIdx / 5));
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  window.setFrame = function(frameIdx) {
+    renderFrame(frameIdx);
+  };
+
+  const params = new URLSearchParams(location.search);
+  if (!params.get("capture")) {
+    let f = 0;
+    function loop() {
+      renderFrame(f % TOTAL_FRAMES);
+      f++;
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  } else {
+    renderFrame(0);
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Style 12 v2 — Cinematic 3D Topographic Rescue Drama: THE LONG WAY HOME. (1080p 60fps)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background: #06090E;
+  }
+  canvas#gl, canvas#hud {
+    position: fixed;
+    left: 0; top: 0;
+    width: 1920px; height: 1080px;
+    display: block;
+  }
+  canvas#hud { pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<canvas id="hud" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  const W = 1920, H = 1080, FPS = 60, TOTAL_FRAMES = 1380; // 23.00s @ 120.0 BPM exact 30-frame beats!
+
+  // Exact 120.0 BPM beat grid aligned to Suno Track B (T_START = 0.123s -> Bar 1 = 0.00s, Section B = 8.00s!)
+  const T_ACT2   = 4.000;  // HARD CUT (Bar 3.1): PLAN A DIRECT LAUNCH -> BLIZZARD SURGES -> 6.50s BLOCKED!
+  const T_BLOCK  = 6.500;  // CONFLICT PEAK: PLAN A BLOCKED · ZERO VISIBILITY!
+  const T_ACT3   = 8.000;  // HARD CUT (Bar 5.1 Section B Cello Surge!): ONLY ONE WAY IN -> PLAN B EAST CANYON!
+  const T_ACT4   = 14.000; // HARD CUT (Bar 8.1): SUMMIT HOIST CLIMAX (4,540M)
+  const T_RESCUE = 17.500; // CLIMACTIC RESOLUTION: 2 / 2 RESCUED · 00:12 TO SPARE + EMERALD SHOCKWAVE!
+  const T_ACT5   = 19.500; // EPILOGUE PULL-BACK (Section C): THE LONG WAY HOME.
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lerp(a, b, x) { return a + (b - a) * x; }
+  function smoothstep(a, b, x) {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+  function easeOutCubic(x) { const t = clamp(x, 0, 1); return 1 - Math.pow(1 - t, 3); }
+  function easeInOutCubic(x) {
+    const t = clamp(x, 0, 1);
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  // =========================================================================
+  // 1. SHARED ANALYTIC ALPINE HEIGHTFIELD (100% IDENTICAL IN JS & GLSL!)
+  // =========================================================================
+  function ridgeWave(x, z, freq, angle) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const rx = x * c - z * s;
+    const rz = x * s + z * c;
+    const v = Math.sin(rx * freq + Math.cos(rz * freq * 0.72) * 1.15);
+    const r = 1.0 - Math.abs(v);
+    return r * r;
+  }
+
+  function terrainH_JS(x, z) {
+    let dx = x + 0.92, dz = z + 0.72;
+    let h = 1.02 * Math.exp(-(dx * dx * 1.05 + dz * dz * 1.25));
+
+    dx = x - 0.58; dz = z + 0.34;
+    const rx2 = dx * 0.84 - dz * 0.54;
+    const rz2 = dx * 0.54 + dz * 0.84;
+    h += 0.88 * Math.exp(-(rx2 * rx2 * 1.35 + rz2 * rz2 * 2.45));
+
+    dx = x + 0.14; dz = z + 0.54;
+    h += 0.42 * Math.exp(-(dx * dx * 1.1 + dz * dz * 3.8));
+
+    dx = x - 1.18; dz = z - 0.38;
+    h += 0.56 * Math.exp(-(dx * dx * 1.4 + dz * dz * 1.5));
+
+    dx = x - 0.15; dz = z + 1.85;
+    h += 0.78 * Math.exp(-(dx * dx * 0.75 + dz * dz * 1.3));
+    dx = x + 1.85; dz = z + 1.40;
+    h += 0.65 * Math.exp(-(dx * dx * 0.9 + dz * dz * 1.1));
+    dx = x - 1.95; dz = z + 1.15;
+    h += 0.62 * Math.exp(-(dx * dx * 0.9 + dz * dz * 1.1));
+
+    const valleyX = -0.35 + 0.48 * Math.sin(z * 1.15);
+    const vDist = x - valleyX;
+    const valleyMask = smoothstep(-0.2, 1.5, z);
+    h -= 0.24 * Math.exp(-vDist * vDist * 2.4) * valleyMask;
+
+    const amp = 0.22 + 0.48 * clamp(h, 0.0, 1.2);
+    let r = 0.0;
+    r += 0.50 * ridgeWave(x + 0.4, z - 0.3, 2.35, 0.42);
+    r += 0.28 * ridgeWave(x - 1.1, z + 0.7, 4.60, 1.18);
+    r += 0.14 * ridgeWave(x + 2.0, z + 1.3, 8.90, 2.05);
+    r += 0.06 * ridgeWave(x - 0.6, z - 1.7, 15.5, 0.78);
+    h += (r - 0.36) * amp * 0.48;
+
+    const rad = Math.hypot(x, z);
+    const fade = 1.0 - smoothstep(2.4, 3.9, rad);
+    return Math.max(0.02, h * fade + 0.04);
+  }
+
+  function heightToMeters(h) {
+    return Math.round(1250 + h * 2450);
+  }
+
+  // Key Mission Coordinates
+  const PT_BEACON = { x:  0.58, z: -0.34, name: "SOS · 2 CLIMBERS" };
+  const PT_STORM  = { x: -0.34, z:  0.46, name: "BLIZZARD FRONT" }; // Centered directly on Plan A!
+  const PT_BASE   = { x: -0.86, z:  1.42, name: "BASE CAMP" };
+  const PT_WPA    = { x:  0.34, z:  1.06, name: "EAST VALLEY" };
+  const PT_SADDLE = { x:  1.04, z:  0.32, name: "EAST CANYON" };
+
+  for (const pt of [PT_BEACON, PT_STORM, PT_BASE, PT_WPA, PT_SADDLE]) {
+    pt.h = terrainH_JS(pt.x, pt.z);
+    pt.m = heightToMeters(pt.h);
+  }
+
+  function buildSmoothedRoute(ctrlPts, numSamples = 120) {
+    const out = [];
+    const n = ctrlPts.length - 1;
+    for (let i = 0; i <= numSamples; i++) {
+      const cu = i / numSamples;
+      const f = cu * n;
+      const idx = Math.min(n - 1, Math.floor(f));
+      const lt = f - idx;
+      const p0 = ctrlPts[Math.max(0, idx - 1)];
+      const p1 = ctrlPts[idx];
+      const p2 = ctrlPts[Math.min(n, idx + 1)];
+      const p3 = ctrlPts[Math.min(n, idx + 2)];
+      const t2 = lt * lt, t3 = t2 * lt;
+      const cm = (a, b, c, d) => 0.5 * ((2 * b) + (-a + c) * lt + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      const x = cm(p0.x, p1.x, p2.x, p3.x);
+      const z = cm(p0.z, p1.z, p2.z, p3.z);
+      const clr = lerp(p1.clr, p2.clr, lt);
+      const gh = terrainH_JS(x, z);
+      out.push({ x, z, gh, y: gh + clr });
+    }
+    for (let pass = 0; pass < 3; pass++) {
+      const rawY = out.map(s => s.y);
+      for (let i = 1; i < out.length - 1; i++) {
+        let acc = 0, wsum = 0;
+        for (let k = -5; k <= 5; k++) {
+          const j = clamp(i + k, 0, out.length - 1);
+          const w = Math.exp(-(k * k) / 9.0);
+          acc += rawY[j] * w;
+          wsum += w;
+        }
+        out[i].y = Math.max(acc / wsum, out[i].gh + 0.085);
+      }
+    }
+    return out;
+  }
+
+  function sampleFrom(arr, u) {
+    const f = clamp(u, 0, 1) * (arr.length - 1);
+    const i0 = Math.floor(f), i1 = Math.min(arr.length - 1, i0 + 1);
+    const frac = f - i0;
+    const a = arr[i0], b = arr[i1];
+    return {
+      x: lerp(a.x, b.x, frac),
+      z: lerp(a.z, b.z, frac),
+      gh: lerp(a.gh, b.gh, frac),
+      y: lerp(a.y, b.y, frac)
+    };
+  }
+
+  // PLAN A: Direct Western Glacier Shortcut -> BLOCKED right through the Blizzard Front!
+  const ROUTE_A = buildSmoothedRoute([
+    { x: PT_BASE.x,   z: PT_BASE.z,   clr: 0.11 },
+    { x: -0.58,       z: 0.92,        clr: 0.16 },
+    { x: PT_STORM.x,  z: PT_STORM.z,  clr: 0.18 },
+    { x: 0.12,        z: 0.04,        clr: 0.16 },
+    { x: PT_BEACON.x, z: PT_BEACON.z, clr: 0.10 }
+  ], 90);
+
+  // PLAN B: Daring Low-Altitude East Canyon Detour -> Threads around the Blizzard Front!
+  const ROUTE_B = buildSmoothedRoute([
+    { x: PT_BASE.x,   z: PT_BASE.z,   clr: 0.10 },
+    { x: -0.22,       z: 1.32,        clr: 0.13 },
+    { x: PT_WPA.x,    z: PT_WPA.z,    clr: 0.14 },
+    { x: 0.80,        z: 0.78,        clr: 0.15 },
+    { x: PT_SADDLE.x, z: PT_SADDLE.z, clr: 0.14 },
+    { x: 0.90,        z: -0.06,       clr: 0.14 },
+    { x: PT_BEACON.x, z: PT_BEACON.z, clr: 0.13 }
+  ], 120);
+
+  // =========================================================================
+  // 2. CINEMATIC 5-SHOT HARD-CUT CAMERA CHOREOGRAPHY (True Film Editing!)
+  // =========================================================================
+  function getCamera(t) {
+    let ro, ta, fov = 38.0;
+    if (t < T_ACT2) {
+      // SHOT 1 (0 - 4s): Tight dramatic high-ridge crisis framing on SOS · 2 CLIMBERS
+      const p = easeInOutCubic(t / T_ACT2);
+      const ang = lerp(-0.42, -0.08, p);
+      const rad = lerp(2.55, 2.25, p);
+      const elev = lerp(2.15, 1.88, p);
+      ro = [PT_BEACON.x + Math.sin(ang) * rad, elev, PT_BEACON.z + Math.cos(ang) * rad];
+      ta = [lerp(0.28, PT_BEACON.x - 0.05, p), lerp(0.88, PT_BEACON.h - 0.08, p), lerp(-0.18, PT_BEACON.z, p)];
+      fov = lerp(35.0, 36.0, p);
+    } else if (t < T_ACT3) {
+      // SHOT 2 (4 - 8s, HARD CUT!): High wide battle-board showing BASE CAMP -> PLAN A -> BLIZZARD COLLISION!
+      const p = easeInOutCubic((t - T_ACT2) / (T_ACT3 - T_ACT2));
+      const ang = lerp(-0.22, 0.04, p);
+      const rad = lerp(4.25, 3.85, p);
+      const elev = lerp(2.75, 2.45, p);
+      ro = [Math.sin(ang) * rad, elev, Math.cos(ang) * rad + 0.15];
+      ta = [-0.08, 0.56, 0.25];
+      fov = 38.5;
+    } else if (t < T_ACT4) {
+      // SHOT 3 (8 - 14s, HARD CUT on Section B Cello Surge!): Dramatic LOW-ALTITUDE EAST CANYON DIVE!
+      const p = easeInOutCubic((t - T_ACT3) / (T_ACT4 - T_ACT3));
+      const ang = lerp(0.32, 0.88, p);
+      const rad = lerp(3.45, 2.85, p);
+      const elev = lerp(1.92, 1.55, p);
+      ro = [Math.sin(ang) * rad + lerp(0.05, 0.32, p), elev, Math.cos(ang) * rad + lerp(0.25, 0.10, p)];
+      ta = [lerp(0.18, 0.50, p), lerp(0.58, 0.68, p), lerp(0.36, 0.10, p)];
+      fov = lerp(39.0, 40.0, p);
+    } else if (t < T_ACT5) {
+      // SHOT 4 (14 - 19.5s, HARD CUT!): Gripping tight orbital hover over 4,540M SUMMIT HOIST!
+      const p = easeInOutCubic((t - T_ACT4) / (T_ACT5 - T_ACT4));
+      const ang = lerp(0.95, 1.62, p);
+      const rad = lerp(2.10, 1.88, p);
+      const elev = lerp(1.72, 1.64, p);
+      ro = [PT_BEACON.x + Math.sin(ang) * rad, elev, PT_BEACON.z + Math.cos(ang) * rad];
+      ta = [PT_BEACON.x, PT_BEACON.h + 0.04, PT_BEACON.z];
+      fov = lerp(35.0, 34.0, p);
+    } else {
+      // SHOT 5 (19.5 - 23.0s, Section C Epilogue!): Grand wide museum overview of BOTH Plan A (X) & Plan B!
+      const p = easeOutCubic((t - T_ACT5) / 3.5);
+      const ang = lerp(0.62, 0.16, p);
+      const rad = lerp(3.60, 4.45, p);
+      const elev = lerp(2.25, 2.68, p);
+      ro = [Math.sin(ang) * rad, elev, Math.cos(ang) * rad + 0.10];
+      ta = [0.02, 0.54, 0.16];
+      fov = lerp(37.0, 38.5, p);
+    }
+
+    const fx = ta[0] - ro[0], fy = ta[1] - ro[1], fz = ta[2] - ro[2];
+    const fl = Math.hypot(fx, fy, fz);
+    const cw = [fx / fl, fy / fl, fz / fl];
+    const rl = Math.hypot(-cw[2], cw[0]);
+    const cu = [-cw[2] / rl, 0, cw[0] / rl];
+    const cv = [
+      cu[1] * cw[2] - cu[2] * cw[1],
+      cu[2] * cw[0] - cu[0] * cw[2],
+      cu[0] * cw[1] - cu[1] * cw[0]
+    ];
+    const focal = 1.0 / Math.tan((fov * Math.PI / 180.0) * 0.5);
+    return { ro, ta, cw, cu, cv, focal };
+  }
+
+  function project3D(cam, wx, wy, wz) {
+    const dx = wx - cam.ro[0], dy = wy - cam.ro[1], dz = wz - cam.ro[2];
+    const zc = dx * cam.cw[0] + dy * cam.cw[1] + dz * cam.cw[2];
+    if (zc <= 0.05) return null;
+    const xc = dx * cam.cu[0] + dy * cam.cu[1] + dz * cam.cu[2];
+    const yc = dx * cam.cv[0] + dy * cam.cv[1] + dz * cam.cv[2];
+    const ndcX = (xc / zc) * cam.focal;
+    const ndcY = (yc / zc) * cam.focal;
+    return { x: W * 0.5 + ndcX * (H * 0.5), y: H * 0.5 - ndcY * (H * 0.5), z: zc };
+  }
+
+  // =========================================================================
+  // 3. WEBGL2 3D RAYMARCHED TOPOGRAPHIC TERRAIN + BLIZZARD + EMERALD RELIEF WAVE
+  // =========================================================================
+  const glCanvas = document.getElementById("gl");
+  const gl = glCanvas.getContext("webgl2", {
+    antialias: false, alpha: false, preserveDrawingBuffer: true
+  });
+  if (!gl) throw new Error("WebGL2 unavailable");
+
+  const VERT_SRC = `#version 300 es
+  in vec2 aPos;
+  out vec2 vUv;
+  void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+  }`;
+
+  const FRAG_SRC = `#version 300 es
+  precision highp float;
+
+  in vec2 vUv;
+  out vec4 fragColor;
+
+  uniform vec2 u_res;
+  uniform float u_time;
+  uniform vec3 u_ro;
+  uniform vec3 u_cw;
+  uniform vec3 u_cu;
+  uniform vec3 u_cv;
+  uniform float u_focal;
+  uniform float u_scanR;
+  uniform float u_scanVis;
+  uniform float u_beaconVis;
+  uniform float u_stormRad;    // Blizzard swells dramatically during Act 2!
+  uniform float u_stormVis;
+  uniform float u_hypsoVis;
+  uniform float u_lzLock;
+  uniform float u_reliefR;     // Emerald shockwave radiating from summit at 17.50s!
+  uniform float u_reliefVis;
+  uniform float u_alertFlash;  // Brief crimson vignette punch at 6.50s PLAN A BLOCKED!
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  float ridgeWave(vec2 p, float freq, float ang) {
+    float c = cos(ang), s = sin(ang);
+    vec2 rp = vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+    float v = sin(rp.x * freq + cos(rp.y * freq * 0.72) * 1.15);
+    float r = 1.0 - abs(v);
+    return r * r;
+  }
+
+  float terrainH(vec2 p) {
+    float x = p.x, z = p.y;
+    float dx = x + 0.92, dz = z + 0.72;
+    float h = 1.02 * exp(-(dx * dx * 1.05 + dz * dz * 1.25));
+
+    dx = x - 0.58; dz = z + 0.34;
+    float rx2 = dx * 0.84 - dz * 0.54;
+    float rz2 = dx * 0.54 + dz * 0.84;
+    h += 0.88 * exp(-(rx2 * rx2 * 1.35 + rz2 * rz2 * 2.45));
+
+    dx = x + 0.14; dz = z + 0.54;
+    h += 0.42 * exp(-(dx * dx * 1.1 + dz * dz * 3.8));
+
+    dx = x - 1.18; dz = z - 0.38;
+    h += 0.56 * exp(-(dx * dx * 1.4 + dz * dz * 1.5));
+
+    dx = x - 0.15; dz = z + 1.85;
+    h += 0.78 * exp(-(dx * dx * 0.75 + dz * dz * 1.3));
+    dx = x + 1.85; dz = z + 1.40;
+    h += 0.65 * exp(-(dx * dx * 0.9 + dz * dz * 1.1));
+    dx = x - 1.95; dz = z + 1.15;
+    h += 0.62 * exp(-(dx * dx * 0.9 + dz * dz * 1.1));
+
+    float valleyX = -0.35 + 0.48 * sin(z * 1.15);
+    float vDist = x - valleyX;
+    float valleyMask = smoothstep(-0.2, 1.5, z);
+    h -= 0.24 * exp(-vDist * vDist * 2.4) * valleyMask;
+
+    float amp = 0.22 + 0.48 * clamp(h, 0.0, 1.2);
+    float r = 0.0;
+    r += 0.50 * ridgeWave(vec2(x + 0.4, z - 0.3), 2.35, 0.42);
+    r += 0.28 * ridgeWave(vec2(x - 1.1, z + 0.7), 4.60, 1.18);
+    r += 0.14 * ridgeWave(vec2(x + 2.0, z + 1.3), 8.90, 2.05);
+    r += 0.06 * ridgeWave(vec2(x - 0.6, z - 1.7), 15.5, 0.78);
+    h += (r - 0.36) * amp * 0.48;
+
+    float rad = length(p);
+    float fade = 1.0 - smoothstep(2.4, 3.9, rad);
+    return max(0.02, h * fade + 0.04);
+  }
+
+  vec3 calcNormal(vec2 p, float dist) {
+    float e = max(0.003, dist * 0.0014);
+    float hL = terrainH(p - vec2(e, 0.0));
+    float hR = terrainH(p + vec2(e, 0.0));
+    float hD = terrainH(p - vec2(0.0, e));
+    float hU = terrainH(p + vec2(0.0, e));
+    return normalize(vec3(hL - hR, 2.0 * e, hD - hU));
+  }
+
+  void main() {
+    vec2 ndc = (gl_FragCoord.xy - 0.5 * u_res) / (0.5 * u_res.y);
+    vec3 rd = normalize(ndc.x * u_cu + ndc.y * u_cv + u_focal * u_cw);
+
+    vec3 bgCol = mix(vec3(0.024, 0.036, 0.055), vec3(0.052, 0.076, 0.108), clamp(exp(-abs(rd.y) * 5.5), 0.0, 1.0));
+    vec3 col = bgCol;
+
+    float tMin = 0.05;
+    if (u_ro.y > 1.85 && rd.y < -0.001) {
+      tMin = max(tMin, (1.85 - u_ro.y) / rd.y);
+    }
+    float tMax = 12.5;
+    float tHit = -1.0;
+    float tPrev = tMin;
+
+    if (rd.y < 0.25) {
+      float tRay = tMin;
+      for (int i = 0; i < 120; i++) {
+        vec3 pos = u_ro + rd * tRay;
+        if (pos.y < -0.05 || tRay > tMax) break;
+        float h = terrainH(pos.xz);
+        float diff = pos.y - h;
+        if (diff < 0.0015) {
+          float lo = tPrev, hi = tRay;
+          for (int b = 0; b < 5; b++) {
+            float mid = 0.5 * (lo + hi);
+            vec3 mp = u_ro + rd * mid;
+            if (mp.y - terrainH(mp.xz) < 0.0) hi = mid; else lo = mid;
+          }
+          tHit = 0.5 * (lo + hi);
+          break;
+        }
+        tPrev = tRay;
+        tRay += max(0.014, diff * 0.40);
+      }
+    }
+
+    if (tHit > 0.0) {
+      vec3 pos = u_ro + rd * tHit;
+      vec3 nor = calcNormal(pos.xz, tHit);
+      float h = pos.y;
+
+      vec3 sunDir = normalize(vec3(-0.62, 0.68, 0.39));
+      vec3 rimDir = normalize(vec3(0.55, 0.38, -0.74));
+      float ndl = clamp(dot(nor, sunDir), 0.0, 1.0);
+      float rim = pow(1.0 - clamp(dot(nor, -rd), 0.0, 1.0), 3.0) * clamp(dot(nor, rimDir) * 0.5 + 0.5, 0.0, 1.0);
+
+      vec3 baseAlbedo = mix(vec3(0.032, 0.046, 0.066), vec3(0.115, 0.148, 0.186), smoothstep(0.04, 1.02, h));
+      baseAlbedo = mix(baseAlbedo, vec3(0.18, 0.22, 0.26), smoothstep(0.68, 1.12, h));
+
+      vec3 hypsoCol = mix(vec3(0.038, 0.068, 0.115), vec3(0.14, 0.34, 0.48), smoothstep(0.15, 0.65, h));
+      hypsoCol = mix(hypsoCol, vec3(0.84, 0.78, 0.68), smoothstep(0.68, 1.08, h));
+      vec3 albedo = mix(baseAlbedo, hypsoCol * 0.48, u_hypsoVis * 0.78);
+
+      vec3 terrainCol = albedo * (0.34 + 0.88 * ndl) + vec3(0.16, 0.24, 0.32) * rim * 0.42;
+
+      // Anti-aliased elevation contours (100m minor + 500m index major)
+      float minorStep = 0.0408;
+      float majorStep = minorStep * 5.0;
+
+      float hMinCoord = h / minorStep;
+      float fwMin = max(fwidth(hMinCoord), 0.008);
+      float minorLine = 1.0 - smoothstep(0.55, 1.45, abs(fract(hMinCoord - 0.5) - 0.5) / fwMin);
+
+      float hMajCoord = h / majorStep;
+      float fwMaj = max(fwidth(hMajCoord), 0.004);
+      float majorLine = 1.0 - smoothstep(0.65, 1.65, abs(fract(hMajCoord - 0.5) - 0.5) / fwMaj);
+
+      vec2 gridCoord = pos.xz * 2.0;
+      vec2 gDeriv = max(fwidth(gridCoord), vec2(0.004));
+      vec2 gDist = abs(fract(gridCoord - 0.5) - 0.5) / gDeriv;
+      float gridLine = 1.0 - smoothstep(0.55, 1.35, min(gDist.x, gDist.y));
+
+      float distFade = 1.0 - smoothstep(3.6, 9.2, tHit);
+      terrainCol += gridLine * distFade * 0.070 * vec3(0.42, 0.62, 0.78);
+      terrainCol += minorLine * distFade * mix(0.28, 0.52, smoothstep(0.15, 0.95, h)) * mix(vec3(0.36, 0.54, 0.68), vec3(0.58, 0.85, 0.98), u_hypsoVis * 0.55);
+      terrainCol += majorLine * distFade * mix(0.62, 0.96, smoothstep(0.15, 0.95, h)) * mix(vec3(0.86, 0.90, 0.94), vec3(1.00, 0.92, 0.78), smoothstep(0.62, 1.05, h));
+
+      // 1. Act 1 Lidar Search Ring sweeping out from North Ridge!
+      if (u_scanVis > 0.001) {
+        float dC = length(pos.xz - vec2(0.58, -0.34));
+        float ring = exp(-pow((dC - u_scanR) * 8.5, 2.0));
+        terrainCol += ring * u_scanVis * (0.65 + majorLine * 1.1) * vec3(0.45, 0.88, 1.0);
+      }
+
+      // 2. SOS Distress Beacon (Signal Red -> Flips to Radiant Emerald at 17.50s!)
+      if (u_beaconVis > 0.001) {
+        vec2 bPos = vec2(0.58, -0.34);
+        float dB = length(pos.xz - bPos);
+        float pulseR = fract(u_time * 1.0) * 0.68;
+        float pulseRing = exp(-pow((dB - pulseR) * 28.0, 2.0)) * (1.0 - pulseR / 0.68);
+        float coreGlow = exp(-dB * dB * 42.0);
+        float cleared = smoothstep(17.42, 17.70, u_time);
+        vec3 bCol = mix(vec3(1.0, 0.24, 0.12), vec3(0.30, 0.95, 0.68), cleared);
+        terrainCol += (coreGlow * 0.82 + pulseRing * 1.25) * u_beaconVis * bCol;
+      }
+
+      // 3. Surging Blizzard Front centered directly across Plan A (-0.34, 0.46)!
+      if (u_stormVis > 0.001 && u_stormRad > 0.02) {
+        vec2 sPos = vec2(-0.34, 0.46);
+        vec2 sp = pos.xz - sPos;
+        // Organic turbulent swirling blizzard boundary
+        float ang = atan(sp.y, sp.x);
+        float warp = 1.0 + 0.12 * sin(ang * 3.0 + u_time * 1.6) + 0.07 * cos(ang * 5.0 - u_time * 2.2);
+        float dS = length(sp * vec2(0.95, 1.08)) / (u_stormRad * warp);
+        float inside = 1.0 - smoothstep(0.86, 1.04, dS);
+        float border = exp(-pow((dS - 0.96) * 20.0, 2.0));
+        float hatch = smoothstep(0.45, 0.85, sin((sp.x * 1.1 + sp.y * 0.9) * 52.0 - u_time * 5.5));
+        vec3 warnCol = vec3(1.0, 0.28, 0.12);
+        terrainCol += (inside * (0.16 + 0.24 * hatch) + border * 1.05) * u_stormVis * warnCol;
+      }
+
+      // 4. Act 4 Rotating Summit Hoist Landing Ring!
+      if (u_lzLock > 0.001) {
+        vec2 dp = pos.xz - vec2(0.58, -0.34);
+        float dL = length(dp);
+        float ang = atan(dp.y, dp.x) + u_time * 1.05;
+        float seg = smoothstep(-0.1, 0.25, cos(ang * 4.0));
+        float rOuter = exp(-pow((dL - 0.24) * 62.0, 2.0)) * seg;
+        float rInner = exp(-pow((dL - 0.11) * 68.0, 2.0));
+        float cleared = smoothstep(17.42, 17.70, u_time);
+        vec3 lzCol = mix(vec3(0.48, 0.92, 1.0), vec3(0.32, 0.98, 0.72), cleared);
+        terrainCol += (rOuter * 1.15 + rInner * 0.95) * u_lzLock * lzCol;
+      }
+
+      // 5. Climactic Emerald Relief Shockwave radiating down the mountain at 17.50s!
+      if (u_reliefVis > 0.001) {
+        float dR = length(pos.xz - vec2(0.58, -0.34));
+        float wave = exp(-pow((dR - u_reliefR) * 7.5, 2.0));
+        terrainCol += wave * u_reliefVis * (0.95 + majorLine * 1.5) * vec3(0.30, 0.98, 0.72);
+      }
+
+      float tableFade = 1.0 - smoothstep(2.65, 3.85, length(pos.xz));
+      float fog = 1.0 - exp(-pow(tHit * 0.155, 2.1));
+      col = mix(bgCol, terrainCol, tableFade);
+      col = mix(col, bgCol, clamp(fog, 0.0, 1.0));
+    }
+
+    col = col / (col + vec3(0.68));
+    col = pow(clamp(col, 0.0, 1.0), vec3(0.92));
+    float grain = (hash12(gl_FragCoord.xy + vec2(u_time * 47.3, u_time * 29.1)) - 0.5) * 0.018;
+    col += grain;
+
+    vec2 vd = (vUv - 0.5) * vec2(1.22, 1.0);
+    float vig = dot(vd, vd);
+    col *= clamp(1.0 - vig * 0.36, 0.58, 1.02);
+
+    // Subtle crimson tactical edge flash right when PLAN A BLOCKED hits (6.50s)!
+    if (u_alertFlash > 0.001) {
+      col += vec3(0.95, 0.16, 0.08) * smoothstep(0.18, 0.72, vig) * u_alertFlash * 0.42;
+    }
+
+    fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  }`;
+
+  function compileShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      throw new Error("Shader compile error: " + gl.getShaderInfoLog(s));
+    }
+    return s;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VERT_SRC));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FRAG_SRC));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    throw new Error("Program link error: " + gl.getProgramInfoLog(prog));
+  }
+  gl.useProgram(prog);
+
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+    -1, -1,  1, -1, -1,  1,
+    -1,  1,  1, -1,  1,  1
+  ]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, "aPos");
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const U = {
+    res:        gl.getUniformLocation(prog, "u_res"),
+    time:       gl.getUniformLocation(prog, "u_time"),
+    ro:         gl.getUniformLocation(prog, "u_ro"),
+    cw:         gl.getUniformLocation(prog, "u_cw"),
+    cu:         gl.getUniformLocation(prog, "u_cu"),
+    cv:         gl.getUniformLocation(prog, "u_cv"),
+    focal:      gl.getUniformLocation(prog, "u_focal"),
+    scanR:      gl.getUniformLocation(prog, "u_scanR"),
+    scanVis:    gl.getUniformLocation(prog, "u_scanVis"),
+    beaconVis:  gl.getUniformLocation(prog, "u_beaconVis"),
+    stormRad:   gl.getUniformLocation(prog, "u_stormRad"),
+    stormVis:   gl.getUniformLocation(prog, "u_stormVis"),
+    hypsoVis:   gl.getUniformLocation(prog, "u_hypsoVis"),
+    lzLock:     gl.getUniformLocation(prog, "u_lzLock"),
+    reliefR:    gl.getUniformLocation(prog, "u_reliefR"),
+    reliefVis:  gl.getUniformLocation(prog, "u_reliefVis"),
+    alertFlash: gl.getUniformLocation(prog, "u_alertFlash")
+  };
+
+  // =========================================================================
+  // 4. CINEMATIC NARRATIVE HUD: HUMAN STAKES, PLAN A FAILURE (X), PLAN B & HOIST
+  // =========================================================================
+  const hud = document.getElementById("hud");
+  const ctx = hud.getContext("2d");
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function formatO2Clock(t) {
+    // Ticks tensely from 12:00 at t=0.00s down to 00:12 at t=17.50s, then FREEZES at 00:12!
+    const p = clamp(t / T_RESCUE, 0, 1);
+    const secs = Math.round(lerp(720, 12, p));
+    const mm = String(Math.floor(secs / 60)).padStart(2, "0");
+    const ss = String(secs % 60).padStart(2, "0");
+    return `${mm}:${ss}`;
+  }
+
+  function draw3DPin(cam, pt, label, sub, accent, alpha, pinH = 0.18, alignRight = false) {
+    if (alpha <= 0.01) return;
+    const base = project3D(cam, pt.x, pt.h, pt.z);
+    const top  = project3D(cam, pt.x, pt.h + pinH, pt.z);
+    if (!base || !top) return;
+    if (top.x < -120 || top.x > W + 120 || top.y < 110 || top.y > H + 60) return;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(base.x, base.y, 6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(base.x, base.y, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(232,242,248,0.68)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(base.x, base.y - 6);
+    ctx.lineTo(top.x, top.y);
+    ctx.stroke();
+
+    ctx.font = "700 16px 'SF Mono', 'Menlo', 'Helvetica Neue', monospace";
+    const w1 = ctx.measureText(label).width;
+    ctx.font = "600 12.5px 'SF Mono', 'Menlo', monospace";
+    const w2 = sub ? ctx.measureText(sub).width : 0;
+    const boxW = Math.max(w1, w2) + 34;
+    const boxH = sub ? 50 : 32;
+    const bx = alignRight ? top.x - boxW - 10 : top.x + 10;
+    const by = top.y - boxH * 0.5;
+
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(top.x, top.y);
+    ctx.lineTo(alignRight ? top.x - 10 : top.x + 10, top.y);
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(8,13,20,0.86)";
+    roundRect(bx, by, boxW, boxH, 4);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(220,235,245,0.22)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = accent;
+    ctx.fillRect(bx, by, 3.5, boxH);
+
+    ctx.fillStyle = "#EEF4F8";
+    ctx.font = "700 16px 'SF Mono', 'Menlo', 'Helvetica Neue', monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, bx + 14, sub ? by + 17 : by + boxH * 0.5);
+
+    if (sub) {
+      ctx.fillStyle = accent;
+      ctx.font = "600 12.5px 'SF Mono', 'Menlo', monospace";
+      ctx.fillText(sub, bx + 14, by + 36);
+    }
+    ctx.restore();
+  }
+
+  // Draw Plan A (Direct Shortcut) -> turns red & gets slammed with a bold X when BLOCKED at 6.50s!
+  function drawPlanA(cam, t, alpha) {
+    if (alpha <= 0.01) return;
+    const drawProg = easeOutCubic(clamp((t - T_ACT2) / 1.45, 0, 1));
+    const maxIdx = Math.floor(drawProg * (ROUTE_A.length - 1));
+    if (maxIdx < 1) return;
+
+    const blocked = t >= T_BLOCK;
+    const col = blocked ? "#FF4224" : "#E8F2FA";
+
+    ctx.save();
+    ctx.globalAlpha = alpha * (t >= T_ACT3 ? 0.58 : 1.0);
+
+    // Dashed direct trajectory
+    ctx.strokeStyle = col;
+    ctx.lineWidth = blocked ? 3.0 : 3.5;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    let st = false;
+    for (let i = 0; i <= maxIdx; i++) {
+      const s = ROUTE_A[i];
+      const p = project3D(cam, s.x, s.y, s.z);
+      if (!p) continue;
+      if (!st) { ctx.moveTo(p.x, p.y); st = true; }
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Bold Crimson "✕ PLAN A BLOCKED" right on the collision point inside the blizzard!
+    if (blocked) {
+      const mid = sampleFrom(ROUTE_A, 0.50);
+      const mp = project3D(cam, mid.x, mid.y + 0.03, mid.z);
+      if (mp) {
+        const pop = easeOutCubic(clamp((t - T_BLOCK) / 0.25, 0, 1));
+        const r = lerp(34, 22, pop);
+
+        ctx.globalAlpha = alpha * (t >= T_ACT3 ? 0.85 : 1.0);
+        // Dark circular backing
+        ctx.fillStyle = "rgba(18,6,8,0.88)";
+        ctx.beginPath();
+        ctx.arc(mp.x, mp.y, r + 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#FF4224";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Crisp bold X mark
+        ctx.strokeStyle = "#FF4224";
+        ctx.lineWidth = 4.5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(mp.x - r * 0.52, mp.y - r * 0.52);
+        ctx.lineTo(mp.x + r * 0.52, mp.y + r * 0.52);
+        ctx.moveTo(mp.x + r * 0.52, mp.y - r * 0.52);
+        ctx.lineTo(mp.x - r * 0.52, mp.y + r * 0.52);
+        ctx.stroke();
+
+        // Unmistakable single clean callout badge next to the X (replaces separate storm pin after 6.50s!)
+        const tag = t >= T_ACT5 ? "PLAN A · BLOCKED" : "PLAN A BLOCKED · BLIZZARD 90 KM/H";
+        ctx.font = "800 14px 'SF Mono', 'Menlo', monospace";
+        const tw = ctx.measureText(tag).width + 26;
+        const tx = mp.x - tw * 0.5;
+        const ty = mp.y + r + 16;
+        ctx.fillStyle = "rgba(26,7,8,0.92)";
+        roundRect(tx, ty, tw, 30, 4);
+        ctx.fill();
+        ctx.strokeStyle = "#FF4224";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = "#FFD6CC";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(tag, mp.x, ty + 15);
+      }
+    } else if (drawProg > 0.45) {
+      // Brief hopeful label BEFORE blizzard strikes (4.6 - 6.4s)
+      const mid = sampleFrom(ROUTE_A, 0.48);
+      const mp = project3D(cam, mid.x, mid.y + 0.05, mid.z);
+      if (mp) {
+        ctx.fillStyle = "rgba(8,13,20,0.85)";
+        roundRect(mp.x - 102, mp.y - 42, 204, 28, 4);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(232,242,250,0.55)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = "#EEF6FC";
+        ctx.font = "700 13px 'SF Mono', 'Menlo', monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("PLAN A · DIRECT (4 MIN)", mp.x, mp.y - 28);
+      }
+    }
+    ctx.restore();
+  }
+
+  // Draw Plan B (Daring East Canyon Detour) + RESCUE-01 Helicopter + Summit Hoist Tether!
+  function drawPlanB(cam, t, prog, heliU, alpha) {
+    if (prog <= 0.002 || alpha <= 0.01) return;
+    const maxIdx = Math.floor(prog * (ROUTE_B.length - 1));
+    if (maxIdx < 1) return;
+
+    const rescued = t >= T_RESCUE;
+    const coreGlow = rescued ? "rgba(76,232,168,0.24)" : "rgba(108,229,255,0.22)";
+    const midGlow  = rescued ? "rgba(76,232,168,0.72)" : "rgba(108,229,255,0.68)";
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // Altitude drop-curtains showing terrain hug
+    ctx.strokeStyle = rescued ? "rgba(76,232,168,0.18)" : "rgba(108,229,255,0.18)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= maxIdx; i += 6) {
+      const s = ROUTE_B[i];
+      const pTop = project3D(cam, s.x, s.y, s.z);
+      const pGnd = project3D(cam, s.x, s.gh, s.z);
+      if (pTop && pGnd) {
+        ctx.beginPath();
+        ctx.moveTo(pTop.x, pTop.y);
+        ctx.lineTo(pGnd.x, pGnd.y);
+        ctx.stroke();
+      }
+    }
+
+    // Ground dashed trace
+    ctx.strokeStyle = rescued ? "rgba(76,232,168,0.38)" : "rgba(108,229,255,0.38)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 8]);
+    ctx.beginPath();
+    let st = false;
+    for (let i = 0; i <= maxIdx; i++) {
+      const s = ROUTE_B[i];
+      const p = project3D(cam, s.x, s.gh + 0.008, s.z);
+      if (!p) continue;
+      if (!st) { ctx.moveTo(p.x, p.y); st = true; }
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const drawSpline = (color, lw) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      let s0 = false;
+      for (let i = 0; i <= maxIdx; i++) {
+        const s = ROUTE_B[i];
+        const p = project3D(cam, s.x, s.y, s.z);
+        if (!p) continue;
+        if (!s0) { ctx.moveTo(p.x, p.y); s0 = true; }
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+    };
+    drawSpline(coreGlow, 13);
+    drawSpline(midGlow, 5);
+    drawSpline("#F4FCFF", 2.2);
+
+    // RESCUE-01 Craft + Dramatic Summit Hoist Cable (15.20 - 17.50s)!
+    if (heliU >= 0 && heliU <= 1.0) {
+      const hs = sampleFrom(ROUTE_B, heliU);
+      const hoverBoost = smoothstep(0.92, 1.0, heliU) * 0.07;
+      const hp = project3D(cam, hs.x, hs.y + hoverBoost, hs.z);
+      const gp = project3D(cam, hs.x, hs.gh, hs.z);
+
+      if (hp) {
+        // Hoist winch line dropping down during summit hover!
+        if (gp) {
+          const hoisting = t >= 15.10 && t < T_RESCUE;
+          ctx.strokeStyle = hoisting ? "#6CE5FF" : (rescued ? "#4CE8A8" : "rgba(108,229,255,0.60)");
+          ctx.lineWidth = hoisting ? 2.5 : 1.5;
+          ctx.beginPath();
+          ctx.moveTo(hp.x, hp.y);
+          ctx.lineTo(gp.x, gp.y);
+          ctx.stroke();
+
+          if (hoisting) {
+            // Animated rescue basket descending/ascending the tether!
+            const winchP = (t - 15.10) / (T_RESCUE - 15.10);
+            const basketFrac = winchP < 0.45 ? (winchP / 0.45) : (1.0 - (winchP - 0.45) / 0.55);
+            const wx = lerp(hp.x, gp.x, basketFrac);
+            const wy = lerp(hp.y, gp.y, basketFrac);
+            ctx.fillStyle = "#FF8C42";
+            ctx.beginPath();
+            ctx.arc(wx, wy, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#FFFFFF";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+        }
+
+        const ringCol = rescued ? "#4CE8A8" : "#6CE5FF";
+        ctx.strokeStyle = ringCol;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(hp.x, hp.y, 15, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = "#FFFFFF";
+        ctx.beginPath();
+        ctx.moveTo(hp.x, hp.y - 7);
+        ctx.lineTo(hp.x + 7, hp.y);
+        ctx.lineTo(hp.x, hp.y + 7);
+        ctx.lineTo(hp.x - 7, hp.y);
+        ctx.closePath();
+        ctx.fill();
+
+        // Hide separate craft pill once rescued (summit pin cleanly displays 2 / 2 RESCUED · SAFE ON BOARD!)
+        if (!rescued) {
+          const craftTag = t >= 15.10 ? "RESCUE-01 · HOISTING" : "RESCUE-01";
+          ctx.font = "700 13px 'SF Mono', 'Menlo', monospace";
+          const cw = ctx.measureText(craftTag).width + 22;
+          ctx.fillStyle = "rgba(8,13,20,0.88)";
+          roundRect(hp.x + 18, hp.y - 14, cw, 28, 4);
+          ctx.fill();
+          ctx.strokeStyle = ringCol;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.fillStyle = ringCol;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillText(craftTag, hp.x + 29, hp.y);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  // Bottom Elevation Cross-Section showing OVERHEAD STORM CEILING vs LOW-FLYING PLAN B!
+  function drawElevationProfile(prog, heliU, alpha) {
+    if (alpha <= 0.01) return;
+    const px = 84, py = H - 144, pw = 680, ph = 94;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    ctx.fillStyle = "rgba(7,11,17,0.86)";
+    roundRect(px, py, pw, ph, 6);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(210,228,242,0.18)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(210,228,242,0.68)";
+    ctx.font = "600 11.5px 'SF Mono', 'Menlo', monospace";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`PLAN B PROFILE  ·  FLYING BELOW STORM CEILING  (${PT_BASE.m.toLocaleString()}M → ${PT_BEACON.m.toLocaleString()}M)`, px + 16, py + 17);
+
+    const gx = px + 18, gy = py + 32, gw = pw - 36, gh = ph - 44;
+    const minH = 0.05, maxH = 1.48;
+
+    // Crimson Blizzard Storm Cloud Ceiling band hovering across the upper-left/middle!
+    const stormY = gy + gh * 0.28;
+    const sGrad = ctx.createLinearGradient(0, gy, 0, stormY + 12);
+    sGrad.addColorStop(0, "rgba(255,66,36,0.34)");
+    sGrad.addColorStop(1, "rgba(255,66,36,0.02)");
+    ctx.fillStyle = sGrad;
+    ctx.fillRect(gx, gy, gw * 0.72, stormY - gy + 10);
+
+    ctx.strokeStyle = "rgba(255,77,36,0.65)";
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(gx, stormY);
+    ctx.lineTo(gx + gw * 0.72, stormY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = "#FF6E54";
+    ctx.font = "700 10px 'SF Mono', monospace";
+    ctx.fillText("STORM CEILING · 90 KM/H", gx + 8, gy + 10);
+
+    // Terrain cross-section silhouette under Plan B
+    ctx.beginPath();
+    ctx.moveTo(gx, gy + gh);
+    for (let i = 0; i < ROUTE_B.length; i++) {
+      const u = i / (ROUTE_B.length - 1);
+      const s = ROUTE_B[i];
+      ctx.lineTo(gx + u * gw, gy + gh - clamp((s.gh - minH) / (maxH - minH), 0, 1) * gh);
+    }
+    ctx.lineTo(gx + gw, gy + gh);
+    ctx.closePath();
+    const grad = ctx.createLinearGradient(0, gy, 0, gy + gh);
+    grad.addColorStop(0, "rgba(130,175,205,0.30)");
+    grad.addColorStop(1, "rgba(20,32,45,0.06)");
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Glowing Plan B flight path staying underneath the storm ceiling!
+    const maxI = Math.floor(clamp(prog, 0, 1) * (ROUTE_B.length - 1));
+    if (maxI >= 1) {
+      ctx.strokeStyle = "#6CE5FF";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (let i = 0; i <= maxI; i++) {
+        const u = i / (ROUTE_B.length - 1);
+        const s = ROUTE_B[i];
+        const x = gx + u * gw;
+        const y = gy + gh - clamp((s.y - minH) / (maxH - minH), 0, 1) * gh;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    const cu = clamp(heliU, 0, 1);
+    const cs = sampleFrom(ROUTE_B, cu);
+    const cx = gx + cu * gw;
+    const cy = gy + gh - clamp((cs.y - minH) / (maxH - minH), 0, 1) * gh;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#6CE5FF";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function renderHUD(t, cam) {
+    ctx.clearRect(0, 0, W, H);
+
+    // Subtle cinema corner brackets
+    ctx.save();
+    ctx.strokeStyle = "rgba(220,235,245,0.22)";
+    ctx.lineWidth = 1.5;
+    const m = 42, len = 22;
+    for (const [cx, cy, dx, dy] of [[m, m, 1, 1], [W - m, m, -1, 1], [m, H - m, 1, -1], [W - m, H - m, -1, -1]]) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + dy * len);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx + dx * len, cy);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    const bM = PT_BEACON.m.toLocaleString() + "M";
+    const rescued = t >= T_RESCUE;
+    const blocked = t >= T_BLOCK;
+
+    // Narrative Chapter Header — Clear Human Drama, Zero Cold Jargon!
+    let kicker, title, accent, chapterP;
+    if (t < T_ACT2) {
+      kicker = "01 / DISTRESS CALL  ·  -18°C";
+      title  = `2 CLIMBERS STRANDED AT ${bM}`;
+      accent = "#FF4224";
+      chapterP = clamp(t / 0.45, 0, 1);
+    } else if (t < T_ACT3) {
+      kicker = blocked ? "02 / DIRECT ROUTE FAILED" : "02 / ATTEMPTING DIRECT RESCUE";
+      title  = blocked ? "BLIZZARD BLOCKS PLAN A — ZERO VISIBILITY" : "PLAN A · DIRECT APPROACH (4 MIN)";
+      accent = blocked ? "#FF4224" : "#E8F2FA";
+      chapterP = clamp((t - (blocked ? T_BLOCK : T_ACT2)) / 0.30, 0, 1);
+    } else if (t < T_ACT4) {
+      kicker = "03 / PLAN B · EAST CANYON DETOUR";
+      title  = "ONLY ONE WAY IN — FLY BELOW THE STORM";
+      accent = "#6CE5FF";
+      chapterP = clamp((t - T_ACT3) / 0.40, 0, 1);
+    } else if (t < T_ACT5) {
+      kicker = rescued ? "04 / EXTRACTION SUCCESSFUL" : "04 / SUMMIT HOIST · FINAL SECONDS";
+      title  = rescued ? "2 / 2 CLIMBERS RESCUED — SAFE ON BOARD" : `HOVERING AT ${bM} — HOIST DEPLOYED`;
+      accent = rescued ? "#4CE8A8" : "#6CE5FF";
+      chapterP = clamp((t - (rescued ? T_RESCUE : T_ACT4)) / 0.35, 0, 1);
+    } else {
+      kicker = "";
+      title  = "";
+      accent = "#4CE8A8";
+      chapterP = 1;
+    }
+
+    // Draw Plan A (4.00s onward — remains as dim crossed-out contrast in Acts 3 & 5!)
+    const planAAlpha = smoothstep(T_ACT2, T_ACT2 + 0.25, t) * (1.0 - smoothstep(T_ACT4 - 0.1, T_ACT4 + 0.1, t))
+                     + smoothstep(T_ACT5 + 0.3, T_ACT5 + 0.8, t) * 0.85;
+    drawPlanA(cam, t, planAAlpha);
+
+    // Draw Plan B (8.00s onward — RESCUE-01 lifts off at 8.4s, arrives at summit hover by 15.1s!)
+    const planBProg = easeInOutCubic(clamp((t - T_ACT3) / 4.2, 0, 1));
+    const heliU = t < 8.4 ? -1 : easeInOutCubic(clamp((t - 8.4) / (15.10 - 8.4), 0, 1));
+    const planBAlpha = smoothstep(T_ACT3 - 0.05, T_ACT3 + 0.25, t);
+    drawPlanB(cam, t, planBProg, heliU, planBAlpha);
+
+    // 3D-Projected Story Pins (strictly zero overlap, zero edge clipping!)
+    const baseA   = smoothstep(T_ACT2, T_ACT2 + 0.4, t) * (1.0 - smoothstep(9.8, 10.4, t))
+                  + smoothstep(T_ACT5 + 0.4, T_ACT5 + 1.0, t) * 0.92;
+    const stormA  = smoothstep(5.3, 5.7, t) * (1.0 - smoothstep(T_BLOCK - 0.12, T_BLOCK + 0.05, t));
+    const saddleA = smoothstep(10.0, 10.6, t) * (1.0 - smoothstep(T_ACT4 - 0.1, T_ACT4 + 0.1, t));
+    const beaconA = smoothstep(0.35, 0.85, t);
+
+    draw3DPin(cam, PT_BASE,   "BASE CAMP",   `${PT_BASE.m.toLocaleString()}M · LAUNCH`, "#6CE5FF", baseA, 0.17, true);
+    draw3DPin(cam, PT_STORM,  "BLIZZARD FRONT", "90 KM/H · IMPASSABLE", "#FF4224", stormA, 0.17, true);
+    draw3DPin(cam, PT_SADDLE, "EAST CANYON", "PLAN B · CLEAR CORRIDOR", "#6CE5FF", saddleA, 0.17, false);
+
+    const bLabel = rescued ? "2 / 2 RESCUED" : "SOS · 2 CLIMBERS";
+    const bSub   = rescued ? `${bM} · SAFE ON BOARD` : `${bM} · -18°C · STRANDED`;
+    const bCol   = rescued ? "#4CE8A8" : "#FF4224";
+    draw3DPin(cam, PT_BEACON, bLabel, bSub, bCol, beaconA, 0.17, false);
+
+    // Top-Left Narrative Headline (Acts 1 - 4)
+    if (title) {
+      ctx.save();
+      ctx.globalAlpha = easeOutCubic(chapterP);
+      const x0 = 84, y0 = 78;
+      ctx.fillStyle = accent;
+      ctx.fillRect(x0, y0 - 8, 4.5, 52);
+
+      ctx.font = "700 14px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = accent;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(kicker, x0 + 18, y0 + 2);
+
+      ctx.font = "800 32px 'Helvetica Neue', 'SF Pro Display', sans-serif";
+      ctx.fillStyle = "#F4F8FC";
+      ctx.fillText(title, x0 + 18, y0 + 32);
+      ctx.restore();
+    }
+
+    // Top-Right Ticking Human-Stakes Oxygen Countdown (Freezes in Emerald at 00:12!)
+    ctx.save();
+    const clk = formatO2Clock(t);
+    const urgent = !rescued && t >= 12.0;
+    const clkCol = rescued ? "#4CE8A8" : (urgent ? "#FF4224" : "#FFB03A");
+    const boxW = 248, boxH = 58;
+    const bx = W - 84 - boxW, by = 68;
+
+    ctx.fillStyle = "rgba(8,13,20,0.86)";
+    roundRect(bx, by, boxW, boxH, 5);
+    ctx.fill();
+    ctx.strokeStyle = clkCol;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Breathing live dot
+    const pulse = rescued ? 1.0 : (0.55 + 0.45 * Math.sin(t * Math.PI * (urgent ? 6.0 : 4.0)));
+    ctx.fillStyle = clkCol;
+    ctx.globalAlpha = pulse;
+    ctx.beginPath();
+    ctx.arc(bx + 18, by + 20, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1.0;
+
+    ctx.font = "700 11.5px 'SF Mono', 'Menlo', monospace";
+    ctx.fillStyle = "rgba(220,234,245,0.72)";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(rescued ? "O₂ REMAINING · SAVED" : "O₂ REMAINING", bx + 31, by + 20);
+
+    ctx.font = "800 26px 'SF Mono', 'Menlo', monospace";
+    ctx.fillStyle = clkCol;
+    ctx.fillText(rescued ? `${clk} TO SPARE` : `${clk} MIN`, bx + 16, by + 44);
+    ctx.restore();
+
+    // Bottom Live Elevation Profile (Act 3 & early Act 4 — shows Storm Ceiling vs Plan B!)
+    const profA = smoothstep(T_ACT3 + 0.2, T_ACT3 + 0.6, t) * (1.0 - smoothstep(T_ACT5 - 0.5, T_ACT5 + 0.1, t));
+    drawElevationProfile(planBProg, Math.max(0, heliU), profA);
+
+    // Act 5 (19.50 - 23.00s): Emotional Cinema Closing Title — THE LONG WAY HOME.
+    if (t >= T_ACT5) {
+      const p = easeOutCubic(clamp((t - T_ACT5) / 0.90, 0, 1));
+      ctx.save();
+      ctx.globalAlpha = p;
+
+      const sc = ctx.createLinearGradient(0, H - 310, 0, H);
+      sc.addColorStop(0, "rgba(6,9,14,0)");
+      sc.addColorStop(1, "rgba(6,9,14,0.88)");
+      ctx.fillStyle = sc;
+      ctx.fillRect(0, H - 310, W, 310);
+
+      const ly = H - 150 + lerp(24, 0, p);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      ctx.font = "700 15px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = "#4CE8A8";
+      ctx.fillText("NORTH RIDGE RESCUE  ·  PLAN B EAST CANYON", W * 0.5, ly - 48);
+
+      ctx.font = "800 72px 'Helvetica Neue', 'SF Pro Display', sans-serif";
+      ctx.fillStyle = "#F4F8FC";
+      ctx.fillText("THE LONG WAY HOME.", W * 0.5, ly + 6);
+
+      ctx.font = "600 16px 'SF Mono', 'Menlo', monospace";
+      ctx.fillStyle = "rgba(220,235,245,0.72)";
+      ctx.fillText(`2 CLIMBERS SAVED   ·   ${bM}   ·   00:12 OF O₂ TO SPARE`, W * 0.5, ly + 56);
+      ctx.restore();
+    }
+  }
+
+  function renderFrame(frameIdx) {
+    const t = clamp(frameIdx / FPS, 0, TOTAL_FRAMES / FPS);
+    const cam = getCamera(t);
+
+    const scanPhase = (t % 2.0) / 2.0;
+    const scanR = lerp(0.08, 2.40, easeOutCubic(scanPhase));
+    const scanVis = (1.0 - smoothstep(T_ACT2 - 0.2, T_ACT2, t)) * (1.0 - smoothstep(0.80, 1.0, scanPhase));
+    const beaconVis = smoothstep(0.15, 0.60, t);
+
+    // Blizzard swells aggressively across Plan A between 5.10s and 6.45s!
+    const stormGrow = easeOutCubic(clamp((t - 5.05) / 1.35, 0, 1));
+    const stormRad = lerp(0.05, 0.56, stormGrow);
+    const stormVis = smoothstep(5.05, 5.45, t) * (1.0 - smoothstep(14.0, 14.3, t))
+                   + smoothstep(T_ACT5 + 0.2, T_ACT5 + 0.8, t) * 0.55;
+
+    const hypsoVis = smoothstep(T_ACT4, T_ACT4 + 0.9, t) * (1.0 - smoothstep(T_ACT5, T_ACT5 + 0.8, t));
+    const lzLock   = smoothstep(T_ACT4, T_ACT4 + 0.5, t) * (1.0 - smoothstep(T_ACT5, T_ACT5 + 0.5, t));
+
+    // Climactic Emerald Relief Shockwave radiating down the mountain at 17.50s!
+    const relP = clamp((t - T_RESCUE) / 1.85, 0, 1);
+    const reliefR = lerp(0.05, 2.85, easeOutCubic(relP));
+    const reliefVis = (t >= T_RESCUE && t < T_ACT5 + 0.5) ? (1.0 - smoothstep(0.65, 1.0, relP)) : 0.0;
+
+    // Brief crimson edge alert flash right when PLAN A BLOCKED hits at 6.50s!
+    const alertFlash = (t >= T_BLOCK && t < T_BLOCK + 0.65) ? Math.exp(-(t - T_BLOCK) * 5.5) : 0.0;
+
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(prog);
+    gl.uniform2f(U.res, W, H);
+    gl.uniform1f(U.time, t);
+    gl.uniform3fv(U.ro, cam.ro);
+    gl.uniform3fv(U.cw, cam.cw);
+    gl.uniform3fv(U.cu, cam.cu);
+    gl.uniform3fv(U.cv, cam.cv);
+    gl.uniform1f(U.focal, cam.focal);
+    gl.uniform1f(U.scanR, scanR);
+    gl.uniform1f(U.scanVis, scanVis);
+    gl.uniform1f(U.beaconVis, beaconVis);
+    gl.uniform1f(U.stormRad, stormRad);
+    gl.uniform1f(U.stormVis, stormVis);
+    gl.uniform1f(U.hypsoVis, hypsoVis);
+    gl.uniform1f(U.lzLock, lzLock);
+    gl.uniform1f(U.reliefR, reliefR);
+    gl.uniform1f(U.reliefVis, reliefVis);
+    gl.uniform1f(U.alertFlash, alertFlash);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+    renderHUD(t, cam);
+  }
+
+  window.setFrame = function(frameIdx) {
+    renderFrame(frameIdx);
+  };
+
+  const params = new URLSearchParams(location.search);
+  if (!params.get("capture")) {
+    let f = 0;
+    function loop() {
+      renderFrame(f % TOTAL_FRAMES);
+      f++;
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  } else {
+    renderFrame(0);
+  }
+})();
+</script>
+</body>
+</html>

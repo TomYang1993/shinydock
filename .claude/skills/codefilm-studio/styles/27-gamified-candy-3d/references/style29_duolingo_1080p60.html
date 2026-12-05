@@ -1,0 +1,1394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Style 29 — Duolingo Rive 3D Candy-Button & Multi-Subject Gamified Launch Film</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #58CC02; }
+  canvas { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; display: block; }
+</style>
+</head>
+<body>
+<canvas id="glCanvas" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  'use strict';
+  const W = 1920, H = 1080, FPS = 60;
+  const TOTAL_FRAMES = 2540; // 42.3333s — 22.49 bars @ 127.5 BPM
+  const BPM = 127.5;
+  const BEAT = 60.0 / BPM;   // 0.470588s
+  const BAR  = 4.0 * BEAT;   // 1.882353s
+
+  // Official Duolingo Brand Design System Palette
+  const C = {
+    green:      '#58CC02', // Feather Green
+    greenLip:   '#46A302',
+    greenLite:  '#89E219', // Mask Green
+    greenBg:    '#D7FFB8',
+    blue:       '#1CB0F6', // Macaw Blue (Math)
+    blueLip:    '#1899D6',
+    blueBg:     '#DDF4FF',
+    purple:     '#CE82FF', // Beetle Purple (Music)
+    purpleLip:  '#A568CC',
+    purpleBg:   '#F3E5FF',
+    gold:       '#FFC800', // Bee Gold (XP / League)
+    goldLip:    '#E5A900',
+    orange:     '#FF9600', // Fox Orange (Streak Flame)
+    orangeLip:  '#CC7700',
+    red:        '#FF4B4B', // Cardinal Red
+    redLip:     '#EA2B2B',
+    white:      '#FFFFFF',
+    polar:      '#F7F7F7',
+    swan:       '#E5E5E5',
+    hare:       '#AFAFAF',
+    eel:        '#4B4B4B',
+    ink:        '#2B2B2B',
+  };
+
+  const FONT_ROUND = '"Arial Rounded MT Bold", "Nunito", "Quicksand", "Helvetica Neue", system-ui, sans-serif';
+  const FONT_SANS  = '"Helvetica Neue", "Inter", system-ui, sans-serif';
+
+  const stage = document.createElement('canvas');
+  stage.width = W; stage.height = H;
+  const ctx = stage.getContext('2d');
+
+  // --- Math & Safe Drawing Helpers ---
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeOutCubic = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+  const easeOutExpo  = t => { const u = clamp(t, 0, 1); return u >= 1 ? 1 : 1 - Math.pow(2, -10 * u); };
+  const easeInOutCubic = t => { const u = clamp(t, 0, 1); return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; };
+  const easeOutBack = t => { const u = clamp(t, 0, 1); const c1 = 1.70, c3 = c1 + 1; return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2); };
+
+  function roundRect(c, x, y, w, h, r) {
+    w = Math.max(0, w); h = Math.max(0, h);
+    r = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  // =========================================================================
+  // SIGNATURE DUOLINGO CHUNKY 3D CANDY BUTTON (ZERO blurry drop-shadow!)
+  // True dual-layer offset: top face physically drops flush onto bottom lip!
+  // =========================================================================
+  function drawCandyBtn(c, x, y, w, h, opts = {}) {
+    const {
+      face = C.green,
+      lip = C.greenLip,
+      border = null,
+      radius = 20,
+      depth = 7,
+      press = 0, // 0..1 physical squish flush to lip!
+      label = '',
+      textColor = '#FFFFFF',
+      fontSize = 26,
+      shine = true
+    } = opts;
+    if (w < 4 || h < 4) return;
+    const dy = clamp(press, 0, 1) * depth;
+
+    c.save();
+    // Solid darker 3D base lip (authentic Duolingo zero-blur extrusion)
+    c.fillStyle = lip;
+    roundRect(c, x, y + depth, w, h, radius);
+    c.fill();
+
+    // Raised top candy face
+    c.fillStyle = face;
+    roundRect(c, x, y + dy, w, h, radius);
+    c.fill();
+
+    if (border) {
+      c.strokeStyle = border;
+      c.lineWidth = 2.5;
+      roundRect(c, x + 1, y + dy + 1, w - 2, h - 2, Math.max(0, radius - 1));
+      c.stroke();
+    }
+
+    // Subtle crisp top gloss highlight bar (playful glossy tactile feel)
+    if (shine && face !== '#FFFFFF' && face !== C.polar) {
+      c.fillStyle = 'rgba(255,255,255,0.22)';
+      roundRect(c, x + radius * 0.7, y + dy + 8, Math.max(0, w - radius * 1.4), 7, 3.5);
+      c.fill();
+    }
+
+    if (label) {
+      c.fillStyle = textColor;
+      c.font = `900 ${fontSize}px ${FONT_ROUND}`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText(label, x + w / 2, y + dy + h / 2 + 1);
+    }
+    c.restore();
+  }
+
+  // =========================================================================
+  // EXPRESSIVE DUO THE OWL (Rive-like State Machine Character with Squash & Stretch!)
+  // =========================================================================
+  function drawDuo(c, x, y, scale = 1.0, opts = {}) {
+    const {
+      mood = 'happy', // 'curious', 'happy', 'celebrate', 'wink', 'math'
+      sx = 1.0,
+      sy = 1.0,
+      rot = 0,
+      wingFlap = 0,   // radians
+      eyeLookX = 0,
+      eyeLookY = 0,
+      blink = 0,      // 0..1
+    } = opts;
+    if (scale < 0.04) return;
+
+    c.save();
+    c.translate(x, y);
+    c.rotate(rot);
+    c.scale(scale * sx, scale * sy);
+
+    // Cute grounded orange webbed feet
+    const footY = 114;
+    c.fillStyle = C.orange;
+    roundRect(c, -56, footY, 44, 22, 11); c.fill();
+    roundRect(c,  12, footY, 44, 22, 11); c.fill();
+
+    // Flapping side wings (attached cleanly to shoulders)
+    const drawWing = (side) => {
+      c.save();
+      c.translate(side * 102, 8);
+      c.rotate(side * (0.28 + wingFlap));
+      c.fillStyle = C.greenLip;
+      c.beginPath();
+      c.ellipse(side * 18, 28, 30, 58, side * 0.15, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = C.green;
+      c.beginPath();
+      c.ellipse(side * 15, 22, 26, 52, side * 0.15, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    };
+    drawWing(-1);
+    drawWing(1);
+
+    // Iconic Feather-Green Plump Owl Silhouette + Head Ear Tufts
+    c.fillStyle = C.greenLip;
+    c.beginPath();
+    c.ellipse(0, 12, 112, 116, 0, 0, Math.PI * 2);
+    c.fill();
+
+    c.fillStyle = C.green;
+    c.beginPath();
+    c.ellipse(0, 2, 112, 114, 0, 0, Math.PI * 2);
+    c.fill();
+
+    // Cute ear tufts on top corners
+    for (const side of [-1, 1]) {
+      c.beginPath();
+      c.moveTo(side * 58, -92);
+      c.quadraticCurveTo(side * 104, -124, side * 106, -64);
+      c.quadraticCurveTo(side * 84, -46, side * 56, -72);
+      c.closePath();
+      c.fill();
+    }
+
+    // Lime-green head brow mask (Signature Duo mask shape!)
+    c.fillStyle = C.greenLite;
+    c.beginPath();
+    c.ellipse(-42, -24, 48, 48, 0, 0, Math.PI * 2);
+    c.ellipse( 42, -24, 48, 48, 0, 0, Math.PI * 2);
+    c.fill();
+    c.fillRect(-42, -52, 84, 56);
+
+    // Scalloped lime belly feathers
+    c.fillStyle = C.greenLite;
+    for (let k = -1; k <= 1; k++) {
+      c.beginPath();
+      c.arc(k * 34, 62 + Math.abs(k) * 6, 17, 0, Math.PI);
+      c.fill();
+    }
+    for (let k = -0.5; k <= 0.5; k += 1) {
+      c.beginPath();
+      c.arc(k * 38, 84, 15, 0, Math.PI);
+      c.fill();
+    }
+
+    // Giant Expressive White Eyes
+    for (const side of [-1, 1]) {
+      const ex = side * 42, ey = -24;
+      c.fillStyle = '#FFFFFF';
+      c.beginPath(); c.ellipse(ex, ey, 35, 39, 0, 0, Math.PI * 2); c.fill();
+
+      const isWinkRight = (mood === 'wink' && side === 1);
+      if (isWinkRight || blink > 0.7) {
+        // Joyful curved wink eyelid
+        c.strokeStyle = C.ink;
+        c.lineWidth = 8;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.arc(ex, ey + 6, 20, Math.PI * 1.12, Math.PI * 1.88);
+        c.stroke();
+      } else if (mood === 'celebrate') {
+        // Happy inverted-U celebration eyes!
+        c.strokeStyle = C.ink;
+        c.lineWidth = 9;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.arc(ex, ey + 10, 20, Math.PI * 1.1, Math.PI * 1.9);
+        c.stroke();
+      } else {
+        // Giant glossy dark pupils + twin specular sparkle dots
+        const px = ex + eyeLookX * 9, py = ey + eyeLookY * 7;
+        c.fillStyle = C.ink;
+        c.beginPath(); c.ellipse(px, py, 19, 23, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#FFFFFF';
+        c.beginPath(); c.arc(px - 7, py - 8, 6.5, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.arc(px + 6, py + 6, 3.2, 0, Math.PI * 2); c.fill();
+      }
+    }
+
+    // Optional cute round Math Glasses for Math Subject shot!
+    if (mood === 'math') {
+      c.strokeStyle = C.ink;
+      c.lineWidth = 6;
+      c.beginPath(); c.arc(-42, -24, 42, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.arc( 42, -24, 42, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.moveTo(-2, -24); c.lineTo(2, -24); c.stroke();
+    }
+
+    // Signature Golden-Orange Rounded Diamond Beak (opens joyfully when celebrating!)
+    const beakOpen = (mood === 'celebrate' || mood === 'happy') ? 1 : 0;
+    if (beakOpen) {
+      c.fillStyle = '#D93B3B';
+      c.beginPath();
+      c.ellipse(0, 26, 15, 16, 0, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.fillStyle = C.gold;
+    c.beginPath();
+    c.moveTo(0, -2);
+    c.quadraticCurveTo(24, 14, 0, 32);
+    c.quadraticCurveTo(-24, 14, 0, -2);
+    c.closePath();
+    c.fill();
+    c.fillStyle = C.orange;
+    c.beginPath();
+    c.moveTo(0, 14);
+    c.quadraticCurveTo(20, 18, 0, 32);
+    c.quadraticCurveTo(-20, 18, 0, 14);
+    c.closePath();
+    c.fill();
+
+    c.restore();
+  }
+
+  // Crisp Geometric Streak Flame
+  function drawStreakFlame(c, cx, cy, scale = 1.0, phase = 0) {
+    c.save();
+    c.translate(cx, cy);
+    const wob = Math.sin(phase * 6) * 0.04;
+    c.scale(scale * (1 - wob), scale * (1 + wob));
+    // Outer Fox Orange Flame
+    c.fillStyle = C.orange;
+    c.beginPath();
+    c.moveTo(0, -138);
+    c.bezierCurveTo(64, -84, 96, -12, 86, 56);
+    c.bezierCurveTo(78, 114, 44, 138, 0, 138);
+    c.bezierCurveTo(-44, 138, -78, 114, -86, 56);
+    c.bezierCurveTo(-96, -12, -52, -74, -22, -44);
+    c.bezierCurveTo(-30, -88, -12, -118, 0, -138);
+    c.closePath();
+    c.fill();
+    // Inner Sunburst Gold Core
+    c.fillStyle = C.gold;
+    c.beginPath();
+    c.moveTo(0, -56);
+    c.bezierCurveTo(38, -18, 52, 30, 44, 74);
+    c.bezierCurveTo(38, 108, 22, 122, 0, 122);
+    c.bezierCurveTo(-22, 122, -38, 108, -44, 74);
+    c.bezierCurveTo(-52, 30, -34, -18, 0, -56);
+    c.closePath();
+    c.fill();
+    // Bright Warm White Heart
+    c.fillStyle = '#FFF3A8';
+    c.beginPath();
+    c.ellipse(0, 82, 20, 28, 0, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+  }
+
+  // Clean Duolingo Flat-Geometric Vector Icons (replaces system emojis for 100% pure vector unity!)
+  function drawHeart(c, cx, cy, s = 18, col = C.red) {
+    c.save();
+    c.translate(cx, cy);
+    c.fillStyle = col;
+    c.beginPath();
+    c.moveTo(0, s * 0.85);
+    c.bezierCurveTo(-s * 1.35, s * 0.1, -s * 1.25, -s * 1.05, 0, -s * 0.35);
+    c.bezierCurveTo(s * 1.25, -s * 1.05, s * 1.35, s * 0.1, 0, s * 0.85);
+    c.closePath();
+    c.fill();
+    c.restore();
+  }
+
+  function drawGem(c, cx, cy, s = 24, col = C.blue) {
+    c.save();
+    c.translate(cx, cy);
+    c.fillStyle = col;
+    c.beginPath();
+    c.moveTo(-s * 0.65, -s * 0.65); c.lineTo(s * 0.65, -s * 0.65);
+    c.lineTo(s, -s * 0.15); c.lineTo(0, s * 0.95); c.lineTo(-s, -s * 0.15);
+    c.closePath(); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.35)';
+    c.beginPath();
+    c.moveTo(-s * 0.35, -s * 0.65); c.lineTo(s * 0.35, -s * 0.65);
+    c.lineTo(0, -s * 0.15); c.closePath(); c.fill();
+    c.restore();
+  }
+
+  function drawCrown(c, cx, cy, s = 22, col = '#FFFFFF') {
+    c.save();
+    c.translate(cx, cy);
+    c.fillStyle = col;
+    c.beginPath();
+    c.moveTo(-s, s * 0.6); c.lineTo(-s * 1.05, -s * 0.45);
+    c.lineTo(-s * 0.4, s * 0.05); c.lineTo(0, -s * 0.72);
+    c.lineTo(s * 0.4, s * 0.05); c.lineTo(s * 1.05, -s * 0.45);
+    c.lineTo(s, s * 0.6); c.closePath(); c.fill();
+    c.restore();
+  }
+
+  function drawBolt(c, cx, cy, s = 22, col = C.gold) {
+    c.save(); c.translate(cx, cy); c.fillStyle = col;
+    c.beginPath();
+    c.moveTo(s * 0.15, -s); c.lineTo(-s * 0.65, s * 0.1);
+    c.lineTo(-s * 0.05, s * 0.1); c.lineTo(-s * 0.25, s);
+    c.lineTo(s * 0.65, -s * 0.12); c.lineTo(s * 0.05, -s * 0.12);
+    c.closePath(); c.fill(); c.restore();
+  }
+
+  function drawTarget(c, cx, cy, s = 22, col = C.green) {
+    c.save(); c.translate(cx, cy);
+    c.fillStyle = col; c.beginPath(); c.arc(0, 0, s, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#FFFFFF'; c.beginPath(); c.arc(0, 0, s * 0.64, 0, Math.PI * 2); c.fill();
+    c.fillStyle = col; c.beginPath(); c.arc(0, 0, s * 0.30, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
+
+  function drawClock(c, cx, cy, s = 22, col = C.blue) {
+    c.save(); c.translate(cx, cy);
+    c.strokeStyle = col; c.lineWidth = s * 0.22;
+    c.beginPath(); c.arc(0, 0, s * 0.85, 0, Math.PI * 2); c.stroke();
+    c.lineCap = 'round';
+    c.beginPath(); c.moveTo(0, -s * 0.48); c.lineTo(0, 0); c.lineTo(s * 0.36, s * 0.22); c.stroke();
+    c.restore();
+  }
+
+  function drawSpeechIcon(c, cx, cy, s = 38) {
+    c.save(); c.translate(cx, cy);
+    c.fillStyle = '#FFFFFF';
+    roundRect(c, -s, -s * 0.72, s * 2, s * 1.32, s * 0.45); c.fill();
+    c.beginPath(); c.moveTo(-s * 0.45, s * 0.55); c.lineTo(-s * 0.75, s * 0.95); c.lineTo(-s * 0.05, s * 0.55); c.closePath(); c.fill();
+    c.fillStyle = C.green;
+    [-0.45, 0, 0.45].forEach(k => { c.beginPath(); c.arc(k * s, -s * 0.06, s * 0.14, 0, Math.PI * 2); c.fill(); });
+    c.restore();
+  }
+
+  function drawChestIcon(c, cx, cy, s = 26) {
+    c.save(); c.translate(cx, cy);
+    c.fillStyle = '#FFFFFF';
+    roundRect(c, -s, -s * 0.62, s * 2, s * 1.34, 8); c.fill();
+    c.fillStyle = C.orange;
+    c.fillRect(-s, -s * 0.1, s * 2, s * 0.22);
+    c.fillStyle = C.gold;
+    roundRect(c, -s * 0.24, -s * 0.22, s * 0.48, s * 0.46, 5); c.fill();
+    c.restore();
+  }
+
+  function drawTrophyIcon(c, cx, cy, s = 24, col = C.hare) {
+    c.save(); c.translate(cx, cy); c.fillStyle = col;
+    c.beginPath(); c.arc(0, -s * 0.2, s * 0.65, 0, Math.PI); c.closePath(); c.fill();
+    c.fillRect(-s * 0.65, -s * 0.72, s * 1.3, s * 0.55);
+    c.fillRect(-s * 0.16, s * 0.38, s * 0.32, s * 0.34);
+    roundRect(c, -s * 0.52, s * 0.65, s * 1.04, s * 0.22, 5); c.fill();
+    c.restore();
+  }
+
+  function drawProgressBar(c, x, y, w, h, progress, fillCol = C.green) {
+    const p = clamp(progress, 0, 1);
+    c.save();
+    c.fillStyle = C.swan;
+    roundRect(c, x, y, w, h, h / 2);
+    c.fill();
+    const fw = Math.max(h, w * p);
+    c.fillStyle = fillCol;
+    roundRect(c, x, y, fw, h, h / 2);
+    c.fill();
+    // Glossy inner candy shine bar (signature Duolingo progress bar!)
+    c.fillStyle = 'rgba(255,255,255,0.34)';
+    roundRect(c, x + 12, y + 4, Math.max(0, fw - 24), Math.max(4, h * 0.28), 4);
+    c.fill();
+    c.restore();
+  }
+
+  function drawConfetti(c, cx, cy, t, count = 48, spread = 780) {
+    const cols = [C.green, C.gold, C.blue, C.purple, C.orange, C.red];
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2 + Math.sin(i * 1.9) * 0.3;
+      const spd = 0.55 + (i % 5) * 0.14;
+      const dist = easeOutCubic(clamp(t * spd, 0, 1)) * spread;
+      const px = cx + Math.cos(ang) * dist;
+      const py = cy + Math.sin(ang) * dist * 0.68 + t * t * 140;
+      const rot = t * (4 + (i % 4)) + i;
+      c.save();
+      c.translate(px, py);
+      c.rotate(rot);
+      c.fillStyle = cols[i % cols.length];
+      if (i % 3 === 0) {
+        c.beginPath(); c.arc(0, 0, 9, 0, Math.PI * 2); c.fill();
+      } else {
+        roundRect(c, -12, -5, 24, 10, 4); c.fill();
+      }
+      c.restore();
+    }
+  }
+
+  // =========================================================================
+  // 13 DUOLINGO-NATIVE SHOTS (42.33s · 22.5 BARS @ 127.5 BPM — ZERO STROBE!)
+  // Uses Button-Expansion Wipes, Subject Graphic Match-Cuts & Palette Ripples
+  // =========================================================================
+  const SHOTS = [
+    { id: 1,  t0: 0.0,       t1: BAR * 1.5  }, // 0.00 - 2.82s  Duo Eye-Zoom Hook & Welcome Bounce
+    { id: 2,  t0: BAR * 1.5, t1: BAR * 3.5  }, // 2.82 - 6.59s  Language Lesson (3D Word-Bank Tiles + CHECK)
+    { id: 3,  t0: BAR * 3.5, t1: BAR * 4.5  }, // 6.59 - 8.47s  Correct Banner + Blue Button-Expansion Wipe
+    { id: 4,  t0: BAR * 4.5, t1: BAR * 6.5  }, // 8.47 - 12.24s Duolingo Math (Macaw Blue Fraction Dial)
+    { id: 5,  t0: BAR * 6.5, t1: BAR * 7.5  }, // 12.24 - 14.12s Graphic Match-Cut: Math -> Music Purple Ripple
+    { id: 6,  t0: BAR * 7.5, t1: BAR * 10.0 }, // 14.12 - 18.82s Duolingo Music (3D Interactive Piano Keys)
+    { id: 7,  t0: BAR * 10.0,t1: BAR * 12.0 }, // 18.82 - 22.59s Winding 3D Stepping-Stone Learning Path
+    { id: 8,  t0: BAR * 12.0,t1: BAR * 14.0 }, // 22.59 - 26.35s Rive State Machine 5x Combo + XP Surge
+    { id: 9,  t0: BAR * 14.0,t1: BAR * 16.0 }, // 26.35 - 30.12s 365-Day Streak Flame Ignition
+    { id: 10, t0: BAR * 16.0,t1: BAR * 18.0 }, // 30.12 - 33.88s Diamond League #1 Leaderboard Climb
+    { id: 11, t0: BAR * 18.0,t1: BAR * 19.5 }, // 33.88 - 36.71s Lesson Complete Confetti & 3 Stat Cards
+    { id: 12, t0: BAR * 19.5,t1: BAR * 21.0 }, // 36.71 - 39.53s All-In-One Subject Orbit (Lang/Math/Music)
+    { id: 13, t0: BAR * 21.0,t1: BAR * 22.5 }, // 39.53 - 42.33s Stark White Official Duolingo End Card
+  ];
+
+  function render2D(frameIdx) {
+    const f = clamp(frameIdx, 0, TOTAL_FRAMES - 1);
+    const t = f / FPS;
+    const beatPos = t / BEAT;
+    const beatFrac = beatPos % 1;
+    const beatKick = Math.pow(1 - beatFrac, 3.0);
+
+    // Strict per-frame context reset
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1.0;
+
+    let shot = SHOTS[SHOTS.length - 1];
+    for (const s of SHOTS) {
+      if (t >= s.t0 && t < s.t1) { shot = s; break; }
+    }
+    const lt = t - shot.t0;
+    const sd = shot.t1 - shot.t0;
+    const u = clamp(lt / sd, 0, 1);
+
+    // -----------------------------------------------------------------------
+    // SHOT 1: Duo Eye-Zoom Hook & Welcome Bounce (0.00 - 2.82s)
+    // -----------------------------------------------------------------------
+    if (shot.id === 1) {
+      ctx.fillStyle = C.green;
+      ctx.fillRect(0, 0, W, H);
+      // Soft radial burst ring behind Duo
+      const bgR = easeOutExpo(clamp(lt / 0.8, 0, 1)) * 560;
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.beginPath(); ctx.arc(W / 2, H * 0.44, bgR, 0, Math.PI * 2); ctx.fill();
+
+      // Pull back explosively from Duo's huge curious eyes (3.8x -> 1.38x)!
+      const zoomOut = easeOutExpo(clamp(lt / 0.85, 0, 1));
+      const duoScale = lerp(3.8, 1.38, zoomOut);
+      const sq = 1 + Math.sin(lt * 10) * 0.04 * (1 - zoomOut * 0.5) + beatKick * 0.04;
+      drawDuo(ctx, W / 2, lerp(H * 0.56, 396, zoomOut), duoScale, {
+        mood: lt > 1.1 ? 'happy' : 'curious',
+        sx: sq,
+        sy: 1 / sq,
+        wingFlap: Math.sin(t * 14) * 0.38,
+        blink: (lt > 1.75 && lt < 1.90) ? 1 : 0,
+        eyeLookX: Math.sin(lt * 4) * 0.4
+      });
+
+      const txtP = easeOutBack(clamp((lt - 0.65) / 0.55, 0, 1));
+      if (txtP > 0.01) {
+        ctx.save();
+        ctx.translate(W / 2, 742);
+        ctx.scale(txtP, txtP);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `900 104px ${FONT_ROUND}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('LEARN ANYTHING.', 0, 0);
+        ctx.fillStyle = C.greenBg;
+        ctx.font = `800 34px ${FONT_ROUND}`;
+        ctx.fillText('THE FREE, FUN, AND EFFECTIVE WAY', 0, 82);
+        ctx.restore();
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 2: Interactive Language Lesson — 3D Word-Bank Tiles + CHECK (2.82 - 6.59s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 2) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, W, H);
+
+      // Top authentic Duolingo Lesson Header: X button, Glossy XP Bar, Hearts ❤️ 5
+      ctx.strokeStyle = C.hare; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(150, 74); ctx.lineTo(174, 98);
+      ctx.moveTo(174, 74); ctx.lineTo(150, 98);
+      ctx.stroke();
+
+      const words = ['El', 'gato', 'toca', 'el', 'piano'];
+      const placedCount = clamp(Math.floor((lt - 0.25) / 0.44), 0, 5);
+      const xpVal = lerp(0.32, 0.72, placedCount / 5);
+      drawProgressBar(ctx, 224, 72, 1340, 28, xpVal, C.green);
+
+      // Hearts counter on right (clean seamless Bezier heart!)
+      drawHeart(ctx, 1640, 86, 22, C.red);
+      ctx.fillStyle = C.red;
+      ctx.font = `900 32px ${FONT_ROUND}`;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('5', 1676, 87);
+
+      // Instruction Headline
+      ctx.fillStyle = C.eel;
+      ctx.font = `900 48px ${FONT_ROUND}`;
+      ctx.textAlign = 'left';
+      ctx.fillText('Write this in Spanish', 240, 198);
+
+      // Duo + Speech Bubble prompt
+      drawDuo(ctx, 354, 344, 0.76, {
+        mood: placedCount >= 5 ? 'happy' : 'curious',
+        wingFlap: Math.sin(t * 9) * 0.16,
+        eyeLookX: 0.45
+      });
+      // Chunky white speech bubble
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(ctx, 496, 272, 680, 118, 26); ctx.fill();
+      ctx.strokeStyle = C.swan; ctx.lineWidth = 4; ctx.stroke();
+      // Audio speaker button inside bubble
+      drawCandyBtn(ctx, 526, 298, 62, 56, { face: C.blue, lip: C.blueLip, radius: 16, depth: 5, label: '♪', fontSize: 28 });
+      ctx.fillStyle = C.eel;
+      ctx.font = `800 36px ${FONT_ROUND}`;
+      ctx.textBaseline = 'middle';
+      ctx.fillText('The cat plays the piano', 614, 330);
+
+      // Answer slot lines
+      ctx.strokeStyle = C.swan; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(240, 566); ctx.lineTo(1680, 566); ctx.stroke();
+
+      // Animate 5 chunky 3D word tiles jumping from bank -> answer row with physical press!
+      const bankX = [310, 510, 740, 960, 1180];
+      const slotX = [260, 412, 600, 788, 938];
+      const widths = [128, 164, 164, 126, 184];
+
+      words.forEach((word, i) => {
+        const triggerT = 0.25 + i * 0.44;
+        const moveP = easeOutBack(clamp((lt - triggerT) / 0.34, 0, 1));
+        const press = (lt >= triggerT - 0.06 && lt < triggerT + 0.08) ? 1 : 0;
+
+        // Empty gray ghost socket in word bank once lifted
+        if (moveP > 0.05) {
+          ctx.fillStyle = C.swan;
+          roundRect(ctx, bankX[i], 658, widths[i], 76, 18); ctx.fill();
+        }
+        const wx = lerp(bankX[i], slotX[i], moveP);
+        const wy = lerp(658, 468, moveP) - Math.sin(clamp(moveP, 0, 1) * Math.PI) * 32;
+        drawCandyBtn(ctx, wx, wy, widths[i], 72, {
+          face: '#FFFFFF',
+          lip: C.swan,
+          border: C.swan,
+          radius: 18,
+          depth: 6,
+          press,
+          label: word,
+          textColor: C.eel,
+          fontSize: 30,
+          shine: false
+        });
+      });
+
+      // Bottom footer bar + Giant Green CHECK 3D Candy Button!
+      ctx.strokeStyle = C.swan; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(0, 886); ctx.lineTo(W, 886); ctx.stroke();
+      drawCandyBtn(ctx, 240, 934, 240, 78, { face: '#FFFFFF', lip: C.swan, border: C.swan, label: 'SKIP', textColor: C.hare, fontSize: 26, shine: false });
+
+      const ready = placedCount >= 5;
+      const checkPress = (lt > 3.10 && lt < 3.45) ? 1.0 : 0.0;
+      drawCandyBtn(ctx, 1340, 934, 340, 78, {
+        face: ready ? C.green : C.swan,
+        lip:  ready ? C.greenLip : '#CCCCCC',
+        press: checkPress,
+        label: 'CHECK',
+        textColor: ready ? '#FFFFFF' : C.hare,
+        fontSize: 28
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 3: Instant Dopamine Correct Banner + Blue Button-Expansion Wipe (6.59 - 8.47s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 3) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, W, H);
+      drawProgressBar(ctx, 224, 72, 1340, 28, lerp(0.72, 0.88, easeOutCubic(clamp(lt / 0.5, 0, 1))), C.green);
+
+      // Joyful celebrating Duo in center
+      const bounce = easeOutBack(clamp(lt / 0.45, 0, 1));
+      drawDuo(ctx, W / 2, 410, 1.25 * bounce, { mood: 'celebrate', wingFlap: Math.sin(t * 20) * 0.48 });
+      drawConfetti(ctx, W / 2, 380, lt * 1.15, 36, 520);
+
+      // Authentic Duolingo Green Correct Feedback Drawer sliding up from bottom!
+      const drP = easeOutExpo(clamp(lt / 0.35, 0, 1));
+      const drY = lerp(H, 760, drP);
+      ctx.fillStyle = C.greenBg;
+      ctx.fillRect(0, drY, W, H - drY);
+
+      // Crisp green checkmark badge + "Amazing! +15 XP"
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath(); ctx.arc(286, drY + 150, 48, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = C.green; ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(264, drY + 150); ctx.lineTo(280, drY + 168); ctx.lineTo(312, drY + 132);
+      ctx.stroke();
+
+      ctx.fillStyle = C.greenLip;
+      ctx.font = `900 54px ${FONT_ROUND}`;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('Amazing!  +15 XP', 364, drY + 132);
+      ctx.fillStyle = C.green;
+      ctx.font = `800 28px ${FONT_ROUND}`;
+      ctx.fillText('Perfect translation · 5x Streak Bonus', 364, drY + 186);
+
+      // SIGNATURE DUOLINGO BUTTON-EXPANSION WIPE into Macaw Blue (Math World!)
+      const wipeP = easeInOutCubic(clamp((lt - 1.18) / 0.62, 0, 1));
+      const bw = lerp(340, W * 1.35, wipeP);
+      const bh = lerp(84, H * 1.45, wipeP);
+      const bx = lerp(1340, -W * 0.17, wipeP);
+      const by = lerp(drY + 108, -H * 0.22, wipeP);
+      drawCandyBtn(ctx, bx, by, bw, bh, {
+        face: wipeP > 0.15 ? C.blue : C.green,
+        lip:  wipeP > 0.15 ? C.blueLip : C.greenLip,
+        radius: lerp(22, 0, wipeP),
+        depth: lerp(8, 0, wipeP),
+        label: wipeP < 0.25 ? 'CONTINUE' : '',
+        fontSize: 28
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 4: Subject World #2 — DUOLINGO MATH (Macaw Blue, 8.47 - 12.24s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 4) {
+      ctx.fillStyle = C.blue;
+      ctx.fillRect(0, 0, W, H);
+      // Playful floating translucent math symbols in background
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.font = `900 128px ${FONT_ROUND}`;
+      ctx.textAlign = 'center';
+      ['+', '÷', 'π', '×', '='].forEach((sym, i) => {
+        ctx.fillText(sym, 220 + i * 370, 210 + Math.sin(t * 2 + i) * 24 + (i % 2) * 580);
+      });
+      ctx.restore();
+
+      // Locked Top Brand Headline
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `900 72px ${FONT_ROUND}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('NOW WITH MATH.', W / 2, 118);
+
+      // Clean white interactive Math Lesson card
+      const cx = 240, cy = 204, cw = 1440, ch = 760;
+      ctx.fillStyle = C.blueLip;
+      roundRect(ctx, cx, cy + 12, cw, ch, 36); ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(ctx, cx, cy, cw, ch, 36); ctx.fill();
+
+      // Left: Tactile Geometric 3/4 Fraction Pie Wheel filling cleanly on-beat!
+      const px = 610, py = 576, pr = 216;
+      const fracP = easeOutCubic(clamp((lt - 0.3) / 1.4, 0, 1));
+      const slices = 4;
+      const filled = Math.min(3, Math.floor(fracP * 3.2) + 1);
+      for (let s = 0; s < slices; s++) {
+        const a0 = -Math.PI / 2 + (s / slices) * Math.PI * 2;
+        const a1 = a0 + Math.PI / 2;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.arc(px, py, pr, a0, a1);
+        ctx.closePath();
+        ctx.fillStyle = s < filled ? C.blue : C.blueBg;
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 10;
+        ctx.stroke();
+      }
+      ctx.strokeStyle = C.blueLip; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.stroke();
+      // Crisp 3/4 fraction pill directly beneath fraction wheel
+      drawCandyBtn(ctx, px - 92, py + pr + 26, 184, 58, {
+        face: C.blueBg, lip: '#B8E4FA', radius: 18, depth: 5,
+        label: `${filled}/4 = ${filled * 25}%`, textColor: C.blueLip, fontSize: 26, shine: false
+      });
+
+      // Right: Equation Tiles (`12 × 8 = 96`) + Math Glasses Duo!
+      ctx.fillStyle = C.blue;
+      ctx.font = `900 24px ${FONT_ROUND}`;
+      ctx.textAlign = 'left';
+      ctx.fillText('MENTAL MATH SPRINT', 940, 294);
+      ctx.fillStyle = C.eel;
+      ctx.font = `900 44px ${FONT_ROUND}`;
+      ctx.fillText('Solve the equation', 940, 344);
+
+      const ansPress = (lt > 2.35 && lt < 2.65) ? 1 : 0;
+      const eq = ['12', '×', '8', '=', '96'];
+      eq.forEach((tok, i) => {
+        const tp = easeOutBack(clamp((lt - (0.55 + i * 0.25)) / 0.35, 0, 1));
+        if (tp <= 0.01) return;
+        const bx = 940 + i * 116;
+        const isRes = (i === 4);
+        ctx.save();
+        ctx.translate(bx + 48, 474);
+        ctx.scale(tp, tp);
+        drawCandyBtn(ctx, -48, -48, 96, 96, {
+          face: isRes ? C.green : (i % 2 === 1 ? C.blueBg : C.blue),
+          lip:  isRes ? C.greenLip : (i % 2 === 1 ? '#B8E4FA' : C.blueLip),
+          radius: 22,
+          depth: 7,
+          press: isRes ? ansPress : 0,
+          label: tok,
+          textColor: i % 2 === 1 ? C.blue : '#FFFFFF',
+          fontSize: 42
+        });
+        ctx.restore();
+      });
+
+      drawDuo(ctx, 1420, 770, 0.96, { mood: 'math', wingFlap: Math.sin(t * 10) * 0.2, eyeLookX: -0.4 });
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 5: Graphic Match-Cut Morph (Math Fraction -> Music Note + Purple Ripple, 12.24 - 14.12s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 5) {
+      ctx.fillStyle = C.blue;
+      ctx.fillRect(0, 0, W, H);
+
+      // Palette-Theme-Ripple expanding from center into Beetle Purple!
+      const rip = easeInOutCubic(clamp((u - 0.22) / 0.62, 0, 1));
+      if (rip > 0.01) {
+        ctx.fillStyle = C.purple;
+        ctx.beginPath(); ctx.arc(W / 2, H / 2, rip * 1350, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Central morphing geometric token (Blue Circle -> Purple Eighth Note!)
+      const m = easeOutBack(clamp((u - 0.15) / 0.55, 0, 1));
+      ctx.save();
+      ctx.translate(W / 2, H / 2);
+      ctx.scale(0.85 + Math.sin(u * Math.PI) * 0.25, 0.85 + Math.sin(u * Math.PI) * 0.25);
+      // Giant white tactile coin
+      ctx.fillStyle = rip > 0.4 ? C.purpleLip : C.blueLip;
+      ctx.beginPath(); ctx.arc(0, 14, 174, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath(); ctx.arc(0, 0, 174, 0, Math.PI * 2); ctx.fill();
+
+      // Note glyph scaling cleanly in
+      ctx.fillStyle = rip > 0.35 ? C.purple : C.blue;
+      if (u < 0.38) {
+        ctx.font = `900 132px ${FONT_ROUND}`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('3/4', 0, 4);
+      } else {
+        // Bold chunky geometric beamed eighth notes
+        roundRect(ctx, -54, -92, 126, 26, 10); ctx.fill();
+        roundRect(ctx, -54, -92, 24, 142, 10); ctx.fill();
+        roundRect(ctx,  48, -92, 24, 126, 10); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(-66, 56, 36, 26, -0.25, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse( 36, 40, 36, 26, -0.25, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 6: Subject World #3 — DUOLINGO MUSIC (3D Piano Keys, 14.12 - 18.82s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 6) {
+      ctx.fillStyle = C.purple;
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `900 72px ${FONT_ROUND}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('PLAY REAL MUSIC.', W / 2, 114);
+
+      // Clean white piano lesson stage
+      const sx = 200, sy = 194, sw = 1520, sh = 780;
+      ctx.fillStyle = C.purpleLip;
+      roundRect(ctx, sx, sy + 12, sw, sh, 36); ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(ctx, sx, sy, sw, sh, 36); ctx.fill();
+
+      // Active melody key index synced to beat!
+      const seq = [3, 4, 5, 7, 5, 4, 3, 5, 7, 3]; // F G A C A G F A C F
+      const noteStep = Math.floor(lt / (BEAT * 0.90));
+      const activeKey = seq[noteStep % seq.length];
+      const keyHit = Math.pow(1 - ((lt / (BEAT * 0.90)) % 1), 2.5);
+
+      // Falling colorful rhythm note pills hitting the keyboard hitline!
+      const keyNames = ['C', 'D', 'E', 'F', 'G', 'A', 'B', 'C'];
+      const kx0 = 330, kw = 148, kgap = 12, hitY = 582;
+      ctx.save();
+      ctx.beginPath(); roundRect(ctx, sx + 20, sy + 20, sw - 40, hitY - sy - 10, 20); ctx.clip();
+      for (let k = 0; k < 12; k++) {
+        const targetK = seq[k % seq.length];
+        const tHit = k * BEAT * 0.90;
+        const dy = (tHit - lt) * 340;
+        const ny = hitY - 76 - dy;
+        if (ny > sy - 90 && ny < hitY + 40) {
+          const nx = kx0 + targetK * (kw + kgap) + 18;
+          drawCandyBtn(ctx, nx, ny, kw - 36, 62, {
+            face: targetK === activeKey ? C.gold : C.purple,
+            lip:  targetK === activeKey ? C.goldLip : C.purpleLip,
+            radius: 16,
+            depth: 6,
+            label: keyNames[targetK],
+            fontSize: 28
+          });
+        }
+      }
+      ctx.restore();
+
+      // Hitline rail
+      ctx.fillStyle = C.purpleBg;
+      ctx.fillRect(kx0 - 16, hitY - 6, 8 * (kw + kgap) + 20, 12);
+
+      // 8 Chunky Tactile 3D Piano Keys physically depressing on beat!
+      for (let i = 0; i < 8; i++) {
+        const kx = kx0 + i * (kw + kgap);
+        const isHit = (i === activeKey && keyHit > 0.25);
+        drawCandyBtn(ctx, kx, hitY + 16, kw, 326, {
+          face: isHit ? C.purpleBg : '#FFFFFF',
+          lip:  isHit ? C.purple : C.swan,
+          border: isHit ? C.purple : C.swan,
+          radius: 22,
+          depth: 12,
+          press: isHit ? keyHit : 0,
+          label: keyNames[i],
+          textColor: isHit ? C.purpleLip : C.eel,
+          fontSize: 42,
+          shine: false
+        });
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 7: Winding 3D Stepping-Stone Learning Path (18.82 - 22.59s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 7) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, W, H);
+
+      // Top Unit Banner (Signature Duolingo Green Header Card!)
+      drawCandyBtn(ctx, 260, 74, 1400, 126, { face: C.green, lip: C.greenLip, radius: 26, depth: 8 });
+      ctx.fillStyle = C.greenBg;
+      ctx.font = `800 22px ${FONT_ROUND}`;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.fillText('SECTION 2 · UNIT 14', 306, 98);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `900 42px ${FONT_ROUND}`;
+      ctx.fillText('Build daily momentum, step by step', 306, 132);
+
+      // Horizontal S-curve winding stepping-stone course path!
+      const nodes = [
+        { x: 350,  y: 590, state: 'done',   icon: '★' },
+        { x: 640,  y: 440, state: 'done',   icon: '★' },
+        { x: 960,  y: 580, state: 'active', icon: '▶' },
+        { x: 1280, y: 440, state: 'chest',  icon: '🎁' },
+        { x: 1570, y: 590, state: 'locked', icon: '🏆' },
+      ];
+
+      // Connecting dotted playful path curve
+      ctx.save();
+      ctx.strokeStyle = C.swan;
+      ctx.lineWidth = 14;
+      ctx.lineCap = 'round';
+      ctx.setLineDash([4, 28]);
+      ctx.beginPath();
+      nodes.forEach((n, i) => i === 0 ? ctx.moveTo(n.x, n.y) : ctx.lineTo(n.x, n.y));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      const hopIdx = Math.min(2, Math.floor(lt / 0.85));
+      nodes.forEach((n, i) => {
+        const pop = easeOutBack(clamp((lt - i * 0.14) / 0.45, 0, 1));
+        const r = 68 * pop;
+        if (r < 4) return;
+        const isDone = n.state === 'done';
+        const isAct  = n.state === 'active';
+        const isCh   = n.state === 'chest';
+        const face = isDone ? C.gold : isAct ? C.green : isCh ? C.orange : C.swan;
+        const lip  = isDone ? C.goldLip : isAct ? C.greenLip : isCh ? C.orangeLip : '#CFCFCF';
+
+        // Active pulsing halo ring
+        if (isAct) {
+          ctx.strokeStyle = C.green;
+          ctx.lineWidth = 8;
+          ctx.beginPath(); ctx.arc(n.x, n.y, r + 20 + beatKick * 10, 0, Math.PI * 2); ctx.stroke();
+          // Floating "START" candy badge above active node!
+          const bob = Math.sin(t * 7) * 8;
+          drawCandyBtn(ctx, n.x - 92, n.y - 168 + bob, 184, 62, {
+            face: '#FFFFFF', lip: C.swan, border: C.swan, radius: 18, depth: 5,
+            label: 'START', textColor: C.green, fontSize: 28, shine: false
+          });
+        }
+
+        // Chunky 3D circular stepping stone!
+        ctx.fillStyle = lip;
+        ctx.beginPath(); ctx.ellipse(n.x, n.y + 12, r, r * 0.88, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = face;
+        ctx.beginPath(); ctx.ellipse(n.x, n.y, r, r * 0.88, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.28)';
+        ctx.beginPath(); ctx.ellipse(n.x - r * 0.2, n.y - r * 0.25, r * 0.35, r * 0.16, -0.4, 0, Math.PI * 2); ctx.fill();
+
+        if (n.state === 'chest') {
+          drawChestIcon(ctx, n.x, n.y, 26 * pop);
+        } else if (n.state === 'locked') {
+          drawTrophyIcon(ctx, n.x, n.y, 26 * pop, C.hare);
+        } else {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `900 ${Math.round(52 * pop)}px ${FONT_ROUND}`;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(n.icon, n.x, n.y + 2);
+        }
+      });
+
+      // Duo cheering cheerfully beside the active stone!
+      drawDuo(ctx, 960, 842, 0.92, {
+        mood: 'happy',
+        wingFlap: Math.sin(t * 12) * 0.35,
+        sx: 1 + beatKick * 0.05,
+        sy: 1 - beatKick * 0.05
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 8: Rive State Machine 5x Combo Escalation + XP Surge (22.59 - 26.35s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 8) {
+      ctx.fillStyle = C.polar;
+      ctx.fillRect(0, 0, W, H);
+
+      const combo = clamp(Math.floor((lt - 0.15) / 0.56) + 1, 1, 5);
+      const comboLocal = ((lt - 0.15) % 0.56) / 0.56;
+      const sq = 1 + Math.exp(-comboLocal * 8) * 0.16;
+
+      // Top XP liquid bar surging 20% -> 100%!
+      drawProgressBar(ctx, 200, 88, 1520, 38, clamp(combo / 5, 0.1, 1), combo === 5 ? C.gold : C.green);
+
+      // Left: Duo reacting live to combo state machine!
+      drawDuo(ctx, 470, 560, 1.52, {
+        mood: combo >= 4 ? 'celebrate' : 'happy',
+        sx: sq,
+        sy: 1 / sq,
+        wingFlap: Math.sin(t * 16) * (0.25 + combo * 0.07)
+      });
+
+      // Right: Giant Dynamic Combo Counter + 5 chunky 3D answer streak pills
+      const rx = 860;
+      ctx.save();
+      ctx.translate(rx + 420, 310);
+      ctx.scale(sq, sq);
+      ctx.fillStyle = combo === 5 ? C.orange : C.green;
+      ctx.font = `900 118px ${FONT_ROUND}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(`${combo} IN A ROW!`, 0, 0);
+      ctx.restore();
+
+      const labels = ['¡Hola!', 'Gracias', 'Buenos días', 'Música', '¡Increíble!'];
+      labels.forEach((lbl, i) => {
+        const hit = i < combo;
+        const y = 440 + i * 102;
+        drawCandyBtn(ctx, rx + 70, y, 700, 78, {
+          face: hit ? C.green : '#FFFFFF',
+          lip:  hit ? C.greenLip : C.swan,
+          border: hit ? null : C.swan,
+          radius: 20,
+          depth: 7,
+          press: (i === combo - 1 && comboLocal < 0.22) ? 1 : 0,
+          label: hit ? `✓   ${lbl}   +${(i + 1) * 5} XP` : lbl,
+          textColor: hit ? '#FFFFFF' : C.hare,
+          fontSize: 30,
+          shine: hit
+        });
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 9: 365-Day Streak Flame Ignition (26.35 - 30.12s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 9) {
+      // Warm vibrant Fox-Orange & Sunburst celebration backdrop
+      const bg = ctx.createRadialGradient(W / 2, 410, 60, W / 2, 460, 1020);
+      bg.addColorStop(0, '#FFF8DC');
+      bg.addColorStop(0.55, '#FFF0B8');
+      bg.addColorStop(1, '#FFE28A');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      const flameIn = easeOutBack(clamp(lt / 0.55, 0, 1));
+      const rolled = lt > 1.75;
+      drawStreakFlame(ctx, W / 2, 318, 1.55 * flameIn * (1 + beatKick * 0.05), t);
+
+      // Giant rolled Streak Number (364 -> 365!)
+      const rollPop = rolled ? (1 + Math.exp(-(lt - 1.75) * 9) * 0.18) : 1.0;
+      ctx.save();
+      ctx.translate(W / 2, 608);
+      ctx.scale(rollPop, rollPop);
+      ctx.fillStyle = C.orange;
+      ctx.font = `900 168px ${FONT_ROUND}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(rolled ? '365' : '364', 0, 0);
+      ctx.fillStyle = C.eel;
+      ctx.font = `900 44px ${FONT_ROUND}`;
+      ctx.fillText('DAY STREAK!', 0, 106);
+      ctx.restore();
+
+      // 7-Day Weekly Streak Pill Card popping left-to-right!
+      const wx = 430, wy = 790, ww = 1060, wh = 186;
+      ctx.fillStyle = '#F0D070';
+      roundRect(ctx, wx, wy + 10, ww, wh, 30); ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(ctx, wx, wy, ww, wh, 30); ctx.fill();
+
+      const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+      days.forEach((d, i) => {
+        const dx = wx + 96 + i * 144;
+        const lit = lt > (0.38 + i * 0.22);
+        const dp = lit ? easeOutBack(clamp((lt - (0.38 + i * 0.22)) / 0.28, 0, 1)) : 1;
+        ctx.fillStyle = lit ? C.orange : C.hare;
+        ctx.font = `900 24px ${FONT_ROUND}`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(d, dx, wy + 48);
+
+        ctx.save();
+        ctx.translate(dx, wy + 118);
+        ctx.scale(dp, dp);
+        ctx.fillStyle = lit ? C.orange : C.swan;
+        ctx.beginPath(); ctx.arc(0, 0, 34, 0, Math.PI * 2); ctx.fill();
+        if (lit) {
+          ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+          ctx.beginPath(); ctx.moveTo(-12, 0); ctx.lineTo(-3, 10); ctx.lineTo(14, -10); ctx.stroke();
+        }
+        ctx.restore();
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 10: Diamond League #1 Leaderboard Climb (30.12 - 33.88s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 10) {
+      ctx.fillStyle = C.blueBg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Header Badge: Diamond League (pure geometric diamond vector!)
+      ctx.fillStyle = C.blue;
+      ctx.font = `900 58px ${FONT_ROUND}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('DIAMOND LEAGUE', W / 2 - 28, 114);
+      drawGem(ctx, W / 2 + 286, 112, 26, C.blue);
+
+      const lx = 360, ly = 186, lw = 1200, lh = 790;
+      ctx.fillStyle = '#B8E0F5';
+      roundRect(ctx, lx, ly + 12, lw, lh, 36); ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(ctx, lx, ly, lw, lh, 36); ctx.fill();
+
+      // Animate "YOU" smoothly climbing from #4 -> #1!
+      const climbP = easeInOutCubic(clamp((lt - 0.55) / 1.55, 0, 1));
+      const others = [
+        { name: 'Sofia M.',  xp: '2,310 XP', col: C.purple, baseRow: 0 },
+        { name: 'Kenji T.',  xp: '2,180 XP', col: C.orange, baseRow: 1 },
+        { name: 'Liam K.',   xp: '2,040 XP', col: C.blue,   baseRow: 2 },
+      ];
+      const rowY = (r) => ly + 66 + r * 168;
+
+      others.forEach((p, idx) => {
+        const shift = clamp(climbP * 3 - (2 - idx), 0, 1);
+        const y = rowY(p.baseRow + shift);
+        ctx.fillStyle = C.polar;
+        roundRect(ctx, lx + 48, y, lw - 96, 134, 24); ctx.fill();
+        ctx.strokeStyle = C.swan; ctx.lineWidth = 3; ctx.stroke();
+
+        const rank = Math.round(p.baseRow + 1 + shift);
+        ctx.fillStyle = C.hare;
+        ctx.font = `900 38px ${FONT_ROUND}`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(`#${rank}`, lx + 114, y + 68);
+
+        ctx.fillStyle = p.col;
+        ctx.beginPath(); ctx.arc(lx + 216, y + 68, 36, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `900 32px ${FONT_ROUND}`;
+        ctx.fillText(p.name[0], lx + 216, y + 70);
+
+        ctx.fillStyle = C.eel;
+        ctx.font = `800 34px ${FONT_ROUND}`;
+        ctx.textAlign = 'left';
+        ctx.fillText(p.name, lx + 286, y + 68);
+
+        ctx.fillStyle = C.hare;
+        ctx.font = `800 32px ${FONT_ROUND}`;
+        ctx.textAlign = 'right';
+        ctx.fillText(p.xp, lx + lw - 94, y + 68);
+      });
+
+      // Elevated Hero "YOU" Row sliding smoothly into #1 Gold Crown!
+      const youY = rowY(lerp(3, 0, climbP));
+      const lift = Math.sin(climbP * Math.PI) * 14;
+      const reachedTop = climbP > 0.92;
+      drawCandyBtn(ctx, lx + 34 - lift * 0.4, youY - lift * 0.5, lw - 68 + lift * 0.8, 140, {
+        face: reachedTop ? C.gold : C.green,
+        lip:  reachedTop ? C.goldLip : C.greenLip,
+        radius: 26,
+        depth: 9,
+        shine: true
+      });
+      if (reachedTop) {
+        drawCrown(ctx, lx + 114, youY + 70 - lift * 0.5, 24, '#FFFFFF');
+      } else {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `900 42px ${FONT_ROUND}`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('#1', lx + 114, youY + 70 - lift * 0.5);
+      }
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath(); ctx.arc(lx + 216, youY + 70 - lift * 0.5, 38, 0, Math.PI * 2); ctx.fill();
+      drawDuo(ctx, lx + 216, youY + 72 - lift * 0.5, 0.25, { mood: 'celebrate' });
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `900 38px ${FONT_ROUND}`;
+      ctx.textAlign = 'left';
+      ctx.fillText('YOU  (NEW RECORD!)', lx + 286, youY + 70 - lift * 0.5);
+
+      ctx.textAlign = 'right';
+      ctx.fillText(`${Math.round(lerp(1980, 2480, climbP)).toLocaleString()} XP`, lx + lw - 90, youY + 70 - lift * 0.5);
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 11: Lesson Complete Confetti Explosion + 3 Stat Cards (33.88 - 36.71s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 11) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, W, H);
+      drawConfetti(ctx, W / 2, 340, lt, 56, 860);
+
+      const duoPop = easeOutBack(clamp(lt / 0.45, 0, 1));
+      drawDuo(ctx, W / 2, 316, 1.32 * duoPop, {
+        mood: 'celebrate',
+        wingFlap: Math.sin(t * 22) * 0.52,
+        sx: 1 + beatKick * 0.05,
+        sy: 1 - beatKick * 0.05
+      });
+
+      ctx.fillStyle = C.gold;
+      ctx.font = `900 76px ${FONT_ROUND}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('LESSON COMPLETE!', W / 2, 558);
+
+      // 3 Chunky Official Duolingo Stat Cards with pure flat-geometric icons!
+      const stats = [
+        { lbl: 'TOTAL XP',  val: '50',   face: C.gold,  lip: C.goldLip,  kind: 'bolt'   },
+        { lbl: 'AMAZING',   val: '100%', face: C.green, lip: C.greenLip, kind: 'target' },
+        { lbl: 'COMMITTED', val: '1:42', face: C.blue,  lip: C.blueLip,  kind: 'clock'  },
+      ];
+      stats.forEach((st, i) => {
+        const sp = easeOutBack(clamp((lt - (0.35 + i * 0.22)) / 0.42, 0, 1));
+        if (sp <= 0.01) return;
+        const sx = 315 + i * 450;
+        ctx.save();
+        ctx.translate(sx + 190, 770);
+        ctx.scale(sp, sp);
+        drawCandyBtn(ctx, -190, -110, 380, 220, { face: st.face, lip: st.lip, radius: 28, depth: 10 });
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `900 24px ${FONT_ROUND}`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(st.lbl, 0, -68);
+        ctx.fillStyle = '#FFFFFF';
+        roundRect(ctx, -172, -32, 344, 126, 20); ctx.fill();
+        if (st.kind === 'bolt') drawBolt(ctx, -68, 32, 24, st.face);
+        else if (st.kind === 'target') drawTarget(ctx, -96, 32, 22, st.face);
+        else drawClock(ctx, -84, 32, 22, st.face);
+        ctx.fillStyle = st.face;
+        ctx.font = `900 54px ${FONT_ROUND}`;
+        ctx.fillText(st.val, st.kind === 'bolt' ? 22 : 34, 34);
+        ctx.restore();
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 12: All-In-One Subject Orbit (Languages · Math · Music, 36.71 - 39.53s)
+    // -----------------------------------------------------------------------
+    else if (shot.id === 12) {
+      ctx.fillStyle = C.green;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `900 68px ${FONT_ROUND}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('ONE APP. EVERY SKILL.', W / 2, 168);
+
+      const subjects = [
+        { x: 460,  title: 'LANGUAGES', sub: '40+ Courses',   face: C.greenLite, lip: C.greenLip,  icon: 'speech' },
+        { x: 960,  title: 'MATH',      sub: 'Brain Training', face: C.blue,      lip: C.blueLip,   icon: 'π'      },
+        { x: 1460, title: 'MUSIC',     sub: 'Play Real Songs',face: C.purple,    lip: C.purpleLip, icon: '♫'      },
+      ];
+      subjects.forEach((s, i) => {
+        const p = easeOutBack(clamp((lt - i * 0.24) / 0.48, 0, 1));
+        if (p <= 0.01) return;
+        const bob = Math.sin(t * 5 + i * 1.4) * 14;
+        ctx.save();
+        ctx.translate(s.x, 578 + bob);
+        ctx.scale(p, p);
+        drawCandyBtn(ctx, -200, -230, 400, 460, { face: '#FFFFFF', lip: C.greenLip, radius: 36, depth: 12, shine: false });
+        drawCandyBtn(ctx, -96, -160, 192, 192, { face: s.face, lip: s.lip, radius: 42, depth: 10, label: s.icon === 'speech' ? '' : s.icon, fontSize: 92 });
+        if (s.icon === 'speech') drawSpeechIcon(ctx, 0, -68, 44);
+        ctx.fillStyle = C.eel;
+        ctx.font = `900 40px ${FONT_ROUND}`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(s.title, 0, 108);
+        ctx.fillStyle = C.hare;
+        ctx.font = `800 24px ${FONT_ROUND}`;
+        ctx.fillText(s.sub, 0, 160);
+        ctx.restore();
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOT 13: Stark Clean White Official Duolingo End Card (39.53 - 42.33s)
+    // -----------------------------------------------------------------------
+    else {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, W, H);
+
+      const pIn = easeOutBack(clamp(lt / 0.55, 0, 1));
+      const ctaPress = (lt > 1.55 && lt < 1.82) ? 1.0 : 0.0;
+
+      // Winking happy Duo above iconic Feather Green wordmark
+      drawDuo(ctx, W / 2, 316, 1.15 * pIn, {
+        mood: (lt > 1.0 && lt < 1.45) ? 'wink' : 'happy',
+        wingFlap: Math.sin(t * 10) * 0.24
+      });
+
+      ctx.save();
+      ctx.globalAlpha = clamp(pIn, 0, 1);
+      ctx.fillStyle = C.green;
+      ctx.font = `900 156px ${FONT_ROUND}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('duolingo', W / 2, 566);
+
+      ctx.fillStyle = C.hare;
+      ctx.font = `800 32px ${FONT_ROUND}`;
+      ctx.fillText('LEARN LANGUAGES, MATH & MUSIC FOR FREE', W / 2, 672);
+
+      drawCandyBtn(ctx, W / 2 - 220, 746, 440, 96, {
+        face: C.green,
+        lip:  C.greenLip,
+        radius: 26,
+        depth: 9,
+        press: ctaPress,
+        label: 'GET STARTED',
+        fontSize: 34
+      });
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // WEBGL2 CRISP DISPLAY PASS (Zero Muddy Vignette — Pure App-Native Clarity!)
+  // =========================================================================
+  const glCanvas = document.getElementById('glCanvas');
+  const gl = glCanvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
+  const vsSrc = `#version 300 es
+    in vec2 a_pos;
+    out vec2 v_uv;
+    void main() {
+      v_uv = a_pos * 0.5 + 0.5;
+      v_uv.y = 1.0 - v_uv.y;
+      gl_Position = vec4(a_pos, 0.0, 1.0);
+    }`;
+  const fsSrc = `#version 300 es
+    precision highp float;
+    uniform sampler2D u_tex;
+    in vec2 v_uv;
+    out vec4 outColor;
+    void main() {
+      vec3 col = texture(u_tex, v_uv).rgb;
+      outColor = vec4(col, 1.0);
+    }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a_pos');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  function renderFrame(frameIdx) {
+    render2D(frameIdx);
+    gl.viewport(0, 0, W, H);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, stage);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  window.__RENDER_FRAME = renderFrame;
+  window.renderFrame = renderFrame;
+  window.setFrame = renderFrame;
+  window.__TOTAL_FRAMES = TOTAL_FRAMES;
+
+  renderFrame(0);
+
+  if (!new URLSearchParams(location.search).get('capture')) {
+    let f = 0;
+    const tick = () => {
+      renderFrame(f);
+      f = (f + 1) % TOTAL_FRAMES;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+})();
+</script>
+</body>
+</html>

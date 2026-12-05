@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Style 9 — Swiss International / Bauhaus Kinetic Poster (1080p60 · 120 BPM)</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; background: #000; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  #stage-root {
+    position: relative; width: 1920px; height: 1080px;
+    background: #F4EFE6; overflow: hidden; transform-origin: center center; flex-shrink: 0;
+  }
+  body.capture-mode { display: block; }
+  body.capture-mode #stage-root { position: fixed; top: 0; left: 0; transform: scale(1) !important; }
+  body.capture-mode #hud { display: none !important; }
+  #gl-canvas { display: block; width: 1920px; height: 1080px; }
+  #hud {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    z-index: 100; display: flex; align-items: center; gap: 12px;
+    padding: 8px 16px; border-radius: 999px;
+    background: rgba(17, 17, 17, 0.88); backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.16); color: #F4EFE6; font-size: 12px;
+  }
+  #hud button {
+    background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.20);
+    color: #fff; border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: 11px;
+  }
+  #hud input[type="range"] { width: 260px; accent-color: #E03121; }
+  #hud-readout { font-variant-numeric: tabular-nums; min-width: 118px; text-align: right; }
+</style>
+</head>
+<body>
+<div id="stage-root">
+  <canvas id="gl-canvas" width="1920" height="1080"></canvas>
+</div>
+<div id="hud">
+  <button id="btn-play">Pause</button>
+  <input id="scrubber" type="range" min="0" max="1199" value="0" step="1">
+  <span id="hud-readout">f0000 / B00</span>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const W = 1920, H = 1080;
+  const FPS = 60.0;
+  const TOTAL_FRAMES = 1200; // 20.00s = 10 Bars = 40 Beats @ exact 120.0 BPM (30 frames/beat)
+  const BEAT_S = 0.50;
+  window.TOTAL_FRAMES = TOTAL_FRAMES;
+
+  const params = new URLSearchParams(window.location.search);
+  const IS_CAPTURE = params.get('capture') === '1';
+  if (IS_CAPTURE) document.body.classList.add('capture-mode');
+
+  const stageRoot = document.getElementById('stage-root');
+  function fitStage() {
+    if (IS_CAPTURE) { stageRoot.style.transform = 'scale(1)'; return; }
+    const s = Math.min(window.innerWidth / W, window.innerHeight / H);
+    stageRoot.style.transform = 'scale(' + s.toFixed(6) + ')';
+  }
+  window.addEventListener('resize', fitStage);
+  fitStage();
+
+  // Authentic Swiss International / Bauhaus MoMA Lithograph Palette
+  const PAPER  = '#F4EFE6';
+  const INK    = '#111111';
+  const RED    = '#E03121';
+  const BLUE   = '#1446A0';
+  const YELLOW = '#F2B705';
+
+  function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function easeOutExpo(x) { const t = clamp01(x); return t >= 1 ? 1 : 1 - Math.pow(2, -10 * t); }
+  function easeOutBack(x, s) {
+    const c1 = s === undefined ? 1.55 : s;
+    const c3 = c1 + 1;
+    const t = clamp01(x) - 1;
+    return 1 + c3 * t * t * t + c1 * t * t;
+  }
+  function snapBeat(beatFloat, triggerBeat, durBeats) {
+    return easeOutExpo(clamp01((beatFloat - triggerBeat) / (durBeats || 0.36)));
+  }
+
+  const scCanvas = document.createElement('canvas');
+  scCanvas.width = W; scCanvas.height = H;
+  const ctx = scCanvas.getContext('2d');
+
+  // Helper: Crisp Swiss 6-column editorial grid lines + MoMA registration marks
+  function drawSwissGrid(lineCol, textCol, actTag, beatNum) {
+    ctx.save();
+    ctx.strokeStyle = lineCol;
+    ctx.lineWidth = 1.5;
+    const margin = 72;
+    const colW = (W - margin * 2) / 6;
+    for (let i = 0; i <= 6; i++) {
+      const x = margin + i * colW;
+      ctx.beginPath(); ctx.moveTo(x, 60); ctx.lineTo(x, H - 60); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.moveTo(margin, 60); ctx.lineTo(W - margin, 60); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(margin, H - 60); ctx.lineTo(W - margin, H - 60); ctx.stroke();
+
+    // Micro Swiss metadata header & footer
+    ctx.fillStyle = textCol;
+    ctx.font = '700 15px "Helvetica Neue", Helvetica, Arial, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText('KUNSTHALLE ZÜRICH  //  ' + actTag, margin, 36);
+    ctx.textAlign = 'right';
+    ctx.fillText('120 BPM  ·  BEAT ' + String(beatNum + 1).padStart(2, '0') + ' / 40  ·  1919–2026', W - margin, 36);
+
+    ctx.textAlign = 'left';
+    ctx.fillText('INTERNATIONAL TYPOGRAPHIC STYLE', margin, H - 34);
+    ctx.textAlign = 'right';
+    ctx.fillText('NO. 09  ·  FORM FOLLOWS BEAT', W - margin, H - 34);
+    ctx.restore();
+  }
+
+  function drawTriangle(cx, cy, r, rot, fill) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const a = -Math.PI * 0.5 + (i * Math.PI * 2) / 3;
+      const px = Math.cos(a) * r, py = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // BARS 1-2 (0.0 - 4.0s · Beats 0-7): Swiss Grid Slams + "LESS / BUT / BETTER."
+  // =========================================================================
+  function drawBars1_2(b, beatIdx, bFrac) {
+    if (b < 4.0) {
+      // Bar 1 (Beats 0-3): Warm Cotton Paper + Bauhaus Primitives Slamming onto the Grid
+      ctx.fillStyle = PAPER;
+      ctx.fillRect(0, 0, W, H);
+      drawSwissGrid('rgba(17,17,17,0.14)', 'rgba(17,17,17,0.72)', '01 GRID SYSTEM', beatIdx);
+
+      const m = 72;
+      const cw = (W - m * 2) / 6;
+
+      // Beat 0: Bold monumental "GRID" anchor top-left
+      const p0 = easeOutExpo(clamp01(b / 0.35));
+      ctx.save();
+      ctx.fillStyle = INK;
+      ctx.font = '800 188px "Helvetica Neue", Helvetica, Arial, sans-serif';
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'left';
+      ctx.fillText('SWISS', m - 6, lerp(180, 96, p0));
+      ctx.restore();
+
+      // Beat 1: Giant Vermilion Red Circle slams into Col 1-2
+      if (b >= 1.0) {
+        const p1 = easeOutBack(clamp01((b - 1.0) / 0.34), 1.35);
+        ctx.save();
+        ctx.translate(m + cw * 1.0, 620);
+        ctx.scale(p1, p1);
+        ctx.fillStyle = RED;
+        ctx.beginPath(); ctx.arc(0, 0, 235, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = PAPER;
+        ctx.font = '800 44px "Helvetica Neue", Helvetica, Arial, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('FORM', 0, 2);
+        ctx.restore();
+      }
+
+      // Beat 2: Giant Cobalt Blue Square slams into Col 3-4
+      if (b >= 2.0) {
+        const p2 = easeOutBack(clamp01((b - 2.0) / 0.34), 1.35);
+        ctx.save();
+        ctx.translate(m + cw * 3.0, 620);
+        ctx.rotate((1 - p2) * 0.25);
+        ctx.scale(p2, p2);
+        ctx.fillStyle = BLUE;
+        ctx.fillRect(-215, -215, 430, 430);
+        ctx.fillStyle = PAPER;
+        ctx.font = '800 44px "Helvetica Neue", Helvetica, Arial, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('GRID', 0, 2);
+        ctx.restore();
+      }
+
+      // Beat 3: Giant Bauhaus Yellow Triangle slams into Col 5-6
+      if (b >= 3.0) {
+        const p3 = easeOutBack(clamp01((b - 3.0) / 0.34), 1.35);
+        ctx.save();
+        ctx.translate(m + cw * 5.0, 665);
+        ctx.scale(p3, p3);
+        drawTriangle(0, 0, 265, 0, YELLOW);
+        ctx.fillStyle = INK;
+        ctx.font = '800 42px "Helvetica Neue", Helvetica, Arial, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('PLAY', 0, 48);
+        ctx.restore();
+      }
+
+      // Crisp Swiss manifesto subtitle top-right
+      ctx.fillStyle = INK;
+      ctx.font = '700 28px "Helvetica Neue", Helvetica, Arial, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('STRICT GEOMETRY.', W - m, 152);
+      ctx.fillText('PURE RHYTHM.', W - m, 192);
+    } else {
+      // Bar 2 (Beats 4-7): High-Contrast Carbon Black Inversion Punch -> "LESS / BUT / BETTER."
+      ctx.fillStyle = INK;
+      ctx.fillRect(0, 0, W, H);
+      drawSwissGrid('rgba(244,239,230,0.12)', 'rgba(244,239,230,0.68)', '02 CONTRAST', beatIdx);
+
+      const m = 72;
+      // Beat 4: "LESS" in monumental cream white
+      const p4 = snapBeat(b, 4.0, 0.32);
+      ctx.save();
+      ctx.fillStyle = PAPER;
+      ctx.font = '900 250px "Helvetica Neue", Helvetica, Arial, sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('LESS', lerp(-340, m, p4), 255);
+      ctx.restore();
+
+      // Beat 5: Vermilion Red full-width stripe + "BUT"
+      if (b >= 5.0) {
+        const p5 = snapBeat(b, 5.0, 0.30);
+        const bw = lerp(0, W - m * 2, p5);
+        ctx.fillStyle = RED;
+        ctx.fillRect(m, 392, bw, 250);
+        ctx.fillStyle = PAPER;
+        ctx.font = '900 245px "Helvetica Neue", Helvetica, Arial, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('BUT', W * 0.5, 524);
+      }
+
+      // Beat 6: "BETTER." slams in bottom row
+      if (b >= 6.0) {
+        const p6 = snapBeat(b, 6.0, 0.32);
+        ctx.fillStyle = YELLOW;
+        ctx.font = '900 250px "Helvetica Neue", Helvetica, Arial, sans-serif';
+        ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        ctx.fillText('BETTER.', lerp(W + 420, W - m, p6), 815);
+      }
+
+      // Beat 7: Giant Cobalt Blue Circle punches top-right corner on offbeat!
+      if (b >= 7.0) {
+        const p7 = easeOutBack(clamp01((b - 7.0) / 0.36), 1.4);
+        ctx.save();
+        ctx.translate(W - m - 165, 232);
+        ctx.scale(p7, p7);
+        ctx.fillStyle = BLUE;
+        ctx.beginPath(); ctx.arc(0, 0, 128, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = PAPER;
+        ctx.fillRect(-38, -38, 76, 76);
+        ctx.restore();
+      }
+    }
+  }
+
+  // =========================================================================
+  // BARS 3-4 (4.0 - 8.0s · Beats 8-15): DIA Studio Kinetic Elastic Typography Squeeze
+  // =========================================================================
+  function drawBars3_4(b, beatIdx, bFrac) {
+    ctx.fillStyle = PAPER;
+    ctx.fillRect(0, 0, W, H);
+    drawSwissGrid('rgba(17,17,17,0.12)', 'rgba(17,17,17,0.72)', '03 KINETIC TYPE', beatIdx);
+
+    const m = 72;
+    const innerW = W - m * 2;
+    const innerH = H - 150;
+    const rows = [
+      { left: 'ORDER',  right: 'CHAOS',  colL: INK,  colR: RED },
+      { left: 'SWISS',  right: 'PULSE',  colL: BLUE, colR: INK },
+      { left: 'GRID',   right: 'FORM',   colL: RED,  colR: INK },
+      { left: 'PRINT',  right: 'MOTION', colL: INK,  colR: BLUE }
+    ];
+
+    const stepIdx = beatIdx - 8; // 0..7
+    const snap = easeOutExpo(clamp01(bFrac / 0.42));
+    const rowH = innerH / 4;
+
+    for (let r = 0; r < 4; r++) {
+      const y0 = 75 + r * rowH;
+      // Alternating split ratio that slams left <-> right on every beat!
+      const prevSplit = ((stepIdx + r) % 2 === 0) ? 0.28 : 0.72;
+      const nextSplit = ((stepIdx + r + 1) % 2 === 0) ? 0.28 : 0.72;
+      const split = lerp(prevSplit, nextSplit, snap);
+
+      const leftW = innerW * split - 8;
+      const rightW = innerW * (1 - split) - 8;
+
+      // Active highlighted row cycles on every beat!
+      const isHot = (r === (stepIdx % 4));
+
+      // Left cell block
+      ctx.save();
+      ctx.fillStyle = isHot ? rows[r].colL : PAPER;
+      ctx.fillRect(m, y0 + 8, leftW, rowH - 16);
+      ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+      ctx.strokeRect(m, y0 + 8, leftW, rowH - 16);
+
+      // Elastic stretched Helvetica text filling cell width!
+      ctx.beginPath(); ctx.rect(m + 8, y0 + 8, leftW - 16, rowH - 16); ctx.clip();
+      ctx.fillStyle = isHot ? PAPER : rows[r].colL;
+      ctx.font = '900 170px "Helvetica Neue", Helvetica, Arial, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const twL = ctx.measureText(rows[r].left).width;
+      const sxL = Math.max(0.28, (leftW - 44) / Math.max(twL, 1));
+      ctx.translate(m + leftW * 0.5, y0 + rowH * 0.5 + 8);
+      ctx.scale(sxL, 1.0);
+      ctx.fillText(rows[r].left, 0, 0);
+      ctx.restore();
+
+      // Right cell block
+      const rx = m + leftW + 16;
+      ctx.save();
+      ctx.fillStyle = isHot ? YELLOW : PAPER;
+      ctx.fillRect(rx, y0 + 8, rightW, rowH - 16);
+      ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+      ctx.strokeRect(rx, y0 + 8, rightW, rowH - 16);
+
+      ctx.beginPath(); ctx.rect(rx + 8, y0 + 8, rightW - 16, rowH - 16); ctx.clip();
+      ctx.fillStyle = isHot ? INK : rows[r].colR;
+      ctx.font = '900 170px "Helvetica Neue", Helvetica, Arial, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const twR = ctx.measureText(rows[r].right).width;
+      const sxR = Math.max(0.28, (rightW - 44) / Math.max(twR, 1));
+      ctx.translate(rx + rightW * 0.5, y0 + rowH * 0.5 + 8);
+      ctx.scale(sxR, 1.0);
+      ctx.fillText(rows[r].right, 0, 0);
+      ctx.restore();
+    }
+
+    // Playful Vermilion Red physical dot hopping cleanly along the split spine on every beat!
+    const hotRow = stepIdx % 4;
+    const prevRow = (stepIdx + 3) % 4;
+    const prevS = ((stepIdx + prevRow) % 2 === 0) ? 0.28 : 0.72;
+    const currS = ((stepIdx + hotRow + 1) % 2 === 0) ? 0.28 : 0.72;
+    const dotX = m + innerW * lerp(prevS, currS, snap);
+    const dotY = 75 + lerp(prevRow + 0.5, hotRow + 0.5, snap) * rowH;
+    ctx.fillStyle = RED;
+    ctx.beginPath(); ctx.arc(dotX, dotY, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = PAPER; ctx.lineWidth = 6; ctx.stroke();
+  }
+
+  // =========================================================================
+  // BARS 5-6 (8.0 - 12.0s · Beats 16-23): Josef Müller-Brockmann Concentric Arcs + 45° Swiss Poster
+  // =========================================================================
+  function drawBars5_6(b, beatIdx, bFrac) {
+    ctx.fillStyle = PAPER;
+    ctx.fillRect(0, 0, W, H);
+    drawSwissGrid('rgba(17,17,17,0.12)', 'rgba(17,17,17,0.72)', '04 MUSICA VIVA', beatIdx);
+
+    const lb = b - 16.0; // 0..8 beats (local beats 0..7)
+    // Iconic Müller-Brockmann fulcrum at bottom-left
+    const fx = 240, fy = H - 140;
+
+    const arcs = [
+      { r: 220, w: 68, col: INK,    bStart: 0.0, ang0: -Math.PI * 0.5, ang1: -0.05 },
+      { r: 340, w: 86, col: RED,    bStart: 1.0, ang0: -Math.PI * 0.48, ang1: -0.02 },
+      { r: 485, w: 96, col: INK,    bStart: 2.0, ang0: -Math.PI * 0.44, ang1: -0.10 },
+      { r: 650, w: 112, col: BLUE,  bStart: 3.0, ang0: -Math.PI * 0.42, ang1: -0.06 },
+      { r: 830, w: 120, col: INK,   bStart: 4.0, ang0: -Math.PI * 0.36, ang1: -0.04 },
+      { r: 1020, w: 132, col: RED,  bStart: 5.0, ang0: -Math.PI * 0.32, ang1: -0.08 }
+    ];
+
+    const pulse = Math.exp(-bFrac * 6.0);
+
+    for (let i = 0; i < arcs.length; i++) {
+      const a = arcs[i];
+      if (lb < a.bStart) continue;
+      const grow = easeOutExpo(clamp01((lb - a.bStart) / 0.55));
+      const curEnd = lerp(a.ang0, a.ang1, grow);
+      ctx.save();
+      ctx.strokeStyle = a.col;
+      ctx.lineWidth = a.w * (1.0 + 0.05 * pulse);
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      ctx.arc(fx, fy, a.r, a.ang0, curEnd);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Center pivot dot
+    ctx.fillStyle = YELLOW;
+    ctx.beginPath(); ctx.arc(fx, fy, 56, 0, Math.PI * 2); ctx.fill();
+
+    // Right-side bold Swiss asymmetric typography block (Josef Müller-Brockmann signature!)
+    const tx = 1236;
+    ctx.save();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillStyle = INK;
+    ctx.font = '900 84px "Helvetica Neue", Helvetica, Arial, sans-serif';
+    ctx.fillText('RHYTHM', tx, 150);
+    ctx.fillText('IS', tx, 240);
+    ctx.fillStyle = RED;
+    ctx.fillText('STRUCTURE.', tx, 330);
+
+    ctx.fillStyle = INK;
+    ctx.font = '700 22px "Helvetica Neue", Helvetica, Arial, sans-serif';
+    const meta = ['TONHALLE ZÜRICH', 'CONCERT SERIES 09', '120 BPM · 4/4 LOCKED', 'PERCUSSION & GEOMETRY'];
+    for (let k = 0; k < meta.length; k++) {
+      const op = clamp01((lb - 1.5 - k * 0.5) * 2.5);
+      ctx.globalAlpha = op;
+      ctx.fillText(meta[k], tx + 4, 495 + k * 36);
+    }
+    ctx.restore();
+
+    // Beats 6-7 (11.0 - 12.0s): Crisp 4-quadrant geometric iris shutter transition into Section B!
+    if (lb >= 6.5) {
+      const wipe = easeOutExpo(clamp01((lb - 6.5) / 1.4));
+      const sz = wipe * Math.max(W, H) * 0.65;
+      ctx.fillStyle = INK;
+      ctx.fillRect(0, 0, sz, H * 0.5);
+      ctx.fillRect(W - sz, H * 0.5, sz, H * 0.5);
+      ctx.fillStyle = RED;
+      ctx.fillRect(W - sz, 0, sz, H * 0.5);
+      ctx.fillRect(0, H * 0.5, sz, H * 0.5);
+    }
+  }
+
+  // =========================================================================
+  // BARS 7-8 (12.0 - 16.0s · Beats 24-31): Section B Climax — 1-Beat Poster Strobe -> 4x3 Bauhaus Wall
+  // =========================================================================
+  function drawBars7_8(b, beatIdx, bFrac) {
+    const snap = easeOutExpo(clamp01(bFrac / 0.35));
+
+    if (b < 28.0) {
+      // Bar 7 (Beats 24-27): 4 Wildly Distinct 1-Beat Full-Bleed Swiss Modernist Poster Flips!
+      const k = beatIdx - 24;
+      if (k === 0) {
+        // Beat 24: Red-on-Cream Giant Rotating Half-Circle ("01 CIRCLE")
+        ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
+        ctx.save();
+        ctx.translate(W * 0.5, H * 0.5);
+        ctx.rotate(lerp(-Math.PI * 0.5, 0, snap));
+        ctx.fillStyle = RED;
+        ctx.beginPath(); ctx.arc(0, 0, 420, -Math.PI, 0); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = INK;
+        ctx.beginPath(); ctx.arc(0, 0, 420, 0, Math.PI); ctx.closePath(); ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = PAPER;
+        ctx.font = '900 116px "Helvetica Neue", Helvetica, Arial, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('01 / CIRCLE', W * 0.5, H * 0.5 + 2);
+      } else if (k === 1) {
+        // Beat 25: Black-on-Yellow Bauhaus Diagonal Wedge ("02 ANGLE")
+        ctx.fillStyle = YELLOW; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = INK;
+        ctx.beginPath();
+        ctx.moveTo(0, H); ctx.lineTo(lerp(W * 0.3, W, snap), 0); ctx.lineTo(W, H);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = RED;
+        drawTriangle(W * 0.25, H * 0.34, 185 * snap, 0.3, RED);
+        ctx.fillStyle = PAPER;
+        ctx.font = '900 160px "Helvetica Neue", Helvetica, Arial, sans-serif';
+        ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+        ctx.fillText('02 / ANGLE', W - 96, H - 180);
+      } else if (k === 2) {
+        // Beat 26: White-on-Cobalt Optical Checkerboard Grid ("03 SCALE")
+        ctx.fillStyle = BLUE; ctx.fillRect(0, 0, W, H);
+        const cols = 8, rows = 4;
+        const cw = W / cols, ch = H / rows;
+        ctx.fillStyle = PAPER;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            if ((r + c) % 2 === 0) {
+              const s = lerp(0.15, 0.92, snap);
+              ctx.fillRect(c * cw + cw * (1 - s) * 0.5, r * ch + ch * (1 - s) * 0.5, cw * s, ch * s);
+            }
+          }
+        }
+        ctx.fillStyle = INK;
+        ctx.fillRect(W * 0.5 - 480, H * 0.5 - 115, 960, 230);
+        ctx.fillStyle = PAPER;
+        ctx.font = '900 144px "Helvetica Neue", Helvetica, Arial, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('03 / SCALE', W * 0.5, H * 0.5 + 4);
+      } else {
+        // Beat 27: Cream-on-Black Counter-Scrolling Kinetic Ticker ("FORM · RHYTHM · PLAY")
+        ctx.fillStyle = INK; ctx.fillRect(0, 0, W, H);
+        const shift = lerp(0, 280, snap);
+        ctx.font = '900 220px "Helvetica Neue", Helvetica, Arial, sans-serif';
+        ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+        ctx.fillStyle = PAPER; ctx.fillText('FORM · FORM · FORM', W * 0.5 - shift, 220);
+        ctx.fillStyle = RED;   ctx.fillText('BEAT · BEAT · BEAT', W * 0.5 + shift, 540);
+        ctx.fillStyle = YELLOW; ctx.fillText('PLAY · PLAY · PLAY', W * 0.5 - shift, 860);
+      }
+    } else {
+      // Bar 8 (Beats 28-31): Full 4x3 Bauhaus Museum Poster Matrix Wall flipping synchronously on every beat!
+      ctx.fillStyle = PAPER;
+      ctx.fillRect(0, 0, W, H);
+      drawSwissGrid('rgba(17,17,17,0.12)', 'rgba(17,17,17,0.72)', '05 MODULAR WALL', beatIdx);
+
+      const mX = 96, mY = 92;
+      const cols = 4, rows = 3;
+      const gap = 22;
+      const tw = (W - mX * 2 - gap * (cols - 1)) / cols;
+      const th = (H - mY * 2 - gap * (rows - 1)) / rows;
+      const step = beatIdx - 28; // 0..3
+      const palette = [RED, BLUE, YELLOW, INK];
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const idx = r * cols + c;
+          const x = mX + c * (tw + gap);
+          const y = mY + r * (th + gap);
+          const bgCol = ((idx + step) % 5 === 0) ? INK : PAPER;
+          const fgCol = palette[(idx + step) % 4];
+          const rot = ((idx + step) * Math.PI * 0.5) + lerp(-Math.PI * 0.5, 0, snap);
+
+          ctx.save();
+          ctx.fillStyle = bgCol;
+          ctx.fillRect(x, y, tw, th);
+          ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+          ctx.strokeRect(x, y, tw, th);
+
+          ctx.beginPath(); ctx.rect(x + 2, y + 2, tw - 4, th - 4); ctx.clip();
+          const cx = x + tw * 0.5, cy = y + th * 0.5;
+          const rad = Math.min(tw, th) * 0.36;
+
+          ctx.translate(cx, cy);
+          ctx.rotate(rot);
+          const shapeType = idx % 4;
+          ctx.fillStyle = (bgCol === INK && fgCol === INK) ? PAPER : fgCol;
+          if (shapeType === 0) {
+            ctx.beginPath(); ctx.arc(0, 0, rad, 0, Math.PI); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = (bgCol === INK) ? PAPER : INK;
+            ctx.beginPath(); ctx.arc(0, 0, rad * 0.45, Math.PI, Math.PI * 2); ctx.closePath(); ctx.fill();
+          } else if (shapeType === 1) {
+            drawTriangle(0, 0, rad * 1.12, 0, ctx.fillStyle);
+          } else if (shapeType === 2) {
+            ctx.fillRect(-rad, -rad, rad * 2, rad);
+            ctx.fillStyle = YELLOW;
+            ctx.beginPath(); ctx.arc(0, rad * 0.5, rad * 0.48, 0, Math.PI * 2); ctx.fill();
+          } else {
+            // Bold Swiss Cross / Plus
+            ctx.fillRect(-rad, -rad * 0.34, rad * 2, rad * 0.68);
+            ctx.fillRect(-rad * 0.34, -rad, rad * 0.68, rad * 2);
+          }
+          ctx.restore();
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // BARS 9-10 (16.0 - 20.0s · Beats 32-39): Monumental MoMA Exhibition Finale Lockup
+  // =========================================================================
+  function drawBars9_10(b, beatIdx, bFrac) {
+    ctx.fillStyle = PAPER;
+    ctx.fillRect(0, 0, W, H);
+    drawSwissGrid('rgba(17,17,17,0.14)', 'rgba(17,17,17,0.75)', '06 EXHIBITION FINALE', beatIdx);
+
+    const lb = b - 32.0; // 0..8 beats
+    const beatBump = 1.0 + 0.045 * Math.exp(-bFrac * 8.0);
+
+    // Iconic Bauhaus Primary Triad (Red Circle · Yellow Triangle · Cobalt Square) snapping cleanly on Beats 32, 32.5, 33!
+    const pC = easeOutBack(clamp01(lb / 0.45), 1.35);
+    const pT = easeOutBack(clamp01((lb - 0.35) / 0.45), 1.35);
+    const pS = easeOutBack(clamp01((lb - 0.70) / 0.45), 1.35);
+
+    const triadY = 365;
+    // 1. Vermilion Circle
+    ctx.save();
+    ctx.translate(W * 0.5 - 300, triadY);
+    ctx.scale(pC * beatBump, pC * beatBump);
+    ctx.fillStyle = RED;
+    ctx.beginPath(); ctx.arc(0, 0, 118, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // 2. Bauhaus Yellow Triangle
+    ctx.save();
+    ctx.translate(W * 0.5, triadY + 24);
+    ctx.scale(pT * beatBump, pT * beatBump);
+    drawTriangle(0, 0, 138, 0, YELLOW);
+    ctx.restore();
+
+    // 3. Cobalt Blue Square
+    ctx.save();
+    ctx.translate(W * 0.5 + 300, triadY);
+    ctx.scale(pS * beatBump, pS * beatBump);
+    ctx.fillStyle = BLUE;
+    ctx.fillRect(-110, -110, 220, 220);
+    ctx.restore();
+
+    // Thick Carbon Black Swiss Rule
+    const ruleP = easeOutExpo(clamp01((lb - 1.0) / 0.5));
+    const ruleW = 1480 * ruleP;
+    ctx.fillStyle = INK;
+    ctx.fillRect(W * 0.5 - ruleW * 0.5, 558, ruleW, 12);
+
+    // Monumental Exhibition Headline ("FORM FOLLOWS BEAT.")
+    if (lb >= 1.5) {
+      const hP = easeOutExpo(clamp01((lb - 1.5) / 0.48));
+      ctx.save();
+      ctx.globalAlpha = hP;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = INK;
+      ctx.font = '900 132px "Helvetica Neue", Helvetica, Arial, sans-serif';
+      ctx.fillText('FORM FOLLOWS BEAT.', W * 0.5, lerp(720, 682, hP));
+
+      const subP = clamp01((lb - 2.2) / 0.6);
+      ctx.globalAlpha = subP;
+      ctx.fillStyle = RED;
+      ctx.font = '700 26px "Helvetica Neue", Helvetica, Arial, sans-serif';
+      ctx.fillText('SWISS INTERNATIONAL  ·  BAUHAUS EDITION  ·  SUNO PRO 120 BPM', W * 0.5, 792);
+
+      // Minimalist archival edition stamp box
+      ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+      ctx.strokeRect(W * 0.5 - 156, 856, 312, 50);
+      ctx.fillStyle = INK;
+      ctx.font = '700 18px "Helvetica Neue", Helvetica, Arial, sans-serif';
+      ctx.fillText('ARCHIVE NO. 09  /  60 FPS', W * 0.5, 882);
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // WebGL2 Archival Silkscreen / Lithograph Cotton Paper Fiber & Ink Micro-Grain Post-Pass
+  // =========================================================================
+  const canvas = document.getElementById('gl-canvas');
+  const gl = canvas.getContext('webgl2', {
+    alpha: false, antialias: false, depth: false, stencil: false,
+    powerPreference: 'high-performance', preserveDrawingBuffer: true
+  });
+
+  const VERT_SRC = `#version 300 es
+precision highp float;
+in vec2 aPos;
+out vec2 vUv;
+void main() {
+  vUv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5);
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`;
+
+  const FRAG_SRC = `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform sampler2D u_tex;
+uniform vec2 u_res;
+uniform float u_frame;
+uniform float u_fade;
+
+float hash21(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+void main() {
+  vec2 uv = vUv;
+  // Tactile 12fps risograph print paper boil seed (stops flat digital sterility!)
+  float boil = floor(u_frame / 5.0);
+
+  // Subtle physical silkscreen CMYK/ink micro-offset (~0.5px authentic print registration)
+  vec2 regOff = vec2(0.45 / u_res.x, 0.25 / u_res.y);
+  float r = texture(u_tex, clamp(uv + regOff, 0.001, 0.999)).r;
+  float g = texture(u_tex, uv).g;
+  float b = texture(u_tex, clamp(uv - regOff, 0.001, 0.999)).b;
+  vec3 col = vec3(r, g, b);
+
+  // Archival cotton paper grain + fine lithograph ink tooth
+  vec2 fc = gl_FragCoord.xy;
+  float tooth = hash21(floor(fc * 0.85) + vec2(boil * 3.1, boil * 1.7)) - 0.5;
+  float fine  = hash21(fc + vec2(boil * 7.3, boil * 5.9)) - 0.5;
+  float paperTex = tooth * 0.032 + fine * 0.018;
+  col += paperTex;
+
+  // Delicate museum gallery edge falloff & crisp close fade
+  vec2 vigUv = (uv - 0.5) * vec2(1.04, 1.10);
+  col *= clamp(1.0 - dot(vigUv, vigUv) * 0.10, 0.86, 1.0);
+  col *= (1.0 - u_fade);
+
+  fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`;
+
+  function compile(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+    return sh;
+  }
+
+  let prog = null, scTex = null;
+  const U = {};
+  if (gl) {
+    try {
+      const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
+      const fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+      prog = gl.createProgram();
+      gl.attachShader(prog, vs); gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+      gl.useProgram(prog);
+
+      const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+      const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(prog, 'aPos');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+      scTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, scTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+      ['u_tex','u_res','u_frame','u_fade'].forEach(k => { U[k] = gl.getUniformLocation(prog, k); });
+      gl.uniform1i(U.u_tex, 0);
+      gl.viewport(0, 0, W, H);
+    } catch (e) {
+      console.error('WebGL2 init error:', e);
+      prog = null;
+    }
+  }
+
+  const scrubber = document.getElementById('scrubber');
+  const hudReadout = document.getElementById('hud-readout');
+  let curFrame = 0;
+
+  window.setFrame = function setFrame(f) {
+    const frame = Math.max(0, Math.min(TOTAL_FRAMES - 1, Math.round(Number(f) || 0)));
+    curFrame = frame;
+    const t = frame / FPS;
+    const b = t / BEAT_S; // exact 120.0 BPM beat float (0.0 .. 40.0)
+    const beatIdx = Math.min(39, Math.floor(b));
+    const bFrac = b - Math.floor(b);
+
+    if (b < 8.0) drawBars1_2(b, beatIdx, bFrac);
+    else if (b < 16.0) drawBars3_4(b, beatIdx, bFrac);
+    else if (b < 24.0) drawBars5_6(b, beatIdx, bFrac);
+    else if (b < 32.0) drawBars7_8(b, beatIdx, bFrac);
+    else drawBars9_10(b, beatIdx, bFrac);
+
+    const fade = (t > 19.65) ? clamp01((t - 19.65) / 0.33) : 0.0;
+
+    if (gl && prog) {
+      gl.useProgram(prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, scTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scCanvas);
+      gl.uniform2f(U.u_res, W, H);
+      gl.uniform1f(U.u_frame, frame);
+      gl.uniform1f(U.u_fade, fade);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.flush();
+    }
+
+    if (!IS_CAPTURE) {
+      scrubber.value = String(frame);
+      hudReadout.textContent = 'f' + String(frame).padStart(4, '0') + ' / B' + String(beatIdx + 1).padStart(2, '0');
+    }
+  };
+
+  window.setFrame(0);
+
+  if (!IS_CAPTURE) {
+    let playing = true, lastTs = performance.now(), acc = 0;
+    const btn = document.getElementById('btn-play');
+    btn.addEventListener('click', () => {
+      playing = !playing; btn.textContent = playing ? 'Pause' : 'Play'; lastTs = performance.now();
+    });
+    scrubber.addEventListener('input', () => {
+      playing = false; btn.textContent = 'Play'; window.setFrame(parseInt(scrubber.value, 10));
+    });
+    function loop(now) {
+      if (playing) {
+        acc += (now - lastTs) / 1000; lastTs = now;
+        const step = 1 / FPS;
+        if (acc >= step) {
+          const adv = Math.floor(acc / step); acc -= adv * step;
+          window.setFrame((curFrame + adv) % TOTAL_FRAMES);
+        }
+      } else { lastTs = now; }
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  }
+})();
+</script>
+</body>
+</html>

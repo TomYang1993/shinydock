@@ -1,0 +1,1443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Style 15 Director's Cut — Anthropic Warm Parchment 14-Shot Film: Introducing Clio. (39.20s · 1080p60)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background: #F4F1EA;
+  }
+  canvas#gl { display: block; width: 1920px; height: 1080px; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<script>
+(() => {
+  'use strict';
+
+  // Exact sync to 40s Suno V6 Track B (116.1 BPM, F major, 4 movements · DUR = 39.20s = 2,352 frames @ 60fps)
+  const W = 1920, H = 1080, FPS = 60.0, TOTAL_FRAMES = 2352;
+
+  // 14-Shot High-Density Cinema Cut Map (aligned to Movement A / B / C / D!)
+  const S2  = 3.20;   // Editorial Intertitle 1: "Complex work shouldn't feel fragmented."
+  const S3  = 4.35;   // Terracotta Studio -> 1.92x Macro Push-In on Live Prompt Typing
+  const S4  = 7.40;   // Macro Camera Glide Down Expanding "Thinking deeply..." Chain
+  const S5  = 10.50;  // Matte Charcoal Thesis Cut: "From reasoning to real code."
+  const S6  = 11.65;  // CLIO CODE Multi-File Terminal -> 1.82x Macro Punch-In on Live Diff
+  const S7  = 14.80;  // Pull-Out + Streaming Stress Test Cascade & Throughput Sparkline
+  const S8  = 17.20;  // Full-Bleed Terracotta Montage Opener: "Built for every discipline."
+  const S9  = 18.45;  // Montage 1/4: Research PDF Highlighting & Verified Citation Synthesis
+  const S10 = 21.05;  // Montage 2/4: Financial ARR Modeling & Editorial Area Curve
+  const S11 = 23.65;  // Montage 3/4: Live Code-to-Interactive Architectural UI Prototype
+  const S12 = 26.25;  // Montage 4/4: Microservice Topology Security Audit & Live Patch
+  const S13 = 28.85;  // Grand Synthesis: 3-Column Unified Clio Studio + 1.58x Macro Merge Click!
+  const S14 = 33.60;  // 5.6s Unhurried Breathing Archival Parchment Finale ("Introducing Clio.")
+
+  const SERIF = '"Charter", "Iowan Old Style", "Georgia", "Baskerville", serif';
+  const SANS  = '"SF Pro Display", -apple-system, "Helvetica Neue", sans-serif';
+  const MONO  = '"SF Mono", "Menlo", monospace';
+
+  // Verified Anthropic Brand Palette
+  const COL_PARCHMENT  = '#F4F1EA';
+  const COL_LINEN_CARD = '#FAF8F4';
+  const COL_SAND_BOX   = '#EDE8DD';
+  const COL_TERRACOTTA = '#D97455';
+  const COL_CLAY_DEEP  = '#C45D3E';
+  const COL_SKY_BLUE   = '#A3C5DB';
+  const COL_INK        = '#1B1A18';
+  const COL_INK_MUTED  = '#6B665E';
+  const COL_CHARCOAL   = '#1C1B19';
+  const COL_SAGE       = '#4A7C59';
+  const COL_AMBER      = '#C98A2E';
+  const COL_BORDER     = '#DED8CC';
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function smoothstep(a, b, x) {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+  function easeOutCubic(x) { const t = clamp(x, 0, 1); return 1 - Math.pow(1 - t, 3); }
+  function easeOutExpo(x) { const t = clamp(x, 0, 1); return t >= 1 ? 1 : 1 - Math.pow(2, -10 * t); }
+  function easeInOutCubic(x) { const t = clamp(x, 0, 1); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function() {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const rng = mulberry32(20261540);
+  const STIPPLES = Array.from({ length: 1850 }, () => ({
+    u: rng(),
+    vOff: Math.pow(rng(), 1.65),
+    r: 1.0 + rng() * 2.1,
+    a: 0.35 + rng() * 0.62
+  }));
+
+  // =========================================================================
+  // 1. 2D ANTHROPIC EDITORIAL & VIRTUAL-CAMERA CANVAS (1920 x 1080)
+  // =========================================================================
+  const sceneCanvas = document.createElement('canvas');
+  sceneCanvas.width = W; sceneCanvas.height = H;
+  const ctx = sceneCanvas.getContext('2d');
+
+  // Virtual Cinema Camera Transform (zooms smoothly around any world focal point cx, cy!)
+  function applyCamera(cx, cy, zoom, rot = 0) {
+    ctx.translate(W * 0.5, H * 0.5);
+    if (rot !== 0) ctx.rotate(rot);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-cx, -cy);
+  }
+
+  function roundRect(x, y, w, h, r) {
+    const rr = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function resetShadow() {
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+  }
+
+  function drawStarburst(cx, cy, rad, rot, col = COL_TERRACOTTA, scale = 1.0) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.scale(scale, scale);
+    ctx.strokeStyle = col;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const len = rad * (i % 2 === 0 ? 1.0 : 0.72);
+      ctx.lineWidth = rad * (i % 2 === 0 ? 0.16 : 0.11);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * rad * 0.16, Math.sin(a) * rad * 0.16);
+      ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, rad * 0.17, 0, Math.PI * 2);
+    ctx.fillStyle = col;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawTrafficDots(x, y, dark = false) {
+    const cols = dark ? ['#FF5F56', '#FFBD2E', '#27C93F'] : ['#E57368', '#E9C46A', '#6AB187'];
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.arc(x + i * 20, y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = cols[i];
+      ctx.fill();
+    }
+  }
+
+  function drawCursor(x, y, clickP = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    const sc = 1.0 - clickP * 0.12;
+    ctx.scale(sc, sc);
+    ctx.shadowColor = 'rgba(0,0,0,0.28)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(0, 31); ctx.lineTo(7.5, 24.5);
+    ctx.lineTo(13.5, 36); ctx.lineTo(18.5, 33.5); ctx.lineTo(12.5, 22); ctx.lineTo(22.5, 22);
+    ctx.closePath();
+    ctx.fillStyle = '#111111';
+    ctx.fill();
+    resetShadow();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const BLOCK_FONT = {
+    C: ['11111', '11000', '11000', '11000', '11111'],
+    L: ['11000', '11000', '11000', '11000', '11111'],
+    I: ['11111', '00110', '00110', '00110', '11111'],
+    O: ['11111', '11011', '11011', '11011', '11111'],
+    D: ['11110', '11011', '11011', '11011', '11110'],
+    E: ['11111', '11000', '11110', '11000', '11111'],
+    ' ': ['00', '00', '00', '00', '00']
+  };
+  function drawBlockTitle(text, x0, y0, cell, revealRatio = 1.0) {
+    let cx = x0;
+    const totalChars = text.length;
+    for (let ci = 0; ci < totalChars; ci++) {
+      const ch = text[ci];
+      const grid = BLOCK_FONT[ch] || BLOCK_FONT[' '];
+      const charAlpha = clamp((revealRatio * totalChars - ci) * 1.5, 0, 1);
+      if (charAlpha > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = charAlpha;
+        for (let r = 0; r < grid.length; r++) {
+          for (let c = 0; c < grid[r].length; c++) {
+            if (grid[r][c] === '1') {
+              const bx = cx + c * cell, by = y0 + r * cell;
+              ctx.fillStyle = '#5E2D20';
+              ctx.fillRect(bx + 2.5, by + 2.5, cell - 1.8, cell - 1.8);
+              ctx.fillStyle = COL_TERRACOTTA;
+              ctx.fillRect(bx, by, cell - 1.8, cell - 1.8);
+            }
+          }
+        }
+        ctx.restore();
+      }
+      cx += (grid[0].length + 1.15) * cell;
+    }
+  }
+
+  // Reusable Crisp Editorial Intertitle Beat (Shots 2, 5, 8)
+  function renderIntertitle(bgCol, textCol, accentCol, eyebrow, headline, lt) {
+    ctx.fillStyle = bgCol;
+    ctx.fillRect(0, 0, W, H);
+    const p = easeOutExpo(clamp(lt / 0.55, 0, 1));
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5 + lerp(24, 0, p));
+    ctx.globalAlpha = smoothstep(0.0, 0.25, lt);
+
+    drawStarburst(0, -110, 22, lt * 0.8, accentCol, 1.0);
+
+    ctx.fillStyle = accentCol;
+    ctx.font = `600 17px ${MONO}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(eyebrow, 0, -52);
+
+    ctx.fillStyle = textCol;
+    ctx.font = `500 82px ${SERIF}`;
+    ctx.fillText(headline, 0, 24);
+
+    const ruleW = 280 * easeOutCubic(clamp((lt - 0.15) / 0.55, 0, 1));
+    ctx.fillStyle = accentCol;
+    ctx.fillRect(-ruleW * 0.5, 96, ruleW, 3);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 1 (0.00 - 3.20s): 3-PANEL ANTHROPIC EDITORIAL TRIPTYCH
+  // =========================================================================
+  function renderShot1(t) {
+    ctx.fillStyle = COL_PARCHMENT;
+    ctx.fillRect(0, 0, W, H);
+    const colW = W / 3;
+
+    // Panel 1: Terracotta + Dark Matte Dial + "There's"
+    const p1 = easeOutExpo(clamp(t / 0.72, 0, 1));
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, colW, H); ctx.clip();
+    ctx.translate(0, lerp(100, 0, p1));
+    const g1 = ctx.createLinearGradient(0, 0, colW, H);
+    g1.addColorStop(0.0, '#C96747'); g1.addColorStop(0.55, '#DC7B5B'); g1.addColorStop(1.0, '#D46E4E');
+    ctx.fillStyle = g1; ctx.fillRect(0, -120, colW, H + 240);
+
+    ctx.save();
+    ctx.translate(180, 1170 - p1 * 55);
+    ctx.rotate(-0.08 + t * 0.035);
+    ctx.beginPath(); ctx.arc(0, 0, 560, 0, Math.PI * 2);
+    const dg = ctx.createRadialGradient(-90, -180, 40, 0, 0, 560);
+    dg.addColorStop(0.0, '#44423F'); dg.addColorStop(0.65, '#252422'); dg.addColorStop(1.0, '#161513');
+    ctx.fillStyle = dg; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,245,235,0.22)'; ctx.lineWidth = 6; ctx.stroke();
+    ctx.fillStyle = 'rgba(244, 241, 234, 0.88)'; ctx.font = `700 132px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('01', 155, -335);
+    ctx.restore();
+
+    ctx.fillStyle = COL_INK; ctx.font = `500 78px ${SERIF}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.globalAlpha = smoothstep(0.12, 0.55, t);
+    ctx.fillText('There’s', colW * 0.5, 518);
+    ctx.restore();
+
+    // Panel 2: Powder Sky Blue + Stippled Ink Wave + "more to"
+    const p2 = easeOutExpo(clamp((t - 0.45) / 0.72, 0, 1));
+    ctx.save();
+    ctx.beginPath(); ctx.rect(colW, 0, colW, H); ctx.clip();
+    ctx.translate(0, lerp(-100, 0, p2));
+    const g2 = ctx.createLinearGradient(colW, 0, colW * 2, H);
+    g2.addColorStop(0.0, '#C5D9E6'); g2.addColorStop(0.45, '#A3C5DC'); g2.addColorStop(1.0, '#6FA5C7');
+    ctx.fillStyle = g2; ctx.fillRect(colW, -120, colW, H + 240);
+
+    const stipA = smoothstep(0.50, 1.15, t);
+    for (const s of STIPPLES) {
+      const x = colW + s.u * colW;
+      const arch = Math.sin(s.u * Math.PI) * 145 + Math.sin(s.u * 7.2 + t * 0.7) * 14;
+      const crestY = 675 - arch;
+      const y = crestY + s.vOff * (H - crestY + 40);
+      ctx.globalAlpha = s.a * stipA * (0.35 + 0.65 * Math.exp(-s.vOff * 2.2));
+      ctx.fillStyle = s.vOff < 0.35 ? '#121E29' : '#1E3C52';
+      ctx.beginPath(); ctx.arc(x, y, s.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = COL_INK; ctx.font = `500 78px ${SERIF}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.globalAlpha = smoothstep(0.60, 1.05, t);
+    ctx.fillText('more', colW + colW * 0.33, 505);
+    ctx.fillText('to', colW + colW * 0.76, 505);
+    ctx.restore();
+
+    // Panel 3: Warm Linen Cream + Live Pastel Chalk Stroke + "build."
+    const p3 = easeOutExpo(clamp((t - 0.90) / 0.72, 0, 1));
+    ctx.save();
+    ctx.beginPath(); ctx.rect(colW * 2, 0, colW, H); ctx.clip();
+    ctx.translate(0, lerp(100, 0, p3));
+    const g3 = ctx.createLinearGradient(colW * 2, 0, W, H);
+    g3.addColorStop(0.0, '#F1EEE8'); g3.addColorStop(1.0, '#E8E4DC');
+    ctx.fillStyle = g3; ctx.fillRect(colW * 2, -120, colW, H + 240);
+
+    const drawP = easeInOutCubic(clamp((t - 1.35) / 1.15, 0, 1));
+    if (drawP > 0.005) {
+      const xStart = colW * 2, xEnd = colW * 2 + drawP * (colW * 0.88);
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let k = 0; k < 4; k++) {
+        ctx.strokeStyle = k === 0 ? 'rgba(217, 116, 85, 0.88)' : 'rgba(196, 93, 62, 0.30)';
+        ctx.lineWidth = 14 - k * 3;
+        ctx.beginPath();
+        ctx.moveTo(xStart - 8, 560 + k * 2.5);
+        ctx.quadraticCurveTo(colW * 2 + colW * 0.42, 578 + k * 2.0, xEnd, 588 + k * 1.5);
+        ctx.stroke();
+      }
+      const steps = Math.floor(drawP * 90);
+      for (let i = 0; i < steps; i++) {
+        const u = i / 90;
+        const sx = lerp(xStart, colW * 2 + colW * 0.88, u);
+        const sy = 560 + u * 28 + Math.sin(i * 12.7) * 5.5;
+        ctx.fillStyle = (i % 3 === 0) ? 'rgba(244, 241, 234, 0.48)' : 'rgba(184, 84, 56, 0.38)';
+        ctx.fillRect(sx, sy, 2.5, 2.0);
+      }
+      if (drawP < 0.99) {
+        ctx.translate(xEnd, 588); ctx.rotate(-0.62);
+        roundRect(0, -15, 190, 30, 6);
+        const cg = ctx.createLinearGradient(0, -15, 0, 15);
+        cg.addColorStop(0, '#E89176'); cg.addColorStop(0.5, '#D97455'); cg.addColorStop(1, '#B85438');
+        ctx.fillStyle = cg; ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(colW * 2 + colW * 0.47, 514); ctx.rotate(0.055);
+    ctx.fillStyle = COL_INK; ctx.font = `500 78px ${SERIF}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.globalAlpha = smoothstep(1.10, 1.55, t);
+    ctx.fillText('build.', 0, 0);
+    ctx.restore();
+
+    ctx.globalAlpha = smoothstep(1.9, 2.5, t) * 0.85;
+    drawStarburst(W - 88, H - 82, 22, t * 0.4, COL_TERRACOTTA, 1.0);
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(27, 26, 24, 0.14)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(colW, 0); ctx.lineTo(colW, H); ctx.moveTo(colW * 2, 0); ctx.lineTo(colW * 2, H); ctx.stroke();
+  }
+
+  // =========================================================================
+  // SHOTS 3 & 4 (4.35 - 10.50s): TERRACOTTA STUDIO + REAL MACRO VIRTUAL CAMERA!
+  //   Shot 3: Wide -> 1.88x Macro Push-In onto Prompt Box & Send Click!
+  //   Shot 4: Smooth Camera Glide Down & Pull-Out across Unfolding Thinking Chain!
+  // =========================================================================
+  function renderShots3And4(t) {
+    const lt = t - S3; // 0.00 -> 6.15s
+
+    // Compute smooth cinematic virtual camera!
+    let camX = W * 0.5, camY = H * 0.5, camZoom = 1.0;
+    if (t < S4) {
+      // Shot 3 (4.35 - 7.40s): Push smoothly from 1.0x wide -> 1.48x macro keeping full prompt cleanly framed!
+      const p = easeInOutCubic(clamp((lt - 0.35) / 1.95, 0, 1));
+      camZoom = lerp(1.0, 1.48, p);
+      camX = lerp(W * 0.5, 960, p);
+      camY = lerp(H * 0.5, 445, p);
+    } else {
+      // Shot 4 (7.40 - 10.50s): Glide down onto Thinking Card (1.32x) then breathe out to 1.04x!
+      const p4 = easeInOutCubic(clamp((t - S4) / 1.35, 0, 1));
+      const pOut = easeInOutCubic(clamp((t - S4 - 1.55) / 1.45, 0, 1));
+      camZoom = lerp(lerp(1.48, 1.30, p4), 1.04, pOut);
+      camX = W * 0.5;
+      camY = lerp(lerp(445, 678, p4), 560, pOut);
+    }
+
+    // Full-Bleed Anthropic Terracotta Backdrop
+    const bg = ctx.createRadialGradient(W * 0.5, H * 0.45, 120, W * 0.5, H * 0.5, W * 0.75);
+    bg.addColorStop(0.0, '#E07D5E'); bg.addColorStop(1.0, '#CD6648');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    applyCamera(camX, camY, camZoom);
+
+    // Floating Pristine Warm-Linen macOS Workspace Window
+    const winW = 1320, winH = 800;
+    const wx = (W - winW) * 0.5, wy = (H - winH) * 0.5;
+
+    ctx.shadowColor = 'rgba(65, 22, 10, 0.28)';
+    ctx.shadowBlur = 60; ctx.shadowOffsetY = 24;
+    roundRect(wx, wy, winW, winH, 22);
+    ctx.fillStyle = COL_LINEN_CARD; ctx.fill();
+    resetShadow();
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 1.5;
+    roundRect(wx, wy, winW, winH, 22); ctx.stroke();
+
+    // Header Bar
+    drawTrafficDots(wx + 32, wy + 34, false);
+    drawStarburst(wx + 116, wy + 34, 10, lt * 0.5, COL_TERRACOTTA, 1.0);
+    ctx.fillStyle = COL_INK; ctx.font = `600 18px ${SERIF}`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('Clio', wx + 136, wy + 35);
+
+    roundRect(wx + winW - 220, wy + 18, 188, 32, 16);
+    ctx.fillStyle = COL_SAND_BOX; ctx.fill();
+    ctx.fillStyle = COL_INK_MUTED; ctx.font = `600 14px ${SANS}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('Clio 4.5 Sonnet  ▾', wx + winW - 126, wy + 35);
+
+    ctx.strokeStyle = COL_BORDER; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(wx, wy + 68); ctx.lineTo(wx + winW, wy + 68); ctx.stroke();
+
+    // Headline
+    ctx.fillStyle = COL_INK; ctx.font = `500 44px ${SERIF}`; ctx.textAlign = 'left';
+    ctx.fillText('What should we work through today?', wx + 86, wy + 148);
+
+    // Prompt Card
+    const px = wx + 86, py = wy + 202, pw = winW - 172, ph = 148;
+    roundRect(px, py, pw, ph, 16);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    ctx.strokeStyle = COL_BORDER; ctx.lineWidth = 1.5; ctx.stroke();
+
+    const pL1 = 'Fix the race condition in our checkout ledger, add idempotency locks,';
+    const pL2 = 'audit SQL migrations, and verify under 10,000 concurrent loads.';
+    const tot = pL1.length + pL2.length;
+    const typed = Math.floor(clamp((lt - 0.50) / 1.55, 0, 1) * tot);
+
+    ctx.fillStyle = COL_INK; ctx.font = `400 25px ${SANS}`; ctx.textAlign = 'left';
+    const s1 = pL1.slice(0, Math.min(typed, pL1.length));
+    const s2 = typed > pL1.length ? pL2.slice(0, typed - pL1.length) : '';
+    ctx.fillText(s1, px + 28, py + 52);
+    ctx.fillText(s2, px + 28, py + 94);
+
+    if (lt < 2.38 && Math.floor(lt * 4) % 2 === 0) {
+      const cur = typed > pL1.length ? s2 : s1;
+      const cy = typed > pL1.length ? py + 78 : py + 36;
+      ctx.fillStyle = COL_TERRACOTTA;
+      ctx.fillRect(px + 28 + ctx.measureText(cur).width + 3, cy, 2.5, 30);
+    }
+
+    // Submit button + authentic macro cursor click at lt = 2.37s (t = 6.72s)!
+    const sent = lt >= 2.37;
+    const clickDip = (lt >= 2.33 && lt < 2.48) ? Math.sin(((lt - 2.33) / 0.15) * Math.PI) : 0;
+    const bx = px + pw - 36, by = py + ph - 34;
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.scale(1.0 - clickDip * 0.10, 1.0 - clickDip * 0.10);
+    ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2);
+    ctx.fillStyle = sent ? COL_CLAY_DEEP : COL_TERRACOTTA; ctx.fill();
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(0, 8); ctx.lineTo(0, -8); ctx.moveTo(-7, -1); ctx.lineTo(0, -8); ctx.lineTo(7, -1); ctx.stroke();
+    ctx.restore();
+
+    if (lt > 1.75 && lt < 3.20) {
+      const cm = easeInOutCubic(clamp((lt - 1.75) / 0.55, 0, 1));
+      drawCursor(lerp(bx - 160, bx + 4, cm), lerp(by + 70, by + 4, cm), clickDip);
+    }
+
+    // Collapsible Extended Thinking Card (unfolds right after send!)
+    if (lt >= 2.50) {
+      const t4 = lt - 2.50;
+      const thinkP = easeOutCubic(clamp(t4 / 0.65, 0, 1));
+      const tx = wx + 86, ty = wy + 386, tw = winW - 172;
+      const th = lerp(56, 344, thinkP);
+
+      roundRect(tx, ty, tw, th, 16);
+      ctx.fillStyle = COL_SAND_BOX; ctx.fill();
+      ctx.strokeStyle = '#DED7C8'; ctx.lineWidth = 1.5; ctx.stroke();
+
+      const sec = Math.min(4.2, t4 * 1.35).toFixed(1);
+      drawStarburst(tx + 34, ty + 34, 11, lt * 2.4, COL_TERRACOTTA, 1.0);
+      ctx.fillStyle = COL_INK; ctx.font = `600 20px ${SANS}`; ctx.textAlign = 'left';
+      ctx.fillText('Thinking deeply…', tx + 58, ty + 35);
+      ctx.fillStyle = COL_INK_MUTED; ctx.font = `500 16px ${MONO}`; ctx.textAlign = 'right';
+      ctx.fillText(`${sec}s  ·  3 files mapped`, tx + tw - 28, ty + 35);
+
+      if (thinkP > 0.42) {
+        ctx.strokeStyle = 'rgba(217, 116, 85, 0.42)'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(tx + 34, ty + 66); ctx.lineTo(tx + 34, ty + th - 28); ctx.stroke();
+
+        const steps = [
+          { t0: 0.35, tag: '01 · DIAGNOSE',  file: 'ledger.ts',  text: 'Non-atomic read-modify-write allows double debit under parallel retries.' },
+          { t0: 1.05, tag: '02 · ARCHITECT', file: 'schema.sql', text: 'Enforce UNIQUE(idempotency_key) + serializable row-level transaction.' },
+          { t0: 1.75, tag: '03 · VERIFY',    file: 'stress.ts',  text: 'Launch Clio Code terminal to apply patch & run 48 concurrency tests.' }
+        ];
+        ctx.textAlign = 'left';
+        for (let i = 0; i < steps.length; i++) {
+          const sa = smoothstep(steps[i].t0, steps[i].t0 + 0.38, t4);
+          if (sa <= 0.01) continue;
+          const sy = ty + 96 + i * 78;
+          ctx.save(); ctx.globalAlpha = sa;
+          ctx.fillStyle = COL_TERRACOTTA; ctx.font = `700 14px ${MONO}`;
+          ctx.fillText(steps[i].tag, tx + 58, sy);
+          // Crisp file badge
+          roundRect(tx + 210, sy - 11, 118, 22, 6);
+          ctx.fillStyle = '#E2DACB'; ctx.fill();
+          ctx.fillStyle = '#4B4740'; ctx.font = `600 13px ${MONO}`; ctx.textAlign = 'center';
+          ctx.fillText(steps[i].file, tx + 269, sy + 1);
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#2B2926'; ctx.font = `400 21px ${SERIF}`;
+          ctx.fillText(steps[i].text, tx + 58, sy + 30);
+          ctx.restore();
+        }
+      }
+    }
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOTS 6 & 7 (11.65 - 17.20s): CLIO CODE MULTI-FILE TERMINAL + MACRO DIFF!
+  //   Shot 6: Wide -> 1.82x Macro Punch-In onto Unified Red/Green Diff!
+  //   Shot 7: Smooth Pull-Out revealing 48/48 Parallel Tests + Sparkline!
+  // =========================================================================
+  function drawClioCodeWindow(tx, ty, tw, th, lt, showSidebar = true, compact = false) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(18, 16, 14, 0.30)';
+    ctx.shadowBlur = 46; ctx.shadowOffsetY = 20;
+    roundRect(tx, ty, tw, th, 18);
+    ctx.fillStyle = COL_CHARCOAL; ctx.fill();
+    resetShadow();
+
+    ctx.strokeStyle = 'rgba(255, 248, 238, 0.12)'; ctx.lineWidth = 1.5;
+    roundRect(tx, ty, tw, th, 18); ctx.stroke();
+
+    ctx.save();
+    roundRect(tx, ty, tw, th, 18); ctx.clip();
+
+    // Title Bar
+    ctx.fillStyle = '#252421'; ctx.fillRect(tx, ty, tw, 46);
+    drawTrafficDots(tx + 26, ty + 23, true);
+    ctx.fillStyle = 'rgba(244, 241, 234, 0.55)'; ctx.font = `500 15px ${MONO}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('clio-code  —  payments-core  (main)', tx + tw * 0.5, ty + 23);
+
+    // Optional Left File Tree Sidebar (gives authentic multi-file richness!)
+    const sideW = showSidebar ? 260 : 0;
+    if (showSidebar) {
+      ctx.fillStyle = '#161513';
+      ctx.fillRect(tx, ty + 46, sideW, th - 46);
+      ctx.strokeStyle = 'rgba(255,248,238,0.08)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(tx + sideW, ty + 46); ctx.lineTo(tx + sideW, ty + th); ctx.stroke();
+
+      ctx.fillStyle = '#8C867B'; ctx.font = `700 12px ${MONO}`; ctx.textAlign = 'left';
+      ctx.fillText('WORKSPACE', tx + 24, ty + 78);
+      const files = [
+        { name: 'src/payments/', dir: true },
+        { name: '  ledger.ts', active: true, badge: 'M' },
+        { name: '  idempotency.ts', badge: 'A' },
+        { name: '  retry.ts' },
+        { name: 'db/migrations/', dir: true },
+        { name: '  042_lock.sql', badge: 'M' },
+        { name: 'tests/', dir: true },
+        { name: '  ledger.stress.ts', badge: '✓' }
+      ];
+      for (let i = 0; i < files.length; i++) {
+        const fy = ty + 114 + i * 34;
+        if (files[i].active) {
+          ctx.fillStyle = 'rgba(217, 116, 85, 0.16)';
+          ctx.fillRect(tx + 10, fy - 14, sideW - 20, 28);
+        }
+        ctx.fillStyle = files[i].active ? '#F4F1EA' : (files[i].dir ? '#8C867B' : '#B5AFA4');
+        ctx.font = `${files[i].active ? 600 : 500} 14px ${MONO}`;
+        ctx.fillText(files[i].name, tx + 22, fy);
+        if (files[i].badge) {
+          ctx.fillStyle = files[i].badge === '✓' ? '#7EE89C' : COL_TERRACOTTA;
+          ctx.textAlign = 'right';
+          ctx.fillText(files[i].badge, tx + sideW - 20, fy);
+          ctx.textAlign = 'left';
+        }
+      }
+    }
+
+    const mainX = tx + sideW;
+    const mainW = tw - sideW;
+    const padX = compact ? 26 : 44;
+    const padY = ty + 70;
+
+    // Welcome pill
+    roundRect(mainX + padX, padY, Math.min(500, mainW - padX * 2), 40, 8);
+    ctx.strokeStyle = 'rgba(217, 116, 85, 0.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#E8DFD1'; ctx.font = `500 ${compact ? 14 : 16}px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('✻ Welcome to Clio Code  ·  v4.5', mainX + padX + 16, padY + 21);
+
+    // Extruded Block Header
+    const cell = compact ? 7.2 : 11.2;
+    drawBlockTitle('CLIO CODE', mainX + padX, padY + 58, cell, clamp(lt / 0.55, 0, 1));
+
+    let cy = padY + (compact ? 122 : 154);
+    const fs = compact ? 13.5 : 18;
+    const lh = compact ? 24 : 31;
+
+    // Read line
+    if (lt > 0.35) {
+      ctx.fillStyle = COL_TERRACOTTA; ctx.font = `700 ${fs}px ${MONO}`;
+      ctx.fillText('●', mainX + padX, cy);
+      ctx.fillStyle = '#F4F1EA';
+      ctx.fillText('Read(src/payments/ledger.ts)', mainX + padX + 22, cy);
+      ctx.fillStyle = '#8C867B';
+      ctx.fillText('  248 lines', mainX + padX + (compact ? 265 : 352), cy);
+      cy += lh + 10;
+    }
+
+    // Unified Red/Green Code Diff
+    if (lt > 0.85) {
+      ctx.fillStyle = COL_TERRACOTTA; ctx.font = `700 ${fs}px ${MONO}`;
+      ctx.fillText('●', mainX + padX, cy);
+      ctx.fillStyle = '#F4F1EA';
+      ctx.fillText('Update(src/payments/ledger.ts)', mainX + padX + 22, cy);
+      cy += lh + 6;
+
+      const diffLines = [
+        { type: 'del', code: '-  const bal = await db.getBalance(tx.accountId);' },
+        { type: 'del', code: '-  await db.debit(tx.accountId, tx.amount);' },
+        { type: 'add', code: '+  await db.txSerializable(tx.idempotencyKey, async (s) => {' },
+        { type: 'add', code: '+    return s.debitAtomic(tx.accountId, tx.amount);' },
+        { type: 'add', code: '+  });' }
+      ];
+      for (let i = 0; i < diffLines.length; i++) {
+        const la = smoothstep(1.05 + i * 0.22, 1.30 + i * 0.22, lt);
+        if (la <= 0.01) continue;
+        ctx.save(); ctx.globalAlpha = la;
+        const isAdd = diffLines[i].type === 'add';
+        ctx.fillStyle = isAdd ? 'rgba(74, 124, 89, 0.25)' : 'rgba(217, 92, 74, 0.24)';
+        ctx.fillRect(mainX + padX + 14, cy - lh * 0.48, mainW - padX * 2 - 28, lh - 2);
+        ctx.fillStyle = isAdd ? '#8CE0A4' : '#F29A8C';
+        ctx.font = `500 ${compact ? 12.2 : 16.5}px ${MONO}`;
+        ctx.fillText(diffLines[i].code, mainX + padX + 24, cy);
+        ctx.restore();
+        cy += lh;
+      }
+      cy += 16;
+    }
+
+    // Stress Test Cascade + Throughput Sparkline (Shot 7!)
+    if (lt > 3.15) {
+      ctx.fillStyle = COL_TERRACOTTA; ctx.font = `700 ${fs}px ${MONO}`;
+      ctx.fillText('●', mainX + padX, cy);
+      ctx.fillStyle = '#F4F1EA';
+      ctx.fillText('Bash(npm test -- ledger.stress.ts)', mainX + padX + 22, cy);
+      cy += lh + 8;
+
+      const tests = [
+        { t0: 3.35, text: '✓ prevents duplicate charge under 10,000 parallel retries (412ms)' },
+        { t0: 3.90, text: '✓ rolls back partial ledger writes cleanly (186ms)' },
+        { t0: 4.45, text: '✓ 48 / 48 passed  ·  0 race conditions  ·  1.4s', bold: true }
+      ];
+      for (const item of tests) {
+        const ta = smoothstep(item.t0, item.t0 + 0.28, lt);
+        if (ta <= 0.01) continue;
+        ctx.save(); ctx.globalAlpha = ta;
+        ctx.fillStyle = item.bold ? '#7EE89C' : '#B5DFC1';
+        ctx.font = `${item.bold ? 700 : 500} ${compact ? 12.2 : 16.5}px ${MONO}`;
+        ctx.fillText(item.text, mainX + padX + 24, cy);
+        ctx.restore();
+        cy += lh + 2;
+      }
+
+      // Live throughput confirmation strip along bottom of full terminal!
+      if (!compact && lt > 4.2) {
+        const stripA = smoothstep(4.2, 4.7, lt);
+        ctx.save(); ctx.globalAlpha = stripA;
+        roundRect(mainX + padX, ty + th - 94, mainW - padX * 2, 62, 10);
+        ctx.fillStyle = 'rgba(74, 124, 89, 0.16)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(126, 232, 156, 0.35)'; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.fillStyle = '#7EE89C'; ctx.font = `700 15px ${MONO}`;
+        ctx.fillText('PASS  ·  10,000 req/s  ·  p99 18ms  ·  0.00% duplicates', mainX + padX + 22, ty + th - 62);
+        // Mini green latency sparkline right side
+        ctx.strokeStyle = '#7EE89C'; ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        for (let k = 0; k < 24; k++) {
+          const sx = mainX + mainW - padX - 240 + k * 9.5;
+          const sy = ty + th - 58 - Math.sin(k * 0.6 + lt * 3) * 8 - (k > 8 ? 6 : 0);
+          if (k === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function renderShots6And7(t) {
+    const lt = t - S6; // 0.00 -> 5.55s
+    ctx.fillStyle = '#EAE4D8';
+    ctx.fillRect(0, 0, W, H);
+
+    // Virtual Camera: Wide -> 1.78x Macro Punch-In onto Unified Diff -> Smooth Pull-Out for Tests!
+    let camX = W * 0.5, camY = H * 0.5, camZoom = 1.0;
+    if (t < S7) {
+      const p = easeInOutCubic(clamp((lt - 0.85) / 1.55, 0, 1));
+      camZoom = lerp(1.0, 1.78, p);
+      camX = lerp(W * 0.5, 980, p);
+      camY = lerp(H * 0.5, 535, p);
+    } else {
+      const pOut = easeInOutCubic(clamp((t - S7) / 1.15, 0, 1));
+      camZoom = lerp(1.78, 1.0, pOut);
+      camX = lerp(980, W * 0.5, pOut);
+      camY = lerp(535, H * 0.5, pOut);
+    }
+
+    ctx.save();
+    applyCamera(camX, camY, camZoom);
+
+    ctx.fillStyle = COL_INK_MUTED; ctx.font = `600 16px ${MONO}`;
+    ctx.textAlign = 'left'; ctx.fillText('02  /  AUTONOMOUS CODE EXECUTION', 130, 68);
+    ctx.textAlign = 'right'; ctx.fillText('CLIO CODE  ·  PAYMENTS-CORE', W - 130, 68);
+
+    drawClioCodeWindow(130, 108, 1660, 886, lt, true, false);
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 9 (18.45 - 21.05s): MONTAGE 1/4 — RESEARCH PDF & CITATION SYNTHESIS
+  // =========================================================================
+  function renderShot9Research(t) {
+    const lt = t - S9;
+    ctx.fillStyle = COL_PARCHMENT; ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    applyCamera(W * 0.5, H * 0.5, lerp(1.0, 1.08, easeOutCubic(lt / 2.6)));
+
+    ctx.fillStyle = COL_TERRACOTTA; ctx.font = `700 16px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('DISCIPLINE 01  /  RESEARCH & SYNTHESIS', 96, 68);
+    ctx.fillStyle = COL_INK_MUTED; ctx.textAlign = 'right';
+    ctx.fillText('184-PAGE PAPER  ·  VERIFIED CITATIONS', W - 96, 68);
+
+    // Left Card: Dense Academic PDF Excerpt with Live Terracotta Highlighter Strokes!
+    const lx = 96, ly = 112, lw = 820, lh = 876;
+    roundRect(lx, ly, lw, lh, 18); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    ctx.strokeStyle = COL_BORDER; ctx.lineWidth = 1.5; ctx.stroke();
+
+    ctx.fillStyle = COL_INK_MUTED; ctx.font = `600 14px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('NATURE PHYSICS  ·  VOL. 22  ·  PAGE 14 OF 184', lx + 44, ly + 48);
+    ctx.fillStyle = COL_INK; ctx.font = `600 34px ${SERIF}`;
+    ctx.fillText('Sub-Threshold Surface Codes', lx + 44, ly + 104);
+    ctx.fillText('with Transversal Lattice Surgery', lx + 44, ly + 148);
+
+    const paraLines = [
+      'Logical error rates decrease exponentially as code distance d scales',
+      'from 3 to 7 when physical two-qubit gate infidelity remains below 0.31%.',
+      'Our decoder resolves syndrome graphs in 410 nanoseconds on FPGA,',
+      'eliminating the real-time backlog bottleneck observed in prior arrays.',
+      'Crucially, correlated leakage events drop by 4.8× using adaptive reset',
+      'pulses interleaved every third stabilizer measurement cycle.'
+    ];
+    // Animated warm terracotta highlight sweeps over lines 1 & 4!
+    const hl1 = easeOutCubic(clamp((lt - 0.30) / 0.75, 0, 1));
+    const hl2 = easeOutCubic(clamp((lt - 0.95) / 0.75, 0, 1));
+    ctx.fillStyle = 'rgba(217, 116, 85, 0.24)';
+    ctx.fillRect(lx + 40, ly + 236, 730 * hl1, 34);
+    ctx.fillRect(lx + 40, ly + 392, 710 * hl2, 34);
+
+    ctx.fillStyle = '#2C2A27'; ctx.font = `400 22px ${SERIF}`;
+    for (let i = 0; i < paraLines.length; i++) {
+      ctx.fillText(paraLines[i], lx + 44, ly + 216 + i * 52);
+    }
+
+    // Small vector lattice schematic diagram at bottom of PDF
+    roundRect(lx + 44, ly + 560, lw - 88, 266, 12);
+    ctx.fillStyle = COL_PARCHMENT; ctx.fill();
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 7; c++) {
+        const cx = lx + 125 + c * 95, cy = ly + 615 + r * 52;
+        ctx.strokeStyle = 'rgba(27,26,24,0.16)'; ctx.lineWidth = 1.5;
+        if (c < 6) { ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + 95, cy); ctx.stroke(); }
+        if (r < 3) { ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy + 52); ctx.stroke(); }
+        ctx.beginPath(); ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+        ctx.fillStyle = (r + c) % 3 === 0 ? COL_TERRACOTTA : COL_SKY_BLUE;
+        ctx.fill();
+      }
+    }
+
+    // Right Card: Clio Structured Research Brief with Inline Verified Footnotes!
+    const rx = 956, ry = 112, rw = 868, rh = 876;
+    roundRect(rx, ry, rw, rh, 18); ctx.fillStyle = COL_LINEN_CARD; ctx.fill();
+    ctx.strokeStyle = COL_BORDER; ctx.lineWidth = 1.5; ctx.stroke();
+
+    drawStarburst(rx + 46, ry + 50, 12, lt * 0.8, COL_TERRACOTTA, 1.0);
+    ctx.fillStyle = COL_INK; ctx.font = `600 20px ${SERIF}`; ctx.textAlign = 'left';
+    ctx.fillText('Clio Research Synthesis', rx + 72, ry + 51);
+
+    const insights = [
+      { t0: 0.40, ref: '[p.14 · Fig 2]', title: 'Exponential Error Suppression Confirmed', body: 'Scaling code distance d=3 → 7 cuts logical error rate by 2.14× per step below the 0.31% gate threshold.' },
+      { t0: 0.95, ref: '[p.14 · Eq 8]',  title: '410ns Real-Time FPGA Decoding',          body: 'Eliminates syndrome queue backlog—first demonstration fast enough for live mid-circuit magic-state injection.' },
+      { t0: 1.45, ref: '[p.19 · Tab 1]', title: '4.8× Lower Correlated Leakage',          body: 'Adaptive reset pulses every 3 cycles prevent multi-qubit burst errors without increasing circuit depth.' }
+    ];
+    for (let i = 0; i < insights.length; i++) {
+      const a = smoothstep(insights[i].t0, insights[i].t0 + 0.35, lt);
+      if (a <= 0.01) continue;
+      const iy = ry + 116 + i * 224;
+      ctx.save(); ctx.globalAlpha = a;
+      roundRect(rx + 40, iy, rw - 80, 194, 14);
+      ctx.fillStyle = COL_SAND_BOX; ctx.fill();
+      roundRect(rx + 64, iy + 22, 152, 28, 8);
+      ctx.fillStyle = COL_TERRACOTTA; ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = `700 13px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText(insights[i].ref, rx + 140, iy + 37);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = COL_INK; ctx.font = `600 26px ${SERIF}`;
+      ctx.fillText(insights[i].title, rx + 64, iy + 84);
+      ctx.fillStyle = '#4A4741'; ctx.font = `400 20px ${SANS}`;
+      // Strict sequential 2-line wrap (never out-of-order!)
+      const words = insights[i].body.split(' ');
+      let l1 = '', l2 = '', onSecond = false;
+      for (const w of words) {
+        if (!onSecond && (l1 ? l1.length + 1 + w.length : w.length) <= 50) {
+          l1 = l1 ? l1 + ' ' + w : w;
+        } else {
+          onSecond = true;
+          l2 = l2 ? l2 + ' ' + w : w;
+        }
+      }
+      ctx.fillText(l1, rx + 64, iy + 126);
+      ctx.fillText(l2, rx + 64, iy + 156);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 10 (21.05 - 23.65s): MONTAGE 2/4 — FINANCIAL & DATA MODELING
+  // =========================================================================
+  function renderShot10Finance(t) {
+    const lt = t - S10;
+    ctx.fillStyle = '#EFECE4'; ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    applyCamera(W * 0.5, H * 0.5, lerp(1.0, 1.07, easeOutCubic(lt / 2.6)));
+
+    ctx.fillStyle = COL_TERRACOTTA; ctx.font = `700 16px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('DISCIPLINE 02  /  FINANCIAL & DATA MODELING', 96, 68);
+    ctx.fillStyle = COL_INK_MUTED; ctx.textAlign = 'right';
+    ctx.fillText('LIVE SCENARIO ENGINE  ·  Q1–Q4', W - 96, 68);
+
+    // 4 Editorial KPI Tiles across top
+    const kpis = [
+      { k: 'ANNUAL RECURRING REV', v: '$48.2M', d: '+142% YoY', col: COL_INK },
+      { k: 'GROSS MARGIN',         v: '84.2%',  d: '+6.4 pts',  col: COL_TERRACOTTA },
+      { k: 'NET DOLLAR RETENTION', v: '134%',   d: 'Enterprise',col: COL_SAGE },
+      { k: 'BURN MULTIPLE',        v: '0.6×',   d: 'Top decile',col: COL_INK }
+    ];
+    for (let i = 0; i < 4; i++) {
+      const kx = 96 + i * 442, ky = 114, kw = 418, kh = 166;
+      const pop = easeOutCubic(clamp((lt - i * 0.12) / 0.45, 0, 1));
+      ctx.save(); ctx.globalAlpha = pop; ctx.translate(0, lerp(18, 0, pop));
+      roundRect(kx, ky, kw, kh, 16); ctx.fillStyle = COL_LINEN_CARD; ctx.fill();
+      ctx.strokeStyle = COL_BORDER; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = COL_INK_MUTED; ctx.font = `600 13px ${MONO}`; ctx.textAlign = 'left';
+      ctx.fillText(kpis[i].k, kx + 28, ky + 38);
+      ctx.fillStyle = kpis[i].col; ctx.font = `600 54px ${SERIF}`;
+      ctx.fillText(kpis[i].v, kx + 28, ky + 100);
+      ctx.fillStyle = COL_SAGE; ctx.font = `600 16px ${SANS}`;
+      ctx.fillText(kpis[i].d, kx + 28, ky + 140);
+      ctx.restore();
+    }
+
+    // Large Editorial Area Curve Card below
+    const cx = 96, cy = 312, cw = W - 192, ch = 676;
+    roundRect(cx, cy, cw, ch, 20); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    ctx.strokeStyle = COL_BORDER; ctx.lineWidth = 1.5; ctx.stroke();
+
+    ctx.fillStyle = COL_INK; ctx.font = `500 34px ${SERIF}`; ctx.textAlign = 'left';
+    ctx.fillText('Projected Revenue Trajectory — Enterprise Expansion', cx + 48, cy + 62);
+    ctx.fillStyle = COL_INK_MUTED; ctx.font = `500 16px ${MONO}`;
+    ctx.fillText('BASE CASE (STONE)  vs.  UPSIDE MODEL (TERRACOTTA)', cx + 48, cy + 102);
+
+    // Gridlines
+    const gx = cx + 64, gy = cy + 150, gw = cw - 128, gh = 430;
+    ctx.strokeStyle = '#EFECE4'; ctx.lineWidth = 1.2;
+    for (let i = 0; i <= 4; i++) {
+      const ly = gy + (gh / 4) * i;
+      ctx.beginPath(); ctx.moveTo(gx, ly); ctx.lineTo(gx + gw, ly); ctx.stroke();
+    }
+
+    const drawP = easeOutCubic(clamp((lt - 0.25) / 1.45, 0, 1));
+    const ptsBase = [0.18, 0.24, 0.31, 0.38, 0.45, 0.54, 0.62];
+    const ptsUp   = [0.18, 0.28, 0.40, 0.53, 0.68, 0.82, 0.94];
+    const maxI = Math.floor(drawP * (ptsUp.length - 1));
+    const frac = drawP * (ptsUp.length - 1) - maxI;
+
+    const getPt = (arr, idx) => [gx + (idx / (arr.length - 1)) * gw, gy + gh * (1 - arr[idx])];
+
+    // Filled warm terracotta area under upside curve
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(gx, gy + gh);
+    for (let i = 0; i <= maxI; i++) {
+      const [px, py] = getPt(ptsUp, i);
+      ctx.lineTo(px, py);
+    }
+    if (maxI < ptsUp.length - 1) {
+      const [x1, y1] = getPt(ptsUp, maxI), [x2, y2] = getPt(ptsUp, maxI + 1);
+      ctx.lineTo(lerp(x1, x2, frac), lerp(y1, y2, frac));
+      ctx.lineTo(lerp(x1, x2, frac), gy + gh);
+    } else {
+      ctx.lineTo(gx + gw, gy + gh);
+    }
+    ctx.closePath();
+    const ag = ctx.createLinearGradient(0, gy, 0, gy + gh);
+    ag.addColorStop(0.0, 'rgba(217, 116, 85, 0.28)');
+    ag.addColorStop(1.0, 'rgba(217, 116, 85, 0.02)');
+    ctx.fillStyle = ag; ctx.fill();
+    ctx.restore();
+
+    // Stroke base case (dashed stone)
+    ctx.strokeStyle = '#BFB8AB'; ctx.lineWidth = 3.5; ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    for (let i = 0; i <= maxI; i++) {
+      const [px, py] = getPt(ptsBase, i);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke(); ctx.setLineDash([]);
+
+    // Stroke upside case (bold terracotta) + crisp dots
+    ctx.strokeStyle = COL_TERRACOTTA; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (let i = 0; i <= maxI; i++) {
+      const [px, py] = getPt(ptsUp, i);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    if (maxI < ptsUp.length - 1) {
+      const [x1, y1] = getPt(ptsUp, maxI), [x2, y2] = getPt(ptsUp, maxI + 1);
+      ctx.lineTo(lerp(x1, x2, frac), lerp(y1, y2, frac));
+    }
+    ctx.stroke();
+
+    const qLabels = ['Q2 25', 'Q3 25', 'Q4 25', 'Q1 26', 'Q2 26', 'Q3 26', 'Q4 26'];
+    for (let i = 0; i < qLabels.length; i++) {
+      const [px, py] = getPt(ptsUp, i);
+      ctx.fillStyle = COL_INK_MUTED; ctx.font = `600 15px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText(qLabels[i], px, gy + gh + 36);
+      if (i <= maxI) {
+        ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFFFF'; ctx.fill();
+        ctx.strokeStyle = COL_TERRACOTTA; ctx.lineWidth = 3.5; ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 11 (23.65 - 26.25s): MONTAGE 3/4 — LIVE CODE -> INTERACTIVE UI PROTOTYPE
+  // =========================================================================
+  function renderShot11Prototype(t) {
+    const lt = t - S11;
+    ctx.fillStyle = COL_PARCHMENT; ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    applyCamera(W * 0.5, H * 0.5, lerp(1.0, 1.07, easeOutCubic(lt / 2.6)));
+
+    ctx.fillStyle = COL_TERRACOTTA; ctx.font = `700 16px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('DISCIPLINE 03  /  INTERACTIVE PROTOTYPING', 96, 68);
+    ctx.fillStyle = COL_INK_MUTED; ctx.textAlign = 'right';
+    ctx.fillText('LIVE REACT ARTIFACT  ·  ZERO SETUP', W - 96, 68);
+
+    // Left Dark Code Stream
+    const lx = 96, ly = 112, lw = 760, lh = 876;
+    roundRect(lx, ly, lw, lh, 18); ctx.fillStyle = COL_CHARCOAL; ctx.fill();
+    drawTrafficDots(lx + 28, ly + 28, true);
+    ctx.fillStyle = '#9A948A'; ctx.font = `500 14px ${MONO}`; ctx.textAlign = 'center';
+    ctx.fillText('AcousticField.tsx', lx + lw * 0.5, ly + 29);
+
+    const codeLines = [
+      'export function AcousticField() {',
+      '  const [warmth, setWarmth] = useState(0.74);',
+      '  const [decay, setDecay] = useState(0.62);',
+      '  const [space, setSpace] = useState(0.81);',
+      '',
+      '  return (',
+      '    <StudioPanel theme="archival-linen">',
+      '      <HarmonicWave',
+      '        warmth={warmth}',
+      '        decay={decay}',
+      '        color="#D97455"',
+      '      />',
+      '      <TactileFaders',
+      '        values={[warmth, decay, space]}',
+      '      />',
+      '    </StudioPanel>',
+      '  );',
+      '}'
+    ];
+    const visLines = Math.floor(lerp(5, codeLines.length, clamp(lt / 1.3, 0, 1)));
+    ctx.textAlign = 'left'; ctx.font = `500 18px ${MONO}`;
+    for (let i = 0; i < visLines; i++) {
+      const l = codeLines[i];
+      ctx.fillStyle = l.includes('#D97455') ? COL_TERRACOTTA : (l.includes('export') || l.includes('return') ? '#A3C5DB' : '#E8DFD1');
+      ctx.fillText(l, lx + 38, ly + 102 + i * 40);
+    }
+
+    // Right Live Rendered Interactive Component Preview!
+    const rx = 896, ry = 112, rw = 928, rh = 876;
+    roundRect(rx, ry, rw, rh, 18); ctx.fillStyle = COL_LINEN_CARD; ctx.fill();
+    ctx.strokeStyle = COL_BORDER; ctx.lineWidth = 1.5; ctx.stroke();
+
+    ctx.fillStyle = COL_INK; ctx.font = `500 36px ${SERIF}`; ctx.textAlign = 'left';
+    ctx.fillText('Spatial Acoustic Field', rx + 48, ry + 72);
+    ctx.fillStyle = COL_INK_MUTED; ctx.font = `600 15px ${MONO}`;
+    ctx.fillText('LIVE PREVIEW  ·  INTERACTIVE AUDIO ENGINE', rx + 48, ry + 112);
+
+    // Live harmonic waveform visualizer inside warm sand stage
+    const wx = rx + 48, wy = ry + 150, ww = rw - 96, wh = 340;
+    roundRect(wx, wy, ww, wh, 16); ctx.fillStyle = COL_SAND_BOX; ctx.fill();
+
+    const warmth = 0.65 + Math.sin(lt * 2.1) * 0.22;
+    const decay  = 0.55 + Math.cos(lt * 1.7) * 0.24;
+    const space  = 0.72 + Math.sin(lt * 1.3 + 1.0) * 0.18;
+
+    for (let layer = 0; layer < 3; layer++) {
+      ctx.strokeStyle = layer === 0 ? COL_TERRACOTTA : (layer === 1 ? COL_SAGE : '#7D9DB3');
+      ctx.lineWidth = layer === 0 ? 4.5 : 2.5;
+      ctx.beginPath();
+      for (let x = 0; x <= ww - 60; x += 6) {
+        const u = x / (ww - 60);
+        const env = Math.sin(u * Math.PI);
+        const y = wy + wh * 0.5 + Math.sin(u * (10 + layer * 4) + lt * (3.5 + layer)) * (110 * warmth * env) * (1 - layer * 0.22);
+        if (x === 0) ctx.moveTo(wx + 30 + x, y); else ctx.lineTo(wx + 30 + x, y);
+      }
+      ctx.stroke();
+    }
+
+    // 3 Animated Tactile Sliders underneath!
+    const sliders = [
+      { label: 'HARMONIC WARMTH', val: warmth, col: COL_TERRACOTTA },
+      { label: 'ROOM DECAY',      val: decay,  col: COL_SAGE },
+      { label: 'STEREO SPACE',    val: space,  col: '#5B84A0' }
+    ];
+    for (let i = 0; i < 3; i++) {
+      const sy = ry + 556 + i * 96;
+      ctx.fillStyle = COL_INK; ctx.font = `600 15px ${MONO}`; ctx.textAlign = 'left';
+      ctx.fillText(sliders[i].label, wx, sy);
+      ctx.fillStyle = COL_INK_MUTED; ctx.textAlign = 'right';
+      ctx.fillText(`${Math.round(sliders[i].val * 100)}%`, wx + ww, sy);
+      // Track
+      roundRect(wx, sy + 20, ww, 12, 6); ctx.fillStyle = '#E2DACB'; ctx.fill();
+      roundRect(wx, sy + 20, ww * sliders[i].val, 12, 6); ctx.fillStyle = sliders[i].col; ctx.fill();
+      // Knob
+      ctx.beginPath(); ctx.arc(wx + ww * sliders[i].val, sy + 26, 15, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF'; ctx.fill();
+      ctx.strokeStyle = sliders[i].col; ctx.lineWidth = 4; ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 12 (26.25 - 28.85s): MONTAGE 4/4 — SECURITY TOPOLOGY AUDIT & LIVE PATCH
+  // =========================================================================
+  function renderShot12Security(t) {
+    const lt = t - S12;
+    const patched = lt >= 1.10;
+    ctx.fillStyle = '#EFECE4'; ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    applyCamera(W * 0.5, H * 0.5, lerp(1.0, 1.07, easeOutCubic(lt / 2.6)));
+
+    ctx.fillStyle = COL_TERRACOTTA; ctx.font = `700 16px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillText('DISCIPLINE 04  /  ARCHITECTURE & SECURITY AUDIT', 96, 68);
+    ctx.fillStyle = patched ? COL_SAGE : COL_AMBER; ctx.textAlign = 'right';
+    ctx.fillText(patched ? '✓ 0 CRITICAL VULNERABILITIES' : '⚠ 1 ISOLATION ANOMALY DETECTED', W - 96, 68);
+
+    const bx = 96, by = 112, bw = W - 192, bh = 876;
+    roundRect(bx, by, bw, bh, 20); ctx.fillStyle = COL_LINEN_CARD; ctx.fill();
+    ctx.strokeStyle = COL_BORDER; ctx.lineWidth = 1.5; ctx.stroke();
+
+    // Service Topology Nodes & Connections
+    const nodes = [
+      { x: 340,  y: 530, title: 'Edge Gateway',    sub: 'TLS 1.3 · WAF',        status: 'ok' },
+      { x: 750,  y: 350, title: 'Auth Service',    sub: 'OAuth2 · JWT',         status: 'ok' },
+      { x: 750,  y: 710, title: 'Checkout Ledger', sub: patched ? 'Serializable Lock' : 'CVE-2026-104 Race', status: patched ? 'fixed' : 'warn' },
+      { x: 1180, y: 530, title: 'Idempotency Bus', sub: 'Redis Cluster',        status: 'ok' },
+      { x: 1580, y: 530, title: 'Primary Postgres',sub: 'ACID · Multi-AZ',      status: 'ok' }
+    ];
+    const edges = [[0,1], [0,2], [1,3], [2,3], [3,4]];
+
+    for (const [a, b] of edges) {
+      const na = nodes[a], nb = nodes[b];
+      ctx.strokeStyle = (b === 2 || a === 2) && !patched ? 'rgba(201, 138, 46, 0.65)' : 'rgba(74, 124, 89, 0.45)';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.moveTo(na.x, na.y); ctx.lineTo(nb.x, nb.y); ctx.stroke();
+
+      // Animated data pulse dot along wire
+      const u = (lt * 0.9 + a * 0.27) % 1;
+      ctx.beginPath(); ctx.arc(lerp(na.x, nb.x, u), lerp(na.y, nb.y, u), 6, 0, Math.PI * 2);
+      ctx.fillStyle = patched ? COL_SAGE : COL_TERRACOTTA; ctx.fill();
+    }
+
+    for (const n of nodes) {
+      const nw = 286, nh = 132;
+      const borderCol = n.status === 'warn' ? COL_AMBER : (n.status === 'fixed' ? COL_SAGE : COL_BORDER);
+      roundRect(n.x - nw * 0.5, n.y - nh * 0.5, nw, nh, 16);
+      ctx.fillStyle = n.status === 'warn' ? '#FDF5E6' : (n.status === 'fixed' ? '#ECF5EE' : '#FFFFFF');
+      ctx.fill();
+      ctx.strokeStyle = borderCol; ctx.lineWidth = n.status === 'ok' ? 1.8 : 3.5; ctx.stroke();
+
+      // Status dot
+      ctx.beginPath(); ctx.arc(n.x - nw * 0.5 + 26, n.y - 26, 7, 0, Math.PI * 2);
+      ctx.fillStyle = n.status === 'warn' ? COL_AMBER : COL_SAGE; ctx.fill();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = COL_INK; ctx.font = `600 22px ${SERIF}`;
+      ctx.fillText(n.title, n.x - nw * 0.5 + 46, n.y - 25);
+      ctx.fillStyle = n.status === 'warn' ? '#9C6615' : (n.status === 'fixed' ? COL_SAGE : COL_INK_MUTED);
+      ctx.font = `600 15px ${MONO}`;
+      ctx.fillText(n.sub, n.x - nw * 0.5 + 26, n.y + 24);
+    }
+
+    // Bottom Audit Action Pill
+    roundRect(W * 0.5 - 370, by + bh - 110, 740, 66, 33);
+    ctx.fillStyle = patched ? COL_SAGE : COL_CHARCOAL; ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `600 20px ${SANS}`; ctx.textAlign = 'center';
+    ctx.fillText(
+      patched ? '✓  Idempotency Guard Verified Across All 5 Services' : 'Scanning transaction isolation boundary on Checkout Ledger…',
+      W * 0.5, by + bh - 76
+    );
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 13 (28.85 - 33.60s): GRAND SYNTHESIS 3-COLUMN STUDIO + 1.58x MERGE CLICK!
+  // =========================================================================
+  function renderShot13GrandSynthesis(t) {
+    const lt = t - S13; // 0.00 -> 4.75s
+    ctx.fillStyle = COL_PARCHMENT; ctx.fillRect(0, 0, W, H);
+
+    // Virtual Camera: Establishing wide -> 1.56x Macro Push-In onto Merge PR Click at 31.65s (lt=2.80s) -> Gentle Pull-Back!
+    const pushIn = easeInOutCubic(clamp((lt - 1.25) / 1.15, 0, 1));
+    const pullOut = easeInOutCubic(clamp((lt - 3.35) / 1.15, 0, 1));
+    const camZoom = lerp(lerp(1.0, 1.56, pushIn), 1.04, pullOut);
+    const camX = lerp(lerp(W * 0.5, 1480, pushIn), W * 0.5, pullOut);
+    const camY = lerp(lerp(H * 0.5, 830, pushIn), H * 0.5, pullOut);
+
+    ctx.save();
+    applyCamera(camX, camY, camZoom);
+
+    ctx.fillStyle = COL_INK_MUTED; ctx.font = `600 16px ${MONO}`;
+    ctx.textAlign = 'left'; ctx.fillText('04  /  UNIFIED SHIP & VERIFY', 84, 62);
+    ctx.textAlign = 'right'; ctx.fillText('PULL REQUEST #482  ·  READY TO SHIP', W - 84, 62);
+
+    // Left: Compact Charcoal CLIO CODE Terminal
+    drawClioCodeWindow(84, 108, 680, 876, 8.0 + lt, false, true);
+
+    // Right: Warm Editorial Verification Artifact Card
+    const ax = 804, ay = 108, aw = 1032, ah = 876;
+    ctx.shadowColor = 'rgba(35, 30, 24, 0.10)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 18;
+    roundRect(ax, ay, aw, ah, 20); ctx.fillStyle = COL_LINEN_CARD; ctx.fill();
+    resetShadow();
+    ctx.strokeStyle = COL_BORDER; ctx.lineWidth = 1.5; roundRect(ax, ay, aw, ah, 20); ctx.stroke();
+
+    drawStarburst(ax + 48, ay + 54, 12, lt * 0.4, COL_TERRACOTTA, 1.0);
+    ctx.fillStyle = COL_INK_MUTED; ctx.font = `600 15px ${MONO}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('INTERACTIVE ARTIFACT  ·  LEDGER BENCHMARK', ax + 76, ay + 55);
+    ctx.fillStyle = COL_INK; ctx.font = `500 42px ${SERIF}`;
+    ctx.fillText('Checkout Ledger — Stress Verification', ax + 44, ay + 126);
+    ctx.strokeStyle = COL_BORDER; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(ax + 44, ay + 168); ctx.lineTo(ax + aw - 44, ay + 168); ctx.stroke();
+
+    const metrics = [
+      { label: 'DUPLICATE CHARGE RATE', val: '0.00%',   sub: 'down from 3.40%', col: COL_SAGE },
+      { label: 'P99 WRITE LATENCY',     val: '18 ms',   sub: 'down from 142 ms',col: COL_TERRACOTTA },
+      { label: 'CONCURRENT LOAD',       val: '10,000×', sub: '48 / 48 tests passed', col: COL_INK }
+    ];
+    for (let i = 0; i < 3; i++) {
+      const mx = ax + 44 + i * 324, my = ay + 196, mw = 300, mh = 138;
+      roundRect(mx, my, mw, mh, 14); ctx.fillStyle = COL_SAND_BOX; ctx.fill();
+      ctx.fillStyle = COL_INK_MUTED; ctx.font = `600 13px ${MONO}`; ctx.fillText(metrics[i].label, mx + 22, my + 32);
+      ctx.fillStyle = metrics[i].col; ctx.font = `600 46px ${SERIF}`; ctx.fillText(metrics[i].val, mx + 22, my + 82);
+      ctx.fillStyle = COL_INK_MUTED; ctx.font = `500 15px ${SANS}`; ctx.fillText(metrics[i].sub, mx + 22, my + 116);
+    }
+
+    // Comparison Bar Chart
+    const gx = ax + 44, gy = ay + 372, gw = aw - 88, gh = 330;
+    roundRect(gx, gy, gw, gh, 16); ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    ctx.strokeStyle = COL_BORDER; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.fillStyle = COL_INK; ctx.font = `600 18px ${SANS}`;
+    ctx.fillText('Tail Latency Under Concurrency (ms · lower is better)', gx + 28, gy + 36);
+
+    ctx.strokeStyle = '#EFECE4'; ctx.lineWidth = 1;
+    for (let i = 0; i < 4; i++) {
+      const ly = gy + 84 + i * 56;
+      ctx.beginPath(); ctx.moveTo(gx + 28, ly); ctx.lineTo(gx + gw - 28, ly); ctx.stroke();
+    }
+
+    const chartAnim = easeOutCubic(clamp((lt - 0.20) / 1.05, 0, 1));
+    const pairs = [
+      { load: '1k req/s',   oldV: 0.42, newV: 0.11 },
+      { load: '2.5k req/s', oldV: 0.61, newV: 0.13 },
+      { load: '5k req/s',   oldV: 0.80, newV: 0.15 },
+      { load: '10k req/s',  oldV: 0.96, newV: 0.18 }
+    ];
+    for (let i = 0; i < pairs.length; i++) {
+      const bx = gx + 96 + i * 215, baseLine = gy + 266, maxH = 175;
+      const hOld = pairs[i].oldV * maxH * chartAnim;
+      const hNew = pairs[i].newV * maxH * chartAnim;
+      roundRect(bx, baseLine - hOld, 56, hOld, 8); ctx.fillStyle = '#D5CFC4'; ctx.fill();
+      roundRect(bx + 68, baseLine - hNew, 56, hNew, 8); ctx.fillStyle = COL_TERRACOTTA; ctx.fill();
+      if (i === 3 && chartAnim > 0.6) {
+        ctx.font = `600 14px ${MONO}`; ctx.textAlign = 'center';
+        ctx.fillStyle = COL_INK_MUTED; ctx.fillText('142ms', bx + 28, baseLine - hOld - 14);
+        ctx.fillStyle = COL_TERRACOTTA; ctx.fillText('18ms', bx + 96, baseLine - hNew - 14);
+      }
+      ctx.fillStyle = COL_INK_MUTED; ctx.font = `500 15px ${MONO}`; ctx.textAlign = 'center';
+      ctx.fillText(pairs[i].load, bx + 62, baseLine + 28);
+    }
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#D5CFC4'; ctx.fillRect(gx + gw - 255, gy + 28, 14, 14);
+    ctx.fillStyle = COL_INK_MUTED; ctx.font = `500 14px ${SANS}`; ctx.fillText('Before', gx + gw - 234, gy + 36);
+    ctx.fillStyle = COL_TERRACOTTA; ctx.fillRect(gx + gw - 160, gy + 28, 14, 14);
+    ctx.fillStyle = COL_INK; ctx.fillText('With Clio', gx + gw - 139, gy + 36);
+
+    // Bottom Action Bar + Merge PR Click at lt = 2.80s (t = 31.65s)!
+    const merged = lt >= 2.80;
+    const clickDip = (lt >= 2.75 && lt < 2.92) ? Math.sin(((lt - 2.75) / 0.17) * Math.PI) : 0;
+    const btnX = ax + aw - 356, btnY = ay + ah - 114, btnW = 312, btnH = 68;
+
+    ctx.fillStyle = merged ? COL_SAGE : COL_INK_MUTED;
+    ctx.font = `600 17px ${SANS}`;
+    ctx.fillText(merged ? '✓ Merged to main  ·  Deployed in 1.2s' : 'All 48 checks passed  ·  2 files changed', ax + 44, btnY + 35);
+
+    ctx.save();
+    ctx.translate(btnX + btnW * 0.5, btnY + btnH * 0.5);
+    ctx.scale(1.0 - clickDip * 0.04, 1.0 - clickDip * 0.04);
+    roundRect(-btnW * 0.5, -btnH * 0.5, btnW, btnH, 14);
+    ctx.fillStyle = merged ? COL_SAGE : COL_TERRACOTTA; ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = `600 22px ${SANS}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(merged ? '✓  Merged to main' : 'Merge Pull Request', 0, 1);
+    ctx.restore();
+
+    const curMove = easeInOutCubic(clamp((lt - 1.55) / 1.15, 0, 1));
+    if (lt > 1.35) drawCursor(lerp(ax + 420, btnX + 180, curMove), lerp(ay + 520, btnY + 38, curMove), clickDip);
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SHOT 14 (33.60 - 39.20s): FULL 5.6-SECOND UNHURRIED BREATHING FINALE!
+  // =========================================================================
+  function renderShot14Finale(t) {
+    const lt = t - S14; // 0.00 -> 5.60s
+    const fadeOut = 1.0 - smoothstep(5.05, 5.60, lt);
+
+    const bg = ctx.createRadialGradient(W * 0.5, H * 0.48, 80, W * 0.5, H * 0.5, W * 0.75);
+    bg.addColorStop(0.0, '#F7F4EE'); bg.addColorStop(1.0, '#ECE7DC');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    ctx.globalAlpha = fadeOut;
+
+    // Spinning Terracotta Starburst gently easing into complete stillness
+    const starP = easeOutExpo(clamp(lt / 1.35, 0, 1));
+    drawStarburst(W * 0.5, 342, 38, lerp(-1.1, 0.0, starP), COL_TERRACOTTA, lerp(0.72, 1.0, starP));
+
+    // Phase 1 (0.15s+): Subtle 3 Capability Pillars settle quietly above main title
+    const pilA = smoothstep(0.15, 0.85, lt);
+    ctx.save(); ctx.globalAlpha = pilA * fadeOut;
+    const pillars = ['DEEP REASONING', 'AUTONOMOUS CODE', 'INTERACTIVE ARTIFACTS'];
+    for (let i = 0; i < 3; i++) {
+      const px = W * 0.5 + (i - 1) * 290;
+      roundRect(px - 122, 412, 244, 34, 17);
+      ctx.fillStyle = COL_SAND_BOX; ctx.fill();
+      ctx.fillStyle = COL_INK_MUTED; ctx.font = `600 13px ${MONO}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(pillars[i], px, 430);
+    }
+    ctx.restore();
+
+    // Phase 2 (1.05s+): Monumental Literary Serif Lockup holding calmly through natural musical decay!
+    const tAlpha = smoothstep(0.95, 1.85, lt);
+    ctx.save(); ctx.globalAlpha = tAlpha * fadeOut;
+    ctx.fillStyle = COL_INK; ctx.font = `500 130px ${SERIF}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('Introducing Clio.', W * 0.5, 558);
+
+    const ruleW = 260 * easeOutCubic(clamp((lt - 1.35) / 0.85, 0, 1));
+    ctx.fillStyle = COL_TERRACOTTA;
+    ctx.fillRect(W * 0.5 - ruleW * 0.5, 654, ruleW, 3);
+
+    ctx.fillStyle = '#4A4741'; ctx.font = `400 36px ${SERIF}`;
+    ctx.fillText('Think deeper.  Ship cleaner.', W * 0.5, 720);
+
+    ctx.fillStyle = COL_INK_MUTED; ctx.font = `600 17px ${MONO}`;
+    ctx.fillText('CLIO 4.5  ·  AVAILABLE TODAY  ·  CLIO.AI', W * 0.5, 892);
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 2. WEBGL2 ARCHIVAL COTTON PAPER TOOTH + WARM EDITORIAL PRINT POST-PASS
+  // =========================================================================
+  const glCanvas = document.getElementById('gl');
+  const gl = glCanvas.getContext('webgl2', {
+    antialias: false, alpha: false, preserveDrawingBuffer: true
+  });
+  if (!gl) throw new Error('WebGL2 unavailable');
+
+  const VERT_SRC = `#version 300 es
+  in vec2 aPos;
+  out vec2 vUv;
+  void main() {
+    vUv = aPos * 0.5 + 0.5;
+    gl_Position = vec4(aPos, 0.0, 1.0);
+  }`;
+
+  const FRAG_SRC = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  out vec4 fragColor;
+  uniform sampler2D u_tex;
+  uniform vec2 u_res;
+  uniform float u_time;
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  void main() {
+    vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+    vec3 col = texture(u_tex, uv).rgb;
+
+    float fiberX = hash12(floor(gl_FragCoord.xy * vec2(0.35, 1.0))) - 0.5;
+    float fiberY = hash12(floor(gl_FragCoord.xy * vec2(1.0, 0.35))) - 0.5;
+    float paperTooth = (fiberX * 0.5 + fiberY * 0.5) * 0.014;
+
+    float qTime = floor(u_time * 12.0);
+    float filmGrain = (hash12(floor(gl_FragCoord.xy * 0.5) + vec2(qTime * 17.3, qTime * 29.7)) - 0.5) * 0.010;
+
+    float luma = dot(col, vec3(0.299, 0.587, 0.114));
+    col += paperTooth * mix(0.35, 1.0, luma) + filmGrain;
+
+    vec2 vd = (vUv - 0.5) * vec2(1.06, 1.02);
+    col *= clamp(1.0 - dot(vd, vd) * 0.11, 0.88, 1.0);
+    fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('GLSL: ' + gl.getShaderInfoLog(s));
+    return s;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT_SRC));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG_SRC));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('Link: ' + gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const tex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sceneCanvas);
+
+  const U = {
+    tex:  gl.getUniformLocation(prog, 'u_tex'),
+    res:  gl.getUniformLocation(prog, 'u_res'),
+    time: gl.getUniformLocation(prog, 'u_time')
+  };
+  gl.uniform1i(U.tex, 0);
+
+  const SOFT_CUTS = [S2, S3, S5, S6, S8, S9, S10, S11, S12, S13, S14];
+
+  function renderFrame(frameIdx) {
+    const t = clamp(frameIdx / FPS, 0, TOTAL_FRAMES / FPS);
+
+    if (t < S2) renderShot1(t);
+    else if (t < S3) renderIntertitle(COL_PARCHMENT, COL_INK, COL_TERRACOTTA, '01  /  A NEW WORKSPACE', 'Complex work shouldn’t feel fragmented.', t - S2);
+    else if (t < S5) renderShots3And4(t);
+    else if (t < S6) renderIntertitle(COL_CHARCOAL, COL_PARCHMENT, COL_TERRACOTTA, '02  /  CLIO CODE', 'From reasoning to real code.', t - S5);
+    else if (t < S8) renderShots6And7(t);
+    else if (t < S9) renderIntertitle(COL_TERRACOTTA, '#FAF8F4', '#FAF8F4', '03  /  UNIVERSAL FLUENCY', 'Built for every discipline.', t - S8);
+    else if (t < S10) renderShot9Research(t);
+    else if (t < S11) renderShot10Finance(t);
+    else if (t < S12) renderShot11Prototype(t);
+    else if (t < S13) renderShot12Security(t);
+    else if (t < S14) renderShot13GrandSynthesis(t);
+    else renderShot14Finale(t);
+
+    // Subtle crisp 0.08s warm editorial veil on scene cuts (keeps rhythm brisk!)
+    for (const c of SOFT_CUTS) {
+      const dt = Math.abs(t - c);
+      if (dt < 0.075) {
+        const a = (1.0 - dt / 0.075) * 0.34;
+        ctx.fillStyle = `rgba(244, 241, 234, ${a})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+    }
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, sceneCanvas);
+
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(prog);
+    gl.uniform2f(U.res, W, H);
+    gl.uniform1f(U.time, t);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  window.setFrame = function(frameIdx) {
+    renderFrame(frameIdx);
+  };
+
+  const params = new URLSearchParams(location.search);
+  if (!params.get('capture')) {
+    let f = 0;
+    function loop() {
+      renderFrame(f % TOTAL_FRAMES);
+      f++;
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  } else {
+    renderFrame(0);
+  }
+})();
+</script>
+</body>
+</html>

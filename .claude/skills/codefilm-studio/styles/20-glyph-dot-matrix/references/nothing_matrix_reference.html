@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Style 8 — Nothing Glyph Matrix & Nothing OS (1080p60 · 128 BPM)</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; background: #000; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  #stage-root {
+    position: relative; width: 1920px; height: 1080px;
+    background: #050506; overflow: hidden; transform-origin: center center; flex-shrink: 0;
+  }
+  body.capture-mode { display: block; }
+  body.capture-mode #stage-root { position: fixed; top: 0; left: 0; transform: scale(1) !important; }
+  body.capture-mode #hud { display: none !important; }
+  #gl-canvas { display: block; width: 1920px; height: 1080px; }
+  #hud {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    z-index: 100; display: flex; align-items: center; gap: 12px;
+    padding: 8px 16px; border-radius: 999px;
+    background: rgba(14, 14, 16, 0.88); backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.14); color: #F4F4F2; font-size: 12px;
+  }
+  #hud button {
+    background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.20);
+    color: #fff; border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: 11px;
+  }
+  #hud input[type="range"] { width: 260px; accent-color: #D71921; }
+  #hud-readout { font-variant-numeric: tabular-nums; min-width: 112px; text-align: right; }
+</style>
+</head>
+<body>
+<div id="stage-root">
+  <canvas id="gl-canvas" width="1920" height="1080"></canvas>
+</div>
+<div id="hud">
+  <button id="btn-play">Pause</button>
+  <input id="scrubber" type="range" min="0" max="1199" value="0" step="1">
+  <span id="hud-readout">f0000 / 00.00s</span>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const W = 1920, H = 1080;
+  const FPS = 60.0;
+  const TOTAL_FRAMES = 1200; // 20.00s @ 60fps
+  const BPM = 128.0;
+  const BEAT_S = 60.0 / BPM; // 0.46875s
+  window.TOTAL_FRAMES = TOTAL_FRAMES;
+
+  const params = new URLSearchParams(window.location.search);
+  const IS_CAPTURE = params.get('capture') === '1';
+  if (IS_CAPTURE) document.body.classList.add('capture-mode');
+
+  const stageRoot = document.getElementById('stage-root');
+  function fitStage() {
+    if (IS_CAPTURE) { stageRoot.style.transform = 'scale(1)'; return; }
+    const s = Math.min(window.innerWidth / W, window.innerHeight / H);
+    stageRoot.style.transform = 'scale(' + s.toFixed(6) + ')';
+  }
+  window.addEventListener('resize', fitStage);
+  fitStage();
+
+  // Authentic Nothing Signature Palette (ZERO blue/purple/neon!)
+  const RED = '#D71921';
+  const DARK = '#050506';
+  const STUDIO = '#F3F3F1';
+
+  // Complete 5x7 NDot Bitmap Font for Authentic Physical LED Matrix Typography
+  const FONT5X7 = {
+    'A': ['01110','10001','10001','11111','10001','10001','10001'],
+    'B': ['11110','10001','10001','11110','10001','10001','11110'],
+    'C': ['01110','10001','10000','10000','10000','10001','01110'],
+    'D': ['11110','10001','10001','10001','10001','10001','11110'],
+    'E': ['11111','10000','10000','11110','10000','10000','11111'],
+    'F': ['11111','10000','10000','11110','10000','10000','10000'],
+    'G': ['01110','10001','10000','10111','10001','10001','01110'],
+    'H': ['10001','10001','10001','11111','10001','10001','10001'],
+    'I': ['01110','00100','00100','00100','00100','00100','01110'],
+    'K': ['10001','10010','10100','11000','10100','10010','10001'],
+    'L': ['10000','10000','10000','10000','10000','10000','11111'],
+    'M': ['10001','11011','10101','10101','10001','10001','10001'],
+    'N': ['10001','11001','10101','10011','10001','10001','10001'],
+    'O': ['01110','10001','10001','10001','10001','10001','01110'],
+    'P': ['11110','10001','10001','11110','10000','10000','10000'],
+    'R': ['11110','10001','10001','11110','10100','10010','10001'],
+    'S': ['01111','10000','10000','01110','00001','00001','11110'],
+    'T': ['11111','00100','00100','00100','00100','00100','00100'],
+    'U': ['10001','10001','10001','10001','10001','10001','01110'],
+    'V': ['10001','10001','10001','10001','10001','01010','00100'],
+    'W': ['10001','10001','10001','10101','10101','11011','10001'],
+    'X': ['10001','10001','01010','00100','01010','10001','10001'],
+    'Y': ['10001','10001','01010','00100','00100','00100','00100'],
+    '0': ['01110','10011','10101','10101','11001','10001','01110'],
+    '1': ['00100','01100','00100','00100','00100','00100','01110'],
+    '2': ['01110','10001','00001','00110','01000','10000','11111'],
+    '3': ['11110','00001','00001','01110','00001','00001','11110'],
+    '4': ['00010','00110','01010','10010','11111','00010','00010'],
+    '5': ['11111','10000','11110','00001','00001','10001','01110'],
+    '6': ['01110','10000','11110','10001','10001','10001','01110'],
+    '7': ['11111','00001','00010','00100','01000','01000','01000'],
+    '8': ['01110','10001','10001','01110','10001','10001','01110'],
+    '9': ['01110','10001','10001','01111','00001','00001','01110'],
+    '(': ['00010','00100','01000','01000','01000','00100','00010'],
+    ')': ['01000','00100','00010','00010','00010','00100','01000'],
+    '.': ['00000','00000','00000','00000','00000','01100','01100'],
+    ':': ['00000','00100','00100','00000','00100','00100','00000'],
+    '%': ['11001','11010','00100','00100','01011','10011','00000'],
+    ' ': ['00000','00000','00000','00000','00000','00000','00000']
+  };
+
+  function clamp01(x) { return x < 0 ? 0 : (x > 1 ? 1 : x); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function smoothstep(e0, e1, x) {
+    const t = clamp01((x - e0) / (e1 - e0));
+    return t * t * (3 - 2 * t);
+  }
+  function smootherstep(e0, e1, x) {
+    const t = clamp01((x - e0) / (e1 - e0));
+    return t * t * t * (t * (t * 6 - 15) + 10);
+  }
+  function easeOutQuint(x) { const t = clamp01(x); return 1 - Math.pow(1 - t, 5); }
+  function spring(x, omega, zeta) {
+    const t = clamp01(x);
+    if (t <= 0) return 0; if (t >= 1) return 1;
+    const w = omega || 11.5, z = zeta || 0.68;
+    const wd = w * Math.sqrt(Math.max(1 - z * z, 0.001));
+    const val = 1 - Math.exp(-z * w * t) * (Math.cos(wd * t) + (z * w / wd) * Math.sin(wd * t));
+    return lerp(val, 1.0, smoothstep(0.88, 1.0, t));
+  }
+
+  function rrPath(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  // Offscreen high-res scene canvas (composited in WebGL2 with real LED halation bloom + micro-diffuser grain!)
+  const scCanvas = document.createElement('canvas');
+  scCanvas.width = W; scCanvas.height = H;
+  const ctx = scCanvas.getContext('2d');
+
+  // Helper: Draw a physical NDot text string onto canvas using real micro-LED cells
+  function drawNDotText(str, cx, cy, cellPitch, dotRad, litColor, unlitColor, revealProgress, redLastDot) {
+    const chars = str.toUpperCase().split('');
+    const cols = chars.length * 6 - 1;
+    const rows = 7;
+    const startX = cx - (cols - 1) * 0.5 * cellPitch;
+    const startY = cy - (rows - 1) * 0.5 * cellPitch;
+
+    for (let ci = 0; ci < chars.length; ci++) {
+      const bm = FONT5X7[chars[ci]] || FONT5X7[' '];
+      const isLastPunct = redLastDot && (ci === chars.length - 1) && chars[ci] === '.';
+      for (let r = 0; r < 7; r++) {
+        for (let c = 0; c < 5; c++) {
+          const on = bm[r][c] === '1';
+          const colIdx = ci * 6 + c;
+          const px = startX + colIdx * cellPitch;
+          const py = startY + r * cellPitch;
+          const normX = colIdx / Math.max(cols - 1, 1);
+          const litAmt = on ? clamp01((revealProgress - normX * 0.72) / 0.28) : 0;
+
+          if (litAmt > 0.02) {
+            ctx.fillStyle = isLastPunct ? RED : litColor;
+            ctx.globalAlpha = litAmt;
+            if (dotRad > 0) {
+              ctx.beginPath(); ctx.arc(px, py, dotRad, 0, Math.PI * 2); ctx.fill();
+            } else {
+              const s = cellPitch * 0.78;
+              rrPath(ctx, px - s * 0.5, py - s * 0.5, s, s, s * 0.22); ctx.fill();
+            }
+            ctx.globalAlpha = 1.0;
+          } else if (unlitColor) {
+            ctx.fillStyle = unlitColor;
+            ctx.beginPath(); ctx.arc(px, py, Math.abs(dotRad) * 0.75, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      }
+    }
+  }
+
+  // Draw full-frame subtle unlit physical LED diffuser matrix backdrop (for dark OLED scenes)
+  function drawDarkLEDGrid(pitch, r) {
+    ctx.fillStyle = '#050506';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#111215';
+    const ox = (W % pitch) * 0.5;
+    const oy = (H % pitch) * 0.5;
+    for (let y = oy; y < H; y += pitch) {
+      for (let x = ox; x < W; x += pitch) {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // =========================================================================
+  // ACT 1 (0.0 - 4.0s): Full-Frame Physical LED Matrix Ignition ("NOTHING" -> "GLYPH MATRIX.")
+  // =========================================================================
+  function drawAct1(t) {
+    drawDarkLEDGrid(26, 5.2);
+
+    // Beat pulse energy (128 BPM)
+    const beatPhase = (t % BEAT_S) / BEAT_S;
+    const kickEnv = Math.exp(-beatPhase * 7.5);
+
+    // Expanding sonar ring ripple across LED cells on beats 0 and 4
+    const ringT1 = (t - 0.15) / 1.5;
+    if (ringT1 > 0 && ringT1 < 1.0) {
+      const rNow = ringT1 * 980;
+      const pitch = 26;
+      const ox = (W % pitch) * 0.5, oy = (H % pitch) * 0.5;
+      for (let y = oy; y < H; y += pitch) {
+        for (let x = ox; x < W; x += pitch) {
+          const d = Math.hypot(x - W * 0.5, y - H * 0.5);
+          const band = Math.exp(-Math.pow((d - rNow) / 42, 2.0)) * (1 - ringT1);
+          if (band > 0.08) {
+            ctx.fillStyle = 'rgba(255,255,255,' + (band * 0.65).toFixed(3) + ')';
+            ctx.beginPath(); ctx.arc(x, y, 5.8 + band * 2.5, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      }
+    }
+
+    // 0.25 - 2.00s: "NOTHING." -> 2.00 - 4.00s: "GLYPH MATRIX."
+    if (t < 2.05) {
+      const rev = smoothstep(0.20, 1.15, t);
+      drawNDotText('NOTHING.', W * 0.5, H * 0.5, 26, 9.2, '#FFFFFF', null, rev, true);
+    } else {
+      const rev = smoothstep(2.05, 2.95, t);
+      drawNDotText('GLYPH', W * 0.5, H * 0.5 - 108, 26, 9.0, '#FFFFFF', null, rev, false);
+      drawNDotText('MATRIX.', W * 0.5, H * 0.5 + 108, 26, 9.0, '#FFFFFF', null, clamp01((t - 2.25) / 0.85), true);
+    }
+
+    // Iconic Nothing corner micro-telemetry + pulsing red REC square
+    ctx.fillStyle = RED;
+    const recOn = Math.sin(t * Math.PI * 2.0 / BEAT_S) > -0.25 ? 1.0 : 0.25;
+    ctx.globalAlpha = recOn;
+    ctx.fillRect(68, 62, 16, 16);
+    ctx.globalAlpha = 1.0;
+
+    ctx.fillStyle = 'rgba(244, 244, 242, 0.56)';
+    ctx.font = '500 15px "SF Mono", "Menlo", monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('GLYPH INTERFACE // 128 BPM', 100, 75);
+    ctx.textAlign = 'right';
+    ctx.fillText('LONDON DESIGN STUDIO  ·  01', W - 68, 75);
+  }
+
+  // =========================================================================
+  // ACT 2 (4.0 - 8.5s): Extreme Macro Machined Metal Chassis + Circular Glyph Matrix (phone4a_50s_1.jpg!)
+  // =========================================================================
+  function drawCircularGlyphMatrix(cx, cy, radius, gridN, evalPixel) {
+    // Deep recessed black optical sapphire cavity
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.fillStyle = '#040405'; ctx.fill();
+    // Machined inner glass chamfer bevel
+    const rim = ctx.createLinearGradient(cx - radius, cy - radius, cx + radius, cy + radius);
+    rim.addColorStop(0.0, 'rgba(255,255,255,0.52)');
+    rim.addColorStop(0.4, 'rgba(130,136,146,0.22)');
+    rim.addColorStop(1.0, 'rgba(255,255,255,0.34)');
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 5.0;
+    ctx.stroke();
+
+    ctx.beginPath(); ctx.arc(cx, cy, radius - 8, 0, Math.PI * 2); ctx.clip();
+
+    const usableR = radius * 0.87;
+    const step = (usableR * 2) / gridN;
+    const cellS = step * 0.78;
+
+    for (let gy = 0; gy < gridN; gy++) {
+      for (let gx = 0; gx < gridN; gx++) {
+        const px = cx - usableR + (gx + 0.5) * step;
+        const py = cy - usableR + (gy + 0.5) * step;
+        const distNorm = Math.hypot(px - cx, py - cy) / (radius * 0.91);
+        if (distNorm > 0.96) continue;
+
+        const val = evalPixel(gx, gy, gridN); // 0 = off, >0 = white brightness, <0 = red!
+        if (val > 0.04) {
+          ctx.fillStyle = 'rgba(255, 255, 255, ' + clamp01(val).toFixed(3) + ')';
+          ctx.shadowColor = 'rgba(255, 255, 255, ' + (clamp01(val) * 0.85).toFixed(3) + ')';
+          ctx.shadowBlur = 16;
+          rrPath(ctx, px - cellS * 0.5, py - cellS * 0.5, cellS, cellS, cellS * 0.24);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        } else if (val < -0.04) {
+          const rv = clamp01(-val);
+          ctx.fillStyle = RED;
+          ctx.globalAlpha = rv;
+          ctx.shadowColor = RED;
+          ctx.shadowBlur = 18;
+          rrPath(ctx, px - cellS * 0.5, py - cellS * 0.5, cellS, cellS, cellS * 0.24);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.globalAlpha = 1.0;
+        } else {
+          // Physical unlit dark diffuser square (exact match to phone4a_50s_1.jpg Row 1 Col 3!)
+          ctx.fillStyle = '#15161A';
+          rrPath(ctx, px - cellS * 0.5, py - cellS * 0.5, cellS, cellS, cellS * 0.22);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Subtle curved sapphire studio highlight reflection across top-left glass dome
+    const glassRef = ctx.createLinearGradient(cx - radius, cy - radius, cx + radius * 0.3, cy + radius * 0.2);
+    glassRef.addColorStop(0.0, 'rgba(255,255,255,0.16)');
+    glassRef.addColorStop(0.42, 'rgba(255,255,255,0.03)');
+    glassRef.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+    ctx.fillStyle = glassRef;
+    ctx.beginPath(); ctx.arc(cx, cy, radius - 8, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawAct2(t) {
+    const lt = t - 4.0;
+    // Crisp London gallery warm studio white outer surround
+    ctx.fillStyle = STUDIO;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle smooth macro camera zoom-in across Act 2 (0.96 -> 1.06)
+    const camScale = lerp(0.96, 1.06, smootherstep(4.0, 8.5, t));
+
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.5);
+    ctx.scale(camScale, camScale);
+
+    // Sculptural Machined Brushed-Aluminum Phone Backplate Module (homage to phone4a_50s_1.jpg!)
+    const bx = -560, by = -370, bw = 1120, bh = 740;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.22)';
+    ctx.shadowBlur = 70;
+    ctx.shadowOffsetY = 32;
+    rrPath(ctx, bx, by, bw, bh, 118);
+    const metal = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
+    metal.addColorStop(0.0, '#E8EAEE');
+    metal.addColorStop(0.32, '#CFD3DA');
+    metal.addColorStop(0.70, '#B5BAC3');
+    metal.addColorStop(1.0, '#D7DBE2');
+    ctx.fillStyle = metal;
+    ctx.fill();
+    ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+    // Inner chamfered CNC bezel track
+    rrPath(ctx, bx + 18, by + 18, bw - 36, bh - 36, 102);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.lineWidth = 3.0;
+    ctx.stroke();
+
+    // Recessed dark textured industrial polycarbonate camera/matrix island (homage to phone4a_50s_1.jpg Row 3 Col 2!)
+    rrPath(ctx, bx + 54, by + 54, bw - 108, bh - 108, 76);
+    const plate = ctx.createLinearGradient(bx + 54, by + 54, bx + bw - 54, by + bh - 54);
+    plate.addColorStop(0.0, '#3C4048');
+    plate.addColorStop(0.5, '#272A31');
+    plate.addColorStop(1.0, '#1C1E24');
+    ctx.fillStyle = plate;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.20)';
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+
+    // Industrial micro-grid dimple texture inside dark sub-plate
+    ctx.save();
+    rrPath(ctx, bx + 56, by + 56, bw - 112, bh - 112, 74);
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,255,0.035)';
+    for (let y = by + 70; y < by + bh - 70; y += 14) {
+      for (let x = bx + 70; x < bx + bw - 70; x += 14) {
+        ctx.fillRect(x, y, 3, 3);
+      }
+    }
+    ctx.restore();
+
+    // Left Side: Dual Optical Camera Lenses + Machined Micro-Screw + Iconic Nothing Red Square!
+    const lensCoords = [[-285, -135, 118], [-285, 135, 118]];
+    for (let i = 0; i < lensCoords.length; i++) {
+      const lx = lensCoords[i][0], ly = lensCoords[i][1], lr = lensCoords[i][2];
+      // Machined aluminum ring
+      ctx.beginPath(); ctx.arc(lx, ly, lr, 0, Math.PI * 2);
+      const rg = ctx.createLinearGradient(lx - lr, ly - lr, lx + lr, ly + lr);
+      rg.addColorStop(0.0, '#E2E5EC'); rg.addColorStop(0.5, '#595E68'); rg.addColorStop(1.0, '#C2C7D0');
+      ctx.fillStyle = rg; ctx.fill();
+      // Deep black lens barrel
+      ctx.beginPath(); ctx.arc(lx, ly, lr * 0.84, 0, Math.PI * 2); ctx.fillStyle = '#090A0D'; ctx.fill();
+      // Multi-coated subtle optical glass reflection
+      ctx.beginPath(); ctx.arc(lx, ly, lr * 0.44, 0, Math.PI * 2);
+      const og = ctx.createRadialGradient(lx - 14, ly - 14, 4, lx, ly, lr * 0.44);
+      og.addColorStop(0.0, '#3C4E68'); og.addColorStop(0.45, '#12161E'); og.addColorStop(1.0, '#040507');
+      ctx.fillStyle = og; ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.beginPath(); ctx.arc(lx - 18, ly - 18, 8, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Tiny CNC Torx screw + Iconic Matte Nothing Red Recording Square (#D71921 — exact phone4a_50s_1.jpg Row 3 Col 2!)
+    // Screw
+    ctx.beginPath(); ctx.arc(-92, 212, 18, 0, Math.PI * 2);
+    ctx.fillStyle = '#9EA4AE'; ctx.fill();
+    ctx.beginPath(); ctx.arc(-92, 212, 9, 0, Math.PI * 2);
+    ctx.fillStyle = '#2B2F36'; ctx.fill();
+
+    // Red Square Indicator
+    rrPath(ctx, -112, -230, 44, 44, 7);
+    ctx.fillStyle = RED;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // RIGHT HERO: Giant Circular 17x17 Physical LED Glyph Matrix!
+    const mx = 205, my = 0, mr = 262;
+    const beatF = t / BEAT_S;
+    const beatPulse = Math.exp(-(beatF % 1.0) * 6.5);
+
+    if (t < 5.75) {
+      // Mode A (4.0 - 5.75s): Live 128 BPM Symmetric Sound Equalizer (exact phone4a_50s_1.jpg Row 1 Col 3!)
+      drawCircularGlyphMatrix(mx, my, mr, 17, (gx, gy, N) => {
+        const cy = 8;
+        const distY = Math.abs(gy - cy);
+        // Symmetric multi-band audio heights synced to 128 BPM!
+        const heights = [1, 2, 4, 6, 3, 5, 7, 4, 8, 4, 7, 5, 3, 6, 4, 2, 1];
+        const wave = 0.55 + 0.45 * Math.sin(t * 14.0 + gx * 0.95);
+        const h = Math.round(heights[gx] * (0.45 + 0.55 * beatPulse) * (0.72 + 0.38 * wave));
+        return distY <= h ? 1.0 : 0.0;
+      });
+    } else if (t < 7.20) {
+      // Mode B (5.75 - 7.20s): Rotating Pixel Bottle / Radar Dial (homage to phone3_30s_1.jpg!)
+      const ang = (t - 5.75) * 4.2;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      drawCircularGlyphMatrix(mx, my, mr, 17, (gx, gy, N) => {
+        const dx = gx - 8, dy = gy - 8;
+        const rx = dx * ca - dy * sa;
+        const ry = dx * sa + dy * ca;
+        // Pixel arrow / pointer shape
+        const inShaft = Math.abs(rx) <= 1.2 && ry >= -5.5 && ry <= 5.5;
+        const inHead = (ry >= -6.5 && ry <= -2.0) && (Math.abs(rx) <= (ry + 6.8) * 0.85);
+        const isTip = Math.hypot(rx, ry + 6.0) < 1.3;
+        if (isTip) return -1.0; // Blazing red pointer tip!
+        return (inShaft || inHead) ? 1.0 : 0.0;
+      });
+    } else {
+      // Mode C (7.20 - 8.50s): Crisp Digital Charge Gauge + Lightning Icon
+      const fillRows = Math.floor(lerp(3, 14, smootherstep(7.20, 8.20, t)));
+      drawCircularGlyphMatrix(mx, my, mr, 17, (gx, gy, N) => {
+        const dx = gx - 8, dy = gy - 8;
+        // Outer circular charge ring
+        const r = Math.hypot(dx, dy);
+        if (r >= 6.4 && r <= 7.6) {
+          const ang = (Math.atan2(dy, dx) + Math.PI * 0.5 + Math.PI * 2) % (Math.PI * 2);
+          const prog = smootherstep(7.20, 8.25, t) * Math.PI * 2;
+          return ang <= prog ? 1.0 : 0.0;
+        }
+        // Center pixel lightning bolt
+        const bolt = (gy === 4 && gx === 9) || (gy === 5 && (gx === 8 || gx === 9))
+          || (gy === 6 && (gx === 7 || gx === 8)) || (gy === 7 && (gx >= 6 && gx <= 10))
+          || (gy === 8 && (gx >= 6 && gx <= 10)) || (gy === 9 && (gx === 8 || gx === 9))
+          || (gy === 10 && (gx === 7 || gx === 8)) || (gy === 11 && gx === 7);
+        return bolt ? 1.0 : 0.0;
+      });
+    }
+
+    ctx.restore();
+
+    // Minimalist Nothing serif micro-caption in generous studio white negative space (exact phone4a_50s_1.jpg!)
+    ctx.fillStyle = '#18191D';
+    ctx.font = '400 22px "Times New Roman", "Georgia", serif';
+    ctx.textAlign = 'left';
+    const modeLabel = t < 5.75 ? 'Glyph Matrix  —  Audio Reactive' : (t < 7.20 ? 'Glyph Matrix  —  Spin & Play' : 'Glyph Matrix  —  Live Telemetry');
+    ctx.fillText(modeLabel, 84, H - 72);
+    ctx.textAlign = 'right';
+    ctx.font = '500 15px "SF Mono", "Menlo", monospace';
+    ctx.fillStyle = 'rgba(24, 25, 29, 0.55)';
+    ctx.fillText('17×17 MICRO-LED DIFFUSER  ·  ANODIZED ALUMINUM', W - 84, H - 72);
+  }
+
+  // =========================================================================
+  // ACT 3 (8.5 - 13.0s): Nothing OS Modular Monochrome Widget Board (phone4a_50s_2.jpg!)
+  // =========================================================================
+  function drawAct3(t) {
+    const lt = t - 8.5;
+    ctx.fillStyle = STUDIO;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle hairline architectural grid on studio alabaster
+    ctx.strokeStyle = 'rgba(18, 20, 24, 0.06)';
+    ctx.lineWidth = 1.0;
+    for (let x = 120; x < W; x += 120) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 120; y < H; y += 120) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    // Minimalist serif header (exact phone4a_50s_2.jpg!)
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#141518';
+    ctx.font = '400 26px "Times New Roman", "Georgia", serif';
+    ctx.fillText('Nothing OS', W * 0.5, 92);
+
+    const w1 = spring(lt / 0.72, 11.5, 0.70);
+    const w2 = spring((lt - 0.14) / 0.72, 11.5, 0.70);
+    const w3 = spring((lt - 0.28) / 0.72, 11.5, 0.70);
+    const w4 = spring((lt - 0.42) / 0.72, 11.5, 0.70);
+
+    // 1. Top-Left Wide Widget: NDot Live Digital Clock ("10:20" -> "10:21" at 10.6s!)
+    {
+      ctx.save();
+      const wx = 300, wy = 190 + (1 - w1) * 90, ww = 640, wh = 310;
+      ctx.globalAlpha = clamp01(w1 * 1.4);
+      ctx.shadowColor = 'rgba(0,0,0,0.12)'; ctx.shadowBlur = 44; ctx.shadowOffsetY = 18;
+      rrPath(ctx, wx, wy, ww, wh, 56);
+      ctx.fillStyle = '#111215'; ctx.fill();
+      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+      const clk = t >= 10.60 ? '10:21' : '10:20';
+      drawNDotText(clk, wx + ww * 0.5, wy + wh * 0.5 + 14, 16.5, 5.8, '#FFFFFF', '#22242A', 1.0, false);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.52)';
+      ctx.font = '500 15px "SF Mono", "Menlo", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('LONDON  ·  GMT+0', wx + 44, wy + 52);
+      ctx.fillStyle = RED;
+      ctx.beginPath(); ctx.arc(wx + ww - 48, wy + 48, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // 2. Top-Right Wide Widget: Quick Controls Matrix (8 Circular Tactile Toggles — ONE blazing Red toggle!)
+    {
+      ctx.save();
+      const wx = 980, wy = 190 + (1 - w2) * 90, ww = 640, wh = 310;
+      ctx.globalAlpha = clamp01(w2 * 1.4);
+      ctx.shadowColor = 'rgba(0,0,0,0.10)'; ctx.shadowBlur = 44; ctx.shadowOffsetY = 18;
+      rrPath(ctx, wx, wy, ww, wh, 56);
+      ctx.fillStyle = '#E6E7EB'; ctx.fill();
+      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+      const activeIdx = t < 10.1 ? 0 : (t < 11.4 ? 2 : 5);
+      const icons = ['WI-FI', 'BT', 'GLYPH', '5G', 'AI', 'REC', 'NFC', 'ZEN'];
+      for (let i = 0; i < 8; i++) {
+        const col = i % 4, row = Math.floor(i / 4);
+        const cx = wx + 112 + col * 138;
+        const cy = wy + 96 + row * 120;
+        const isRed = (i === activeIdx);
+        const isDark = (i === 0 || i === 1 || i === 4) && !isRed;
+        ctx.beginPath(); ctx.arc(cx, cy, 48, 0, Math.PI * 2);
+        ctx.fillStyle = isRed ? RED : (isDark ? '#141518' : '#FFFFFF');
+        ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = (isRed || isDark) ? '#FFFFFF' : '#141518';
+        ctx.font = '600 15px "SF Mono", "Menlo", monospace';
+        ctx.fillText(icons[i], cx, cy + 1);
+      }
+      ctx.restore();
+    }
+
+    // 3. Bottom-Left Widget: Audio Waveform & Ear (3) Battery Pill
+    {
+      ctx.save();
+      const wx = 300, wy = 540 + (1 - w3) * 90, ww = 640, wh = 340;
+      ctx.globalAlpha = clamp01(w3 * 1.4);
+      ctx.shadowColor = 'rgba(0,0,0,0.10)'; ctx.shadowBlur = 44; ctx.shadowOffsetY = 18;
+      rrPath(ctx, wx, wy, ww, wh, 56);
+      ctx.fillStyle = '#FFFFFF'; ctx.fill();
+      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = 1.5; ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#141518';
+      ctx.font = '600 16px "SF Mono", "Menlo", monospace';
+      ctx.fillText('EAR (3)  ·  ACTIVE NOISE CANCEL', wx + 44, wy + 54);
+
+      // Dot-matrix live audio bars inside card
+      const beatPulse = Math.exp(-((t / BEAT_S) % 1.0) * 6.0);
+      for (let c = 0; c < 18; c++) {
+        const hDots = Math.max(1, Math.round((2 + 4.5 * Math.abs(Math.sin(t * 7.5 + c * 0.55))) * (0.65 + 0.45 * beatPulse)));
+        for (let r = 0; r < 8; r++) {
+          const dx = wx + 56 + c * 30;
+          const dy = wy + 252 - r * 20;
+          const on = r < hDots;
+          ctx.fillStyle = on ? (c === 12 ? RED : '#141518') : '#E5E7EB';
+          ctx.beginPath(); ctx.arc(dx, dy, 6.2, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      ctx.fillStyle = 'rgba(20, 21, 24, 0.58)';
+      ctx.font = '600 16px "SF Mono", "Menlo", monospace';
+      ctx.fillText('L  94%      R  92%      CASE  100%', wx + 44, wy + 300);
+      ctx.restore();
+    }
+
+    // 4. Bottom-Right Widget: Circular Analog Dot Compass + Red Needle
+    {
+      ctx.save();
+      const wx = 980, wy = 540 + (1 - w4) * 90, ww = 640, wh = 340;
+      ctx.globalAlpha = clamp01(w4 * 1.4);
+      ctx.shadowColor = 'rgba(0,0,0,0.12)'; ctx.shadowBlur = 44; ctx.shadowOffsetY = 18;
+      rrPath(ctx, wx, wy, ww, wh, 56);
+      ctx.fillStyle = '#111215'; ctx.fill();
+      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+      // Left compass dial
+      const ccx = wx + 184, ccy = wy + 170, ccr = 112;
+      for (let i = 0; i < 36; i++) {
+        const a = (i / 36) * Math.PI * 2 - Math.PI * 0.5;
+        const maj = (i % 9 === 0);
+        ctx.fillStyle = i === 0 ? RED : (maj ? '#FFFFFF' : 'rgba(255,255,255,0.24)');
+        ctx.beginPath();
+        ctx.arc(ccx + Math.cos(a) * ccr, ccy + Math.sin(a) * ccr, maj ? 5.2 : 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Rotating compass pointer
+      const ang = -0.5 + Math.sin(lt * 1.4) * 0.85;
+      ctx.save();
+      ctx.translate(ccx, ccy);
+      ctx.rotate(ang);
+      ctx.fillStyle = RED;
+      ctx.beginPath(); ctx.moveTo(0, -82); ctx.lineTo(-10, 0); ctx.lineTo(10, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.beginPath(); ctx.moveTo(0, 72); ctx.lineTo(-10, 0); ctx.lineTo(10, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+
+      // Right numeric heading readout in NDot
+      const deg = Math.round(((ang * 180 / Math.PI) + 360) % 360);
+      drawNDotText(String(deg).padStart(3, '0'), wx + 465, wy + 150, 14, 4.8, '#FFFFFF', '#23252C', 1.0, false);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(255,255,255,0.56)';
+      ctx.font = '500 15px "SF Mono", "Menlo", monospace';
+      ctx.fillText('NE  ·  51.5°N  0.1°W', wx + 465, wy + 245);
+      ctx.restore();
+    }
+
+    // Hairline technical callout annotation on margin
+    ctx.fillStyle = 'rgba(20, 21, 24, 0.54)';
+    ctx.font = '500 14px "SF Mono", "Menlo", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('ZERO BLOAT  ·  MONOCHROME CLARITY  ·  SINGLE ACCENT DISCIPLINE', W * 0.5, H - 72);
+  }
+
+  // =========================================================================
+  // ACT 4 (13.0 - 16.8s): 128 BPM High-Velocity Dot-Matrix Strobe Montage
+  // =========================================================================
+  function drawAct4(t) {
+    const lt = t - 13.0;
+    drawDarkLEDGrid(24, 4.8);
+
+    // Rapid beat-locked Nothing manifesto hits!
+    if (lt < 1.10) {
+      drawNDotText('PURE.', W * 0.5, H * 0.5, 32, 11.2, '#FFFFFF', null, 1.0, true);
+    } else if (lt < 2.20) {
+      drawNDotText('TACTILE.', W * 0.5, H * 0.5, 28, 9.8, '#FFFFFF', null, 1.0, true);
+    } else if (lt < 3.25) {
+      drawNDotText('PLAYFUL.', W * 0.5, H * 0.5, 28, 9.8, '#FFFFFF', null, 1.0, true);
+    } else {
+      // Converging LED pixel burst wiping into Act 5 Finale!
+      const p = smootherstep(3.25, 3.80, lt);
+      const rad = lerp(960, 220, p);
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 18;
+      ctx.beginPath(); ctx.arc(W * 0.5, H * 0.5, rad, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = RED;
+      ctx.beginPath(); ctx.arc(W * 0.5, H * 0.5, 22 * p, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Crisp corner beat counter
+    const bNum = Math.floor(lt / BEAT_S) + 1;
+    ctx.fillStyle = RED;
+    ctx.fillRect(68, 62, 16, 16);
+    ctx.fillStyle = 'rgba(255,255,255,0.62)';
+    ctx.font = '500 15px "SF Mono", "Menlo", monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('PULSE // BEAT 0' + Math.min(8, bNum), 100, 75);
+  }
+
+  // =========================================================================
+  // ACT 5 (16.8 - 20.0s): Iconic London Gallery Finale — Circular Glyph Emblem + NOTHING (3)
+  // =========================================================================
+  function drawAct5(t) {
+    const lt = t - 16.8;
+    ctx.fillStyle = STUDIO;
+    ctx.fillRect(0, 0, W, H);
+
+    const pop = spring(lt / 0.85, 11.0, 0.72);
+    const cx = W * 0.5, cy = H * 0.41;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(pop, pop);
+
+    // Outer machined brushed-silver ring bezel
+    ctx.shadowColor = 'rgba(0,0,0,0.18)'; ctx.shadowBlur = 55; ctx.shadowOffsetY = 24;
+    ctx.beginPath(); ctx.arc(0, 0, 174, 0, Math.PI * 2);
+    const ringG = ctx.createLinearGradient(-174, -174, 174, 174);
+    ringG.addColorStop(0.0, '#ECEEF2'); ringG.addColorStop(0.5, '#A6ACB6'); ringG.addColorStop(1.0, '#D7DBE2');
+    ctx.fillStyle = ringG; ctx.fill();
+    ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+    // Circular 15x15 Glyph Matrix pulsing clean geometric "(3)" + red dot!
+    const pulse = 0.7 + 0.3 * Math.sin(lt * 5.0);
+    drawCircularGlyphMatrix(0, 0, 152, 15, (gx, gy, N) => {
+      const dx = gx - 7, dy = gy - 7;
+      const r = Math.hypot(dx, dy);
+      // Iconic Nothing red dot at bottom-right of glyph circle
+      if (gx === 10 && gy === 10) return -1.0;
+      // Crisp outer dotted ring
+      if (r >= 5.3 && r <= 6.2 && ((gx + gy) % 2 === 0)) return 0.92 * pulse;
+      // Clean pixel "3" centered inside
+      const bmp = FONT5X7['3'];
+      const bx = gx - 5, by = gy - 4;
+      if (bx >= 0 && bx < 5 && by >= 0 && by < 7 && bmp[by][bx] === '1') return 1.0;
+      return 0.0;
+    });
+    ctx.restore();
+
+    // Bold NDot Wordmark "NOTHING" on crisp studio alabaster
+    const wOp = smoothstep(17.15, 17.75, t);
+    if (wOp > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = wOp;
+      drawNDotText('NOTHING', W * 0.5, 696, 13.5, 4.8, '#111215', null, smoothstep(17.15, 17.95, t), false);
+
+      // Single signature crimson square period right beside wordmark!
+      ctx.fillStyle = RED;
+      ctx.fillRect(W * 0.5 + 298, 722, 14, 14);
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(20, 21, 24, 0.62)';
+      ctx.font = '400 24px "Times New Roman", "Georgia", serif';
+      ctx.fillText('Come to play.', W * 0.5, 796);
+
+      ctx.fillStyle = 'rgba(20, 21, 24, 0.42)';
+      ctx.font = '500 14px "SF Mono", "Menlo", monospace';
+      ctx.fillText('GLYPH MATRIX  ·  NOTHING OS  ·  60 FPS', W * 0.5, 844);
+      ctx.restore();
+    }
+  }
+
+  // =========================================================================
+  // WebGL2 Optical LED Diffuser Halation Bloom + Micro-Grain Post-Pass
+  // =========================================================================
+  const canvas = document.getElementById('gl-canvas');
+  const gl = canvas.getContext('webgl2', {
+    alpha: false, antialias: false, depth: false, stencil: false,
+    powerPreference: 'high-performance', preserveDrawingBuffer: true
+  });
+
+  const VERT_SRC = `#version 300 es
+precision highp float;
+in vec2 aPos;
+out vec2 vUv;
+void main() {
+  vUv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5);
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`;
+
+  const FRAG_SRC = `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform sampler2D u_tex;
+uniform vec2 u_res;
+uniform float u_frame;
+uniform float u_bloomAmt;
+uniform float u_fade;
+
+float hash21(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+
+void main() {
+  vec2 uv = vUv;
+  vec3 base = texture(u_tex, uv).rgb;
+
+  // Physical LED optical glass halation (12-tap dual-ring bloom on bright white/red pixels)
+  vec3 col = base;
+  if (u_bloomAmt > 0.01) {
+    vec3 glow = vec3(0.0);
+    vec2 px1 = 6.0 / u_res;
+    vec2 px2 = 16.0 / u_res;
+    for (int i = 0; i < 6; i++) {
+      float a = float(i) * 1.04719755;
+      vec2 d = vec2(cos(a), sin(a));
+      vec3 s1 = texture(u_tex, clamp(uv + d * px1, 0.001, 0.999)).rgb;
+      vec3 s2 = texture(u_tex, clamp(uv + d * px2, 0.001, 0.999)).rgb;
+      float l1 = max(max(s1.r, s1.g), s1.b);
+      float l2 = max(max(s2.r, s2.g), s2.b);
+      glow += s1 * smoothstep(0.62, 1.0, l1) * 0.11;
+      glow += s2 * smoothstep(0.72, 1.0, l2) * 0.06;
+    }
+    col += glow * u_bloomAmt;
+  }
+
+  // Subtle physical tactile film/matte surface grain
+  float g = (hash21(gl_FragCoord.xy + vec2(u_frame * 1.9, u_frame * 3.7)) - 0.5) * 0.015;
+  col += g;
+
+  // Clean subtle edge vignette + open/close fade
+  vec2 vigUv = (uv - 0.5) * vec2(1.04, 1.12);
+  col *= clamp(1.0 - dot(vigUv, vigUv) * 0.14, 0.80, 1.0);
+  col *= (1.0 - u_fade);
+
+  fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`;
+
+  function compile(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+    return sh;
+  }
+
+  let prog = null, scTex = null;
+  const U = {};
+  if (gl) {
+    try {
+      const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
+      const fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+      prog = gl.createProgram();
+      gl.attachShader(prog, vs); gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+      gl.useProgram(prog);
+
+      const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+      const vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(prog, 'aPos');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+      scTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, scTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+      ['u_tex','u_res','u_frame','u_bloomAmt','u_fade'].forEach(k => {
+        U[k] = gl.getUniformLocation(prog, k);
+      });
+      gl.uniform1i(U.u_tex, 0);
+      gl.viewport(0, 0, W, H);
+    } catch (e) {
+      console.error('WebGL2 init error:', e);
+      prog = null;
+    }
+  }
+
+  const scrubber = document.getElementById('scrubber');
+  const hudReadout = document.getElementById('hud-readout');
+  let curFrame = 0;
+
+  window.setFrame = function setFrame(f) {
+    const frame = Math.max(0, Math.min(TOTAL_FRAMES - 1, Math.round(Number(f) || 0)));
+    curFrame = frame;
+    const t = frame / FPS;
+
+    let bloomAmt = 0.55;
+    if (t < 4.0) { drawAct1(t); bloomAmt = 0.65; }
+    else if (t < 8.5) { drawAct2(t); bloomAmt = 0.22; }
+    else if (t < 13.0) { drawAct3(t); bloomAmt = 0.04; }
+    else if (t < 16.8) { drawAct4(t); bloomAmt = 0.72; }
+    else { drawAct5(t); bloomAmt = 0.08; }
+
+    const openFade = 1.0 - smootherstep(0.0, 0.24, t);
+    const closeFade = smootherstep(19.65, 19.98, t);
+    const fade = Math.max(openFade, closeFade);
+
+    if (gl && prog) {
+      gl.useProgram(prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, scTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scCanvas);
+      gl.uniform2f(U.u_res, W, H);
+      gl.uniform1f(U.u_frame, frame);
+      gl.uniform1f(U.u_bloomAmt, bloomAmt);
+      gl.uniform1f(U.u_fade, fade);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.flush();
+    }
+
+    if (!IS_CAPTURE) {
+      scrubber.value = String(frame);
+      hudReadout.textContent = 'f' + String(frame).padStart(4, '0') + ' / ' + t.toFixed(2).padStart(5, '0') + 's';
+    }
+  };
+
+  window.setFrame(0);
+
+  if (!IS_CAPTURE) {
+    let playing = true, lastTs = performance.now(), acc = 0;
+    const btn = document.getElementById('btn-play');
+    btn.addEventListener('click', () => {
+      playing = !playing; btn.textContent = playing ? 'Pause' : 'Play'; lastTs = performance.now();
+    });
+    scrubber.addEventListener('input', () => {
+      playing = false; btn.textContent = 'Play'; window.setFrame(parseInt(scrubber.value, 10));
+    });
+    function loop(now) {
+      if (playing) {
+        acc += (now - lastTs) / 1000; lastTs = now;
+        const step = 1 / FPS;
+        if (acc >= step) {
+          const adv = Math.floor(acc / step); acc -= adv * step;
+          window.setFrame((curFrame + adv) % TOTAL_FRAMES);
+        }
+      } else { lastTs = now; }
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  }
+})();
+</script>
+</body>
+</html>
