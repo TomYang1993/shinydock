@@ -667,8 +667,8 @@ private struct SectionCard: View {
             }
             if enabled {
                 previewPanel
-                if app.category == .aiTools, look == .fill {
-                    LowQuotaOptions(app: app, delegate: delegate)
+                if look == .fill || look == .storage {
+                    OverlayStyleOptions(app: app, delegate: delegate, look: look)
                 }
                 if showsLiveMode {
                     ClaudeCodeSetup(delegate: delegate)
@@ -862,6 +862,114 @@ private struct SectionCard: View {
         case .off: return "Off."
         case .working: return "Working: \(health.summary)"
         default: return health.message ?? health.summary
+        }
+    }
+}
+
+/// For one AI tool or cloud drive: which look its hover overlay uses (the glass fill or one
+/// of the six dot designs), and for the dot designs, their colour, shape, motion, strength and
+/// backdrop. Each tile draws this app's own icon in that design.
+private struct OverlayStyleOptions: View {
+    let app: SupportedApp
+    @ObservedObject var delegate: AppDelegate
+    let look: OverlayLook
+    @AppStorage private var raw: String
+
+    init(app: SupportedApp, delegate: AppDelegate, look: OverlayLook) {
+        self.app = app
+        self.delegate = delegate
+        self.look = look
+        _raw = AppStorage(wrappedValue: "", OverlayStyle.key(bundleID: app.bundleID))
+    }
+
+    private var style: OverlayStyle { OverlayStyle.decode(raw) }
+
+    private func update(_ change: (inout OverlayStyle) -> Void) {
+        var next = style
+        change(&next)
+        raw = next.encoded
+        delegate.refreshOverlay()
+    }
+
+    private func binding<Value>(_ path: WritableKeyPath<OverlayStyle, Value>) -> Binding<Value> {
+        Binding(get: { style[keyPath: path] }, set: { value in update { $0[keyPath: path] = value } })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Style").fontWeight(.semibold)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(OverlayStyle.Design.allCases) { design in tile(design) }
+                }
+                .padding(.vertical, 2)
+            }
+            if style.design == .glass {
+                if app.category == .aiTools, look == .fill {
+                    LowQuotaOptions(app: app, delegate: delegate)
+                }
+            } else {
+                row("Colour") {
+                    Picker("Colour", selection: binding(\.palette)) {
+                        Text(look == .storage ? "Grey" : "Battery").tag(OverlayStyle.Palette.battery)
+                        Text("White").tag(OverlayStyle.Palette.white)
+                        Text("Icon tint").tag(OverlayStyle.Palette.tint)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
+                row("Dot shape") {
+                    Picker("Dot shape", selection: binding(\.shape)) {
+                        Text("Round").tag(OverlayStyle.DotShape.round)
+                        Text("Square").tag(OverlayStyle.DotShape.square)
+                        Text("Fine").tag(OverlayStyle.DotShape.fine)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
+                row("Motion") {
+                    Picker("Motion", selection: binding(\.motion)) {
+                        Text("Still").tag(OverlayStyle.Motion.still)
+                        Text("Intro").tag(OverlayStyle.Motion.intro)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
+                row("Dot strength") {
+                    Slider(value: binding(\.strength), in: 0.2...1).frame(width: 220)
+                }
+                row("Backdrop") {
+                    Slider(value: binding(\.backdrop), in: 0...1).frame(width: 220)
+                }
+            }
+        }
+    }
+
+    private func tile(_ design: OverlayStyle.Design) -> some View {
+        let selected = style.design == design
+        var preview = style
+        preview.design = design
+        preview.motion = .still
+        return Button { update { $0.design = design } } label: {
+            VStack(spacing: 2) {
+                PreviewIcon(bundleID: app.bundleID, look: look, pointing: true, cursor: 0, overlayOpacity: 1,
+                            used: look == .storage ? 0.63 : 0.28, size: 54, style: preview)
+                Text(design.title).font(.caption).lineLimit(1)
+            }
+            .frame(width: 84)
+            .padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.03)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.06), lineWidth: selected ? 1.5 : 0.5))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(design.title)
+    }
+
+    private func row<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            content()
         }
     }
 }

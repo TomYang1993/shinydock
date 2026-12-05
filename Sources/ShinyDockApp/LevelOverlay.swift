@@ -37,16 +37,31 @@ struct LevelOverlay: View {
     private var color: Color { neutral ? Self.storageColor : Self.levelColor(used: primary.fraction) }
     private var isLow: Bool { !neutral && primary.fraction >= 0.8 }
     @AppStorage private var lowStyle: String
+    /// This app's chosen look (glass fill or one of the dot designs), saved per app.
+    @AppStorage private var styleRaw: String
+    /// Settings' design picker draws each design without saving it.
+    var styleOverride: OverlayStyle?
 
-    init(windows: [UsageWindow], bundleID: String) {
+    init(windows: [UsageWindow], bundleID: String, style: OverlayStyle? = nil) {
         self.windows = windows
         self.bundleID = bundleID
+        self.styleOverride = style
         _lowStyle = AppStorage(wrappedValue: LowQuotaStyle.global, LowQuotaStyle.key(bundleID: bundleID))
+        _styleRaw = AppStorage(wrappedValue: "", OverlayStyle.key(bundleID: bundleID))
     }
+    private var style: OverlayStyle { styleOverride ?? OverlayStyle.decode(styleRaw) }
     private var pulses: Bool { isLow && lowStyle == LowQuotaStyle.pulse.rawValue }
     private var pill: Bool { isLow && lowStyle != LowQuotaStyle.pulse.rawValue }
 
     var body: some View {
+        if style.design == .glass {
+            glass
+        } else {
+            DotMatrixOverlay(level: level, neutral: neutral, low: isLow, bundleID: bundleID, style: style)
+        }
+    }
+
+    private var glass: some View {
         GeometryReader { geometry in
             let size = geometry.size
             // Apple's icon grid: artwork sits ~10% in from each edge of the icon square.
