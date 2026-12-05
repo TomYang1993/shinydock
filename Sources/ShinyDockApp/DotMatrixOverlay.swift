@@ -20,6 +20,9 @@ struct OverlayStyle: Codable, Equatable {
             }
         }
     }
+    /// The designs Settings offers for now; the others stay in code but hidden.
+    static let offered: [Design] = [.glass, .led, .ring]
+
     enum Palette: String, Codable, CaseIterable { case battery, white, tint }
     enum DotShape: String, Codable, CaseIterable { case round, square, fine }
     enum Motion: String, Codable, CaseIterable { case still, intro }
@@ -47,10 +50,15 @@ struct OverlayStyle: Codable, Equatable {
 
     static func key(bundleID: String) -> String { "overlayStyle.\(bundleID)" }
 
-    static func decode(_ raw: String) -> OverlayStyle {
-        guard !raw.isEmpty, let style = try? JSONDecoder().decode(OverlayStyle.self, from: Data(raw.utf8)) else {
-            return OverlayStyle()
+    /// An app's saved style. Nothing saved yet (or a design that's hidden now): AI tools get
+    /// the LED panel, cloud drives keep the glass fill.
+    static func decode(_ raw: String, ai: Bool) -> OverlayStyle {
+        var style = OverlayStyle()
+        if !raw.isEmpty, let saved = try? JSONDecoder().decode(OverlayStyle.self, from: Data(raw.utf8)) {
+            style = saved
+            if offered.contains(style.design) { return style }
         }
+        style.design = ai ? .led : .glass
         return style
     }
 
@@ -216,7 +224,7 @@ private struct DotPainter {
     }
 
     private func ring(_ ctx: inout GraphicsContext, _ art: CGRect, _ radius: CGFloat) {
-        let inset = art.width * 0.075
+        let inset = art.width * 0.045
         let path = perimeter(art.insetBy(dx: inset, dy: inset), radius: max(0, radius - inset))
         let count = n >= 25 ? 44 : 32
         let r = art.width * (n >= 25 ? 0.022 : 0.03)
@@ -289,17 +297,25 @@ private struct DotPainter {
         return (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r
     }
 
-    /// Where the number's dots go, centred on the grid (5×7 dot font).
+    /// Where the number's dots go, centred on the grid. Uses the widest dot font (5, 4 or 3
+    /// dots wide, all 7 tall) whose number plus its plate stays inside the middle 80% of the
+    /// icon, so "100" never runs off the edge.
     private func layout(_ string: String) -> Digits {
         var digits = Digits()
+        let chars = string.filter { Self.font5[$0] != nil }
+        let font = [Self.font5, Self.font4, Self.font3].first { font in
+            let width = (font["0"]?.first?.count ?? 5) + 1
+            return Double(chars.count * width - 1 + 2) <= Double(n) * 0.8
+        } ?? Self.font3
+        let advance = (font["0"]?.first?.count ?? 3) + 1
         var points: [(Int, Int)] = []
         var x = 0
-        for ch in string {
-            guard let glyph = Self.font[ch] else { continue }
+        for ch in chars {
+            guard let glyph = font[ch] else { continue }
             for (y, row) in glyph.enumerated() {
                 for (i, bit) in row.enumerated() where bit == "1" { points.append((x + i, y)) }
             }
-            x += 6
+            x += advance
         }
         digits.w = max(0, x - 1)
         digits.c0 = (n - digits.w) / 2
@@ -385,7 +401,7 @@ private struct DotPainter {
         return x - x.rounded(.down)
     }
 
-    private static let font: [Character: [String]] = [
+    private static let font5: [Character: [String]] = [
         "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
         "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
         "2": ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
@@ -397,6 +413,32 @@ private struct DotPainter {
         "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
         "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
         "%": ["11001", "11010", "00010", "00100", "01000", "01011", "10011"],
+    ]
+    private static let font4: [Character: [String]] = [
+        "0": ["0110", "1001", "1001", "1001", "1001", "1001", "0110"],
+        "1": ["0010", "0110", "0010", "0010", "0010", "0010", "0111"],
+        "2": ["0110", "1001", "0001", "0010", "0100", "1000", "1111"],
+        "3": ["1110", "0001", "0001", "0110", "0001", "0001", "1110"],
+        "4": ["0010", "0110", "1010", "1010", "1111", "0010", "0010"],
+        "5": ["1111", "1000", "1110", "0001", "0001", "1001", "0110"],
+        "6": ["0110", "1000", "1000", "1110", "1001", "1001", "0110"],
+        "7": ["1111", "0001", "0010", "0010", "0100", "0100", "0100"],
+        "8": ["0110", "1001", "1001", "0110", "1001", "1001", "0110"],
+        "9": ["0110", "1001", "1001", "0111", "0001", "0001", "0110"],
+        "%": ["1001", "1001", "0010", "0110", "0100", "1001", "1001"],
+    ]
+    private static let font3: [Character: [String]] = [
+        "0": ["111", "101", "101", "101", "101", "101", "111"],
+        "1": ["010", "110", "010", "010", "010", "010", "111"],
+        "2": ["111", "001", "001", "111", "100", "100", "111"],
+        "3": ["111", "001", "001", "111", "001", "001", "111"],
+        "4": ["101", "101", "101", "111", "001", "001", "001"],
+        "5": ["111", "100", "100", "111", "001", "001", "111"],
+        "6": ["111", "100", "100", "111", "101", "101", "111"],
+        "7": ["111", "001", "001", "010", "010", "010", "010"],
+        "8": ["111", "101", "101", "111", "101", "101", "111"],
+        "9": ["111", "101", "101", "111", "001", "001", "111"],
+        "%": ["101", "001", "010", "010", "010", "100", "101"],
     ]
 }
 

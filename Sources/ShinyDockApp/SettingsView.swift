@@ -867,7 +867,7 @@ private struct SectionCard: View {
 }
 
 /// For one AI tool or cloud drive: which look its hover overlay uses (the glass fill or one
-/// of the six dot designs), and for the dot designs, their colour, shape, motion, strength and
+/// of the dot designs), and for the dot designs, their colour, shape, motion, strength and
 /// backdrop. Each tile draws this app's own icon in that design.
 private struct OverlayStyleOptions: View {
     let app: SupportedApp
@@ -882,7 +882,7 @@ private struct OverlayStyleOptions: View {
         _raw = AppStorage(wrappedValue: "", OverlayStyle.key(bundleID: app.bundleID))
     }
 
-    private var style: OverlayStyle { OverlayStyle.decode(raw) }
+    private var style: OverlayStyle { OverlayStyle.decode(raw, ai: look == .fill) }
 
     private func update(_ change: (inout OverlayStyle) -> Void) {
         var next = style
@@ -900,7 +900,7 @@ private struct OverlayStyleOptions: View {
             Text("Style").fontWeight(.semibold)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(OverlayStyle.Design.allCases) { design in tile(design) }
+                    ForEach(OverlayStyle.offered) { design in tile(design) }
                 }
                 .padding(.vertical, 2)
             }

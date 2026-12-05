@@ -49,7 +49,7 @@ struct LevelOverlay: View {
         _lowStyle = AppStorage(wrappedValue: LowQuotaStyle.global, LowQuotaStyle.key(bundleID: bundleID))
         _styleRaw = AppStorage(wrappedValue: "", OverlayStyle.key(bundleID: bundleID))
     }
-    private var style: OverlayStyle { styleOverride ?? OverlayStyle.decode(styleRaw) }
+    private var style: OverlayStyle { styleOverride ?? OverlayStyle.decode(styleRaw, ai: !neutral) }
     private var pulses: Bool { isLow && lowStyle == LowQuotaStyle.pulse.rawValue }
     private var pill: Bool { isLow && lowStyle != LowQuotaStyle.pulse.rawValue }
 
