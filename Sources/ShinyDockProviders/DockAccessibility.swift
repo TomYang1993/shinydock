@@ -28,6 +28,15 @@ public enum DockAccessibility {
         return AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     }
 
+    /// Adds SmartDock to the Accessibility list (via the system prompt) and opens that pane of
+    /// System Settings, so the user only has to flip the switch. The prompt alone shows just once.
+    public static func openSettings() {
+        requestTrust()
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     /// The Dock's process id and its icon list element (the target for AXObserver notifications).
     public static func dockList() -> (pid: pid_t, list: AXUIElement)? {
         guard isTrusted,
