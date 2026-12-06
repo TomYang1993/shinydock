@@ -57,12 +57,17 @@ codesign --force ${TIMESTAMP[@]+"${TIMESTAMP[@]}"} --options runtime \
   --identifier "$BUNDLE_ID" --sign "$IDENTITY" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 
-# Disk image with the app and an Applications shortcut to drag it onto.
-STAGE="$(mktemp -d)"
-cp -R "$APP" "$STAGE/"
-ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname "SmartDock" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
-rm -rf "$STAGE"
+# Disk image with the styled install window: background art, the app and an
+# Applications shortcut at set spots (design/dmg-window/). Built with dmgbuild,
+# which is installed once into a private Python environment.
+DMGBUILD_ENV="$HOME/Library/Caches/SmartDock-release/dmgbuild"
+if [ ! -x "$DMGBUILD_ENV/bin/dmgbuild" ]; then
+  echo "Installing dmgbuild (one time)…"
+  python3 -m venv "$DMGBUILD_ENV"
+  "$DMGBUILD_ENV/bin/pip" install --quiet dmgbuild
+fi
+"$DMGBUILD_ENV/bin/dmgbuild" -s "$ROOT/scripts/dmg-settings.py" \
+  -D app="$APP" -D root="$ROOT" "SmartDock" "$DMG"
 [ "$ADHOC" = 1 ] || codesign --force --timestamp --sign "$IDENTITY" "$DMG"
 
 if [ "$NOTARIZE" = 1 ]; then
