@@ -1,5 +1,5 @@
 const fs=require('fs');
-const W=640,H=400, AX=160, BX=480, IY=190; // icon centres (Finder coords), icon 128px
+const W=640,H=400, AX=160, BX=480, IY=186; // icon centres (icon+label group sits centred in the window) (Finder coords), icon 128px
 const PAL=['#3ee08f','#35d0ea','#4f8dff','#6f7dff','#9a6cff','#c06cff'];
 const grad=(id,x1,y1,x2,y2,stops)=>`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stops.map((c,i)=>`<stop offset="${i/(stops.length-1)}" stop-color="${c}"/>`).join('')}</linearGradient>`;
 const glow=(id,s)=>`<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${s}" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
@@ -27,10 +27,11 @@ const O={};
    navyBg+fib+`<rect x="56" y="${IY-80}" width="${W-112}" height="196" rx="40" fill="url(#dk)"/><rect x="56" y="${IY-80}" width="${W-112}" height="196" rx="40" fill="none" stroke="url(#hi)" stroke-width="1.5"/>
    <g filter="url(#g)">${chev}</g>`+caption('Drag SmartDock into Applications','#c9d3f2')+tags())}; }
 // C — Dot-matrix arrow: the LED-panel look from the Dock overlay
-{ let dots='';const S=12;for(let y=S/2;y<H;y+=S)for(let x=S/2;x<W;x+=S)dots+=`<circle cx="${x}" cy="${y}" r="1.2" fill="#9fb0ff" opacity=".10"/>`;
-  // arrow bitmap 15x9
-  const A=['000000000010000','000000000011000','000000000011100','111111111111110','111111111111111','111111111111110','000000000011100','000000000011000','000000000010000'];
-  let arr='';const ax=W/2-7*S,ay=IY-4*S;A.forEach((r,j)=>[...r].forEach((b,i)=>{if(b==='1'){const c=PAL[Math.min(5,Math.floor(i/15*6))];arr+=`<circle cx="${ax+i*S}" cy="${ay+j*S}" r="4.4" fill="${c}"/>`;}}));
+{ let dots='';const S=12;// grid anchored on the window's centre column and the icons' centre row, so the arrow sits on it
+  for(let y=IY%S;y<H;y+=S)for(let x=(W/2)%S;x<W;x+=S)dots+=`<circle cx="${x}" cy="${y}" r="1.2" fill="#9fb0ff" opacity=".10"/>`;
+  // arrow bitmap 13x9, centred on the window
+  const A=['0000000010000','0000000011000','0000000011100','1111111111110','1111111111111','1111111111110','0000000011100','0000000011000','0000000010000'];
+  let arr='';const ax=W/2-6*S,ay=IY-4*S;A.forEach((r,j)=>[...r].forEach((b,i)=>{if(b==='1'){const c=PAL[Math.min(5,Math.floor(i/13*6))];arr+=`<circle cx="${ax+i*S}" cy="${ay+j*S}" r="4.4" fill="${c}"/>`;}}));
   O.C={name:'Dot-matrix arrow',svg:svg(navy+glow('g',3),navyBg+dots+`<g filter="url(#g)">${arr}</g>`+tags())}; }
 // D — Daylight: light, calm, soft colour bloom and a thin gradient arrow
 { let bloom='';PAL.forEach((c,i)=>{bloom+=`<circle cx="${80+i*96}" cy="${H+10}" r="130" fill="${c}" opacity=".16"/>`;});

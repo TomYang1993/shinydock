@@ -18,5 +18,5 @@ icon_size = 128
 text_size = 13
 label_pos = "bottom"
 # Icon centres, matching the art (design/dmg-window/gen.js: AX, BX, IY).
-icon_locations = {"SmartDock.app": (160, 190), "Applications": (480, 190)}
+icon_locations = {"SmartDock.app": (160, 186), "Applications": (480, 186)}
 hide_extensions = ["SmartDock.app"]
