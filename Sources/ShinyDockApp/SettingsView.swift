@@ -112,7 +112,7 @@ private struct AppsTab: View {
     @State private var dockApps: [DockApp] = []
     @State private var dropTarget: ProviderCategory?
     @State private var axTrusted = DockAccessibility.isTrusted
-    /// While Accessibility is off, check every second so the list fills in as soon as it's allowed.
+    /// While the Dock list is empty, check every second so it fills in as soon as it can be read.
     private let axTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -133,10 +133,12 @@ private struct AppsTab: View {
         .animation(.easeOut(duration: 0.15), value: path)
         .onAppear { dockApps = DockApp.current() }
         .onReceive(axTimer) { _ in
-            guard !axTrusted, DockAccessibility.isTrusted else { return }
-            axTrusted = true
-            dockApps = DockApp.current()
-            delegate.refreshOverlay()
+            // Keep trying while the list is empty: right after Accessibility is switched on
+            // (or re-switched after a reinstall) the Dock can take a moment to answer.
+            guard dockApps.isEmpty else { return }
+            let trusted = DockAccessibility.isTrusted
+            if trusted != axTrusted { axTrusted = trusted; if trusted { delegate.refreshOverlay() } }
+            if trusted { dockApps = DockApp.current() }
         }
     }
 
