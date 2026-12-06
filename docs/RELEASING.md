@@ -31,11 +31,12 @@ People download it, drag it to Applications, and open it with no Gatekeeper warn
    - assembles `dist/SmartDock.app` (bundle ID `app.smartdock.SmartDock`, icon, Info.plist),
    - signs with hardened runtime and `Config/SmartDock.entitlements`,
    - makes `dist/SmartDock-<version>.dmg`, notarizes it with Apple, staples the ticket,
-   - checks it with Gatekeeper (`spctl`), and also writes a `.zip` and SHA-256 sums.
+   - checks it with Gatekeeper (`spctl`), and also writes a `.zip` and SHA-256 sums,
+   - adds the zip to the appcast for in-app updates (see below).
    `./scripts/release.sh --skip-notarize` makes a signed build without waiting for Apple.
 3. Test the DMG on a Mac (or a new user account) that has never run SmartDock: open it,
    drag to Applications, launch, grant Accessibility.
-4. Upload the DMG (see below).
+4. Upload the DMG and the zip to the GitHub release, then push the appcast (see below).
 
 ## Where to host the download
 
@@ -47,8 +48,24 @@ You don't need your own site. Options, simplest first:
 - **A simple landing page later** (GitHub Pages, Netlify, Vercel): free, links to the
   GitHub release. Useful for a product page and a stable download link.
 
-Automatic updates (Sparkle with a signed appcast) are not built in yet; the first release
-can ship without them and add them in 1.1.
+## In-app updates (Sparkle)
+
+SmartDock has **Check for Updates…** in its menu, and on the second launch Sparkle asks
+whether to check automatically. The app reads
+`https://tomyang1993.github.io/smartdock/appcast.xml` (the landing site repo,
+`~/projects/smartdock-site`) and only installs archives signed with SmartDock's EdDSA key.
+
+- **The private key** lives in the release Mac's login keychain (made once with Sparkle's
+  `generate_keys`, in `.build/artifacts/sparkle/Sparkle/bin/`). Never commit it. Back it up
+  with `generate_keys -x <file>` somewhere safe: without it, existing installs can't update.
+  The public half is `SUPublicEDKey` in `scripts/make-bundle.sh`.
+- **Each notarized `release.sh` run** signs the zip and adds (or replaces) its entry in
+  `../smartdock-site/appcast.xml` (set `APPCAST=` to use another path). The entry points at
+  `releases/download/v<version>/SmartDock-<version>.zip` on TomYang1993/smartdock.
+- **Order:** upload the DMG and the zip to the GitHub release first, then commit and push
+  the appcast. Pushing it first would offer an update whose download doesn't exist yet.
+- Sparkle compares `CFBundleVersion` (the commit count), so every release must be built
+  from a later commit than the one before.
 
 ## Entitlements and permissions
 

@@ -29,6 +29,9 @@ struct StatusMenu: View {
             openWindow(id: SettingsView.windowID)
         }
         .keyboardShortcut(",")
+        if let updater = delegate.updater {
+            Button("Check for Updates…") { updater.checkForUpdates(nil) }
+        }
         Divider()
         Button("Quit SmartDock") { NSApplication.shared.terminate(nil) }
             .keyboardShortcut("q")

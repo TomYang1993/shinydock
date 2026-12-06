@@ -27,6 +27,12 @@ BIN="$(swift build -c "$CONFIG" ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --show-bin-p
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/SmartDock"
 
+# Sparkle (in-app updates) ships as a framework next to the binary.
+mkdir -p "$APP/Contents/Frameworks"
+rm -rf "$APP/Contents/Frameworks/Sparkle.framework"
+ditto "$(dirname "$BIN")/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
+install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/SmartDock" 2>/dev/null || true
+
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -48,6 +54,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSHumanReadableCopyright</key><string>© $(date +%Y) SmartDock</string>
   <!-- Menu-bar only: no Dock icon of its own, no app switcher entry. -->
   <key>LSUIElement</key><true/>
+  <!-- Updates: appcast on the landing site, archives signed with the EdDSA key whose
+       private half is in the release Mac's login keychain (Sparkle's generate_keys). -->
+  <key>SUFeedURL</key><string>https://tomyang1993.github.io/smartdock/appcast.xml</string>
+  <key>SUPublicEDKey</key><string>p5dAQp0E9kdOoF0DL2MR/kYbqjyZ8Z40Knr05sLgRig=</string>
 </dict>
 </plist>
 PLIST
