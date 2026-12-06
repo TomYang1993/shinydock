@@ -30,10 +30,12 @@ IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
   | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -1)"
 if [ -n "$IDENTITY" ]; then
   echo "Signing with: $IDENTITY"
+  "$ROOT/scripts/sign-sparkle.sh" "$APP" "$IDENTITY"
   codesign --force --sign "$IDENTITY" --identifier "$BUNDLE_ID" "$APP"
 else
   echo "No 'Apple Development' identity found; signing ad-hoc."
   echo "If chips stop after a rebuild, toggle SmartDock off/on in Privacy & Security > Accessibility."
+  "$ROOT/scripts/sign-sparkle.sh" "$APP" -
   codesign --force --sign - --identifier "$BUNDLE_ID" "$APP"
 fi
 

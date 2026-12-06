@@ -52,6 +52,7 @@ mkdir -p "$DIST"
 "$ROOT/scripts/make-bundle.sh" release "$APP" universal
 
 # Hardened runtime + secure timestamp are required for notarization.
+"$ROOT/scripts/sign-sparkle.sh" "$APP" "$IDENTITY" ${TIMESTAMP[@]+"${TIMESTAMP[@]}"}
 codesign --force ${TIMESTAMP[@]+"${TIMESTAMP[@]}"} --options runtime \
   --entitlements "$ROOT/Config/SmartDock.entitlements" \
   --identifier "$BUNDLE_ID" --sign "$IDENTITY" "$APP"
@@ -84,4 +85,17 @@ fi
 # A zip of the stapled app too (some people and update tools prefer it).
 ditto -c -k --keepParent "$APP" "$ZIP"
 shasum -a 256 "$DMG" "$ZIP"
+
+# Appcast entry for in-app updates (notarized releases only). The zip is signed with the
+# EdDSA key in your login keychain; the entry goes into the landing site's appcast.xml,
+# which you commit and push after uploading the GitHub release.
+if [ "$NOTARIZE" = 1 ]; then
+  APPCAST="${APPCAST:-$ROOT/../smartdock-site/appcast.xml}"
+  SIGN_UPDATE="$(find "$ROOT/.build/artifacts" -path '*/Sparkle/bin/sign_update' | head -1)"
+  BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")"
+  python3 "$ROOT/scripts/appcast.py" "$APPCAST" "$VERSION" "$BUILD" \
+    "https://github.com/TomYang1993/smartdock/releases/download/v$VERSION/$(basename "$ZIP")" \
+    "$("$SIGN_UPDATE" "$ZIP")"
+  echo "Updated $APPCAST (commit and push it after the GitHub release is up)"
+fi
 echo "Ready: $DMG"

@@ -1,5 +1,6 @@
 import AppKit
 import ServiceManagement
+import Sparkle
 import ShinyDockCore
 import ShinyDockProviders
 import SwiftUI
@@ -55,6 +56,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private var scheduler: RefreshScheduler?
     private var overlay: DockOverlayController?
     private var observers: [NSObjectProtocol] = []
+    /// Sparkle, only in a bundle that names a feed (not `swift run`). It asks once, on the
+    /// second launch, whether to check for updates automatically.
+    let updater: SPUStandardUpdaterController? = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") == nil
+        ? nil : SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
 
     private var bundledBridge: URL? {
         Bundle.main.url(forResource: "claude-statusline-bridge", withExtension: "sh")
