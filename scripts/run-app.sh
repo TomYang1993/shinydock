@@ -16,7 +16,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$HOME/Applications/SmartDock.app"
 BUNDLE_ID="app.smartdock.SmartDock"
 
-# Quit the running copy (bundled or not) before replacing it.
+# Quit every running copy (this dev build and the installed one) before replacing it.
 pkill -x SmartDock 2>/dev/null || true
 # The app was called ShinyDock before: quit that copy and move it to the Trash.
 pkill -x ShinyDock 2>/dev/null || true
@@ -25,6 +25,9 @@ if [ -d "$HOME/Applications/ShinyDock.app" ]; then
   echo "Moved the old ShinyDock.app to the Trash."
 fi
 "$ROOT/scripts/make-bundle.sh" "$CONFIG" "$APP"
+# Dev builds don't self-update (no feed, no menu item); the installed copy in /Applications
+# does. pkill above quits that copy too, so only one SmartDock runs: open it again after.
+/usr/libexec/PlistBuddy -c "Delete :SUFeedURL" "$APP/Contents/Info.plist"
 
 IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
   | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -1)"
