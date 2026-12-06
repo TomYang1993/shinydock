@@ -167,22 +167,26 @@ struct DockPreview: View {
 /// - CPU & memory gets three icons so the colours teach themselves: CPU only (blue ring and
 ///   blue number), memory only (purple), and both, where memory climbs past CPU and the
 ///   number switches to purple: the higher one is always the one shown.
-/// Only runs while Settings is open; with Reduce Motion it shows the still "pointing" frame.
+/// Plays for a few loops each time Settings becomes the key window, then rests on the still
+/// "pointing" frame (also shown with Reduce Motion): redrawing it at 30 fps costs ~25% CPU.
 struct LooksGuide: View {
     /// (look, bundle ID of an app that uses it, caption)
     let examples: [(look: OverlayLook, bundleID: String, caption: String)]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.controlActiveState) private var activeState
+    @State private var playing = false
 
     private static let ram = Double(ProcessInfo.processInfo.physicalMemory)
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
+        let still = reduceMotion || !playing
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { context in
             let time = context.date.timeIntervalSinceReferenceDate
             HStack(alignment: .top, spacing: 22) {
                 ForEach(Array(examples.enumerated()), id: \.offset) { index, example in
                     let frame = LoopFrame(time: time + Double(index) * 0.6, hold: example.look == .rings ? 4.2 : 3.1)
                     VStack(spacing: 6) {
-                        icon(example, index: index, frame: frame, time: time)
+                        icon(example, index: index, frame: frame, time: time, still: still)
                         caption(example)
                             .font(.caption2)
                             .multilineTextAlignment(.center).frame(width: 88)
@@ -194,11 +198,17 @@ struct LooksGuide: View {
         .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 8)
         .frame(maxWidth: .infinity)
         .background(DockShelf())
+        .task(id: activeState) {
+            playing = activeState == .key
+            guard playing else { return }
+            try? await Task.sleep(for: .seconds(16))  // about two loops
+            playing = false
+        }
     }
 
     private func icon(_ example: (look: OverlayLook, bundleID: String, caption: String),
-                      index: Int, frame: LoopFrame, time: TimeInterval) -> some View {
-        if reduceMotion {
+                      index: Int, frame: LoopFrame, time: TimeInterval, still: Bool) -> some View {
+        if still {
             return PreviewIcon(bundleID: example.bundleID, look: example.look, pointing: true,
                                cpu: 42, memoryBytes: Self.ram * 0.3, size: 52)
         }
