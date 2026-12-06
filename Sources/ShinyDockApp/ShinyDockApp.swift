@@ -130,6 +130,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         if let bundledBridge { _ = try? ClaudeCodeConnector.repairIfNeeded(bundledBridge: bundledBridge) }
         claudeCodeState = ClaudeCodeConnector.state
 
+        // Older builds wrote this Dock-layout diagnostic; it's no longer used.
+        try? FileManager.default.removeItem(at: AppConfig.defaultURL.deletingLastPathComponent()
+            .appendingPathComponent("dock-geometry.json"))
+
         startProviders()
         observeSystemEvents()
 
