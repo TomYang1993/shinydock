@@ -110,6 +110,9 @@ private struct AppsTab: View {
     @State private var category: ProviderCategory?
     @State private var dockApps: [DockApp] = []
     @State private var dropTarget: ProviderCategory?
+    @State private var axTrusted = DockAccessibility.isTrusted
+    /// While Accessibility is off, check every second so the list fills in as soon as it's allowed.
+    private let axTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         Group {
@@ -128,6 +131,33 @@ private struct AppsTab: View {
         }
         .animation(.easeOut(duration: 0.15), value: path)
         .onAppear { dockApps = DockApp.current() }
+        .onReceive(axTimer) { _ in
+            guard !axTrusted, DockAccessibility.isTrusted else { return }
+            axTrusted = true
+            dockApps = DockApp.current()
+            delegate.refreshOverlay()
+        }
+    }
+
+    /// Shown instead of an empty list when SmartDock can't read the Dock yet.
+    private var accessibilityPrompt: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "hand.raised.circle.fill")
+                .font(.system(size: 40))
+                .foregroundStyle(.orange)
+            Text("Please enable Accessibility")
+                .font(.title3.weight(.semibold))
+            Text("SmartDock needs Accessibility to see the apps in your Dock. Turn on SmartDock in System Settings \u{203A} Privacy & Security \u{203A} Accessibility.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: 380)
+            Button("Open Accessibility Settings") { DockAccessibility.openSettings() }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 32).padding(.horizontal, 20)
+        .glassCard()
     }
 
     // MARK: Level 1: the catalog
@@ -187,7 +217,9 @@ private struct AppsTab: View {
                         dropTarget = $0 ? section.category : (dropTarget == section.category ? nil : dropTarget)
                     }
                 }
-                if sections.isEmpty {
+                if dockApps.isEmpty && !axTrusted {
+                    accessibilityPrompt
+                } else if sections.isEmpty {
                     Text(dockApps.isEmpty ? "No apps found in your Dock." : "No app in your Dock matches \u{201C}\(query)\u{201D}.")
                         .foregroundStyle(.secondary)
                 }
@@ -1228,7 +1260,7 @@ private struct GeneralTab: View {
                                 Circle().fill(.orange).frame(width: 7, height: 7)
                                 Text("Accessibility")
                                 Spacer()
-                                Button("Allow…") { DockAccessibility.requestTrust() }
+                                Button("Allow…") { DockAccessibility.openSettings() }
                             }
                         }
                     }

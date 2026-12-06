@@ -18,7 +18,7 @@ struct StatusMenu: View {
 
     var body: some View {
         if !DockAccessibility.isTrusted {
-            Button("Allow Accessibility to show chips…") { DockAccessibility.requestTrust() }
+            Button("Allow Accessibility to show chips…") { DockAccessibility.openSettings() }
             Divider()
         }
         Button(delegate.overlayEnabled ? "Hide Dock Chips" : "Show Dock Chips") {
