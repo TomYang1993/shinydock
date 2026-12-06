@@ -10,8 +10,8 @@ files = [app]
 symlinks = {"Applications": "/Applications"}
 background = os.path.join(root, "design/dmg-window/background.png")  # @2x is picked up too
 
-# 640x400 picture; window rect includes the title bar, so add its height.
-window_rect = ((200, 120), (640, 428))
+# 640x400 picture; window rect includes the title bar, so add its height (32 pt on macOS 26).
+window_rect = ((200, 120), (640, 432))
 default_view = "icon-view"
 show_status_bar = show_tab_view = show_toolbar = show_pathbar = show_sidebar = False
 icon_size = 128
