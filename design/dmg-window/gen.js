@@ -6,7 +6,7 @@ const glow=(id,s)=>`<filter id="${id}" x="-50%" y="-50%" width="200%" height="20
 const navy=`<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#18234f"/><stop offset="1" stop-color="#080b19"/></linearGradient><radialGradient id="haze" cx=".5" cy=".45" r=".6"><stop offset="0" stop-color="#4f6dff" stop-opacity=".28"/><stop offset="1" stop-color="#4f6dff" stop-opacity="0"/></radialGradient>`;
 const navyBg=`<rect width="${W}" height="${H}" fill="url(#bg)"/><rect width="${W}" height="${H}" fill="url(#haze)"/>`;
 // mid-tone name tags so Finder's label (black in Light Mode, white in Dark Mode) reads either way
-const tags=(fill='#97a1c2',op=.6)=>[AX,BX].map(x=>`<rect x="${x-62}" y="${IY+70}" width="124" height="22" rx="11" fill="${fill}" fill-opacity="${op}" stroke="#fff" stroke-opacity=".18"/>`).join('');
+const tags=(fill='#97a1c2',op=.6)=>[AX,BX].map(x=>`<rect x="${x-62}" y="${IY+65}" width="124" height="22" rx="11" fill="${fill}" fill-opacity="${op}" stroke="#fff" stroke-opacity=".18"/>`).join('');
 const caption=(t,c)=>`<text x="${W/2}" y="52" text-anchor="middle" font-family="Inter" font-weight="500" font-size="15" letter-spacing=".2" fill="${c}">${t}</text>`;
 const svg=(defs,inner)=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><defs>${defs}</defs>${inner}</svg>`;
 const O={};
