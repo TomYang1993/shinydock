@@ -205,12 +205,12 @@ final class DockOverlayController {
         settleTimer?.invalidate()
         settleTimer = nil
         guard phase == .settled else { return }
-        if items != current { Self.writeGeometryDebug(current) }
         items = current
         dockBand = items.map { cocoaRect(for: $0.frame) }.reduce(NSRect.null) { $0.union($1) }.insetBy(dx: -4, dy: -4)
         let mouse = NSEvent.mouseLocation
         mouseInDock = dockBand.contains(mouse)
         if mouseInDock && DockAccessibility.magnificationEnabled { return }
+        if DockAccessibility.isOnSide { return }  // shortcut: no chips on a side Dock until chipFrame handles it
         // The pointer may still rest on the icon it clicked: show that icon's chip again.
         hoveredBundleID = mouseInDock ? items.first { cocoaRect(for: $0.frame).contains(mouse) }?.bundleID : nil
         if let hoveredBundleID { onHover?(hoveredBundleID) }
@@ -412,21 +412,6 @@ final class DockOverlayController {
     }
 
     /// AX frames use a top-left origin on the primary display; AppKit uses bottom-left.
-    /// Diagnostics: the Dock's item frames (AX, top-left origin) next to config.json, written
-    /// only when the Dock layout changes. Helps line chips up with how the Dock draws icons.
-    private static func writeGeometryDebug(_ items: [DockItem]) {
-        let rows = items.map { item -> [String: Any] in
-            ["title": item.title, "bundleID": item.bundleID ?? "",
-             "x": item.frame.minX, "y": item.frame.minY, "w": item.frame.width, "h": item.frame.height]
-        }
-        let screens = NSScreen.screens.map { ["frame": NSStringFromRect($0.frame), "visible": NSStringFromRect($0.visibleFrame)] }
-        let url = AppConfig.defaultURL.deletingLastPathComponent().appendingPathComponent("dock-geometry.json")
-        if let data = try? JSONSerialization.data(withJSONObject: ["items": rows, "screens": screens],
-                                                  options: [.prettyPrinted, .sortedKeys]) {
-            try? data.write(to: url, options: .atomic)
-        }
-    }
-
     private func cocoaRect(for axFrame: CGRect) -> NSRect {
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         return NSRect(x: axFrame.minX, y: primaryHeight - axFrame.maxY,
@@ -473,7 +458,6 @@ final class DockOverlayController {
     }
 
     private func chipFrame(icon: NSRect, expanded: Bool) -> NSRect {
-        // TODO: handle left/right Dock orientation (read com.apple.dock "orientation").
         let side = icon.width
         let art = icon.insetBy(dx: side * 0.1, dy: side * 0.1)
         let height = art.height * (expanded ? 0.58 : 0.34)

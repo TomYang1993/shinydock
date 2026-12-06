@@ -1239,6 +1239,10 @@ private struct GeneralTab: View {
                 .padding(18)
                 .glassCard(cornerRadius: 20)
 
+                Text("Chips need the Dock at the bottom of the screen. A Dock on the left or right isn't supported yet.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .padding(.horizontal, 4)
+
                 VStack(alignment: .leading, spacing: 8) {
                     SectionHeader("Dock")
                     VStack(spacing: 0) {

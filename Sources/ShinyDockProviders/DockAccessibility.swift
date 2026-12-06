@@ -53,6 +53,12 @@ public enum DockAccessibility {
         UserDefaults(suiteName: "com.apple.dock")?.bool(forKey: "magnification") ?? false
     }
 
+    /// Whether the Dock sits on the left or right edge. Chips are laid out for a bottom Dock only.
+    public static var isOnSide: Bool {
+        let orientation = UserDefaults(suiteName: "com.apple.dock")?.string(forKey: "orientation") ?? "bottom"
+        return orientation != "bottom"
+    }
+
     /// One AX tree read (a few ms). Call it on a change, never on a fast timer.
     public static func items() -> [DockItem] {
         guard let list = dockList()?.list,
