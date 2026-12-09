@@ -14,16 +14,23 @@ struct SettingsView: View {
     @ObservedObject var delegate: AppDelegate
     @ObservedObject var store: SnapshotStore
     @State private var tab: Tab = .apps
+    /// The looks guide shows for the first 8 seconds after Settings opens, then live usage.
+    /// Kept here, not in the tab, so switching tabs doesn't replay it.
+    @State private var guideDone = false
 
     var body: some View {
         Group {
             switch tab {
-            case .apps: AppsTab(delegate: delegate, store: store, root: .catalog)
+            case .apps: AppsTab(delegate: delegate, store: store, root: .catalog, guideDone: guideDone)
             case .connected: AppsTab(delegate: delegate, store: store, root: .connected)
             case .general: GeneralTab(delegate: delegate)
             }
         }
         .frame(minWidth: 860, idealWidth: 900, minHeight: 620, idealHeight: 680)
+        .task {
+            try? await Task.sleep(for: .seconds(8))
+            guideDone = true
+        }
         .background(SettingsBackground())
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -112,6 +119,9 @@ private struct AppsTab: View {
     @State private var dockApps: [DockApp] = []
     @State private var dropTarget: ProviderCategory?
     @State private var axTrusted = DockAccessibility.isTrusted
+    /// Once true, the looks guide gives way to the live AI usage row.
+    var guideDone = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// While the Dock list is empty, check every second so it fills in as soon as it can be read.
     private let axTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -168,16 +178,29 @@ private struct AppsTab: View {
     private var catalog: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 22) {
-                    LooksGuide(examples: looks).fixedSize()
-                    Text("Your Dock, with live info").font(.system(size: 21, weight: .bold))
-                    Spacer(minLength: 0)
+                ZStack(alignment: .leading) {
+                    let usage = aiUsage
+                    if (guideDone || reduceMotion) && !usage.isEmpty {
+                        // Live usage sits straight on the window, sliding in from the right.
+                        AIUsageRow(items: usage)
+                            .padding(.vertical, 8)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    } else {
+                        HStack(spacing: 22) {
+                            LooksGuide(examples: looks).fixedSize()
+                            Text("Your Dock, with live info").font(.system(size: 21, weight: .bold))
+                            Spacer(minLength: 0)
+                        }
+                        .padding(16)
+                        .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill(LinearGradient(colors: [Color.white.opacity(0.35), Color.blue.opacity(0.06)],
+                                                 startPoint: .topLeading, endPoint: .bottomTrailing)))
+                        .glassCard(cornerRadius: 20)
+                        .transition(.opacity)
+                    }
                 }
-                .padding(16)
-                .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(LinearGradient(colors: [Color.white.opacity(0.35), Color.blue.opacity(0.06)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing)))
-                .glassCard(cornerRadius: 20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .animation(.spring(duration: 0.6, bounce: 0.1), value: guideDone)
                 HStack(spacing: 10) {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -361,6 +384,18 @@ private struct AppsTab: View {
             : AppCatalog.processApp(bundleID: app.bundleID, name: app.name)
         let curated = AppCatalog.app(bundleID: app.bundleID)
         return (curated.map { [delegate.categorized($0)] } ?? []) + [delegate.categorized(process)]
+    }
+
+    /// Every AI tool in the Dock, least usage left first; tools with no reading yet go last.
+    /// The overlay shows the shortest window (UsageWindow.from sorts by length), so that is
+    /// the one compared.
+    private var aiUsage: [(bundleID: String, used: Double?)] {
+        // shortcut: all AI tools in the Dock; switch to the user's chosen apps once that exists.
+        allApps.filter { $0.category == .aiTools && OverlayLook(kind: $0.kind) == .fill }.map { app in
+            let snapshot = delegate.entry(for: app).flatMap { store.snapshots[$0.id] }
+            return (app.bundleID, snapshot.flatMap { UsageWindow.from($0.metrics).first?.fraction })
+        }
+        .sorted { ($0.used ?? -1) > ($1.used ?? -1) }
     }
 
     /// One picture per look, each on an app from this Dock when there is one.

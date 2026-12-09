@@ -252,6 +252,27 @@ struct LooksGuide: View {
     }
 }
 
+/// Live AI usage on a strip of Dock, one icon per AI tool, in the order given. A tool with
+/// no reading yet shows its plain icon.
+struct AIUsageRow: View {
+    let items: [(bundleID: String, used: Double?)]
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 22) {
+            ForEach(items, id: \.bundleID) { item in
+                VStack(spacing: 6) {
+                    PreviewIcon(bundleID: item.bundleID, look: .fill, cursor: 0,
+                                overlayOpacity: item.used == nil ? 0 : 1, used: item.used ?? 0, size: 52)
+                    // The icon's own badge shows the percent; only a missing reading needs words.
+                    Text(item.used == nil ? "No data yet" : " ")
+                        .font(.caption2).foregroundStyle(.secondary).frame(width: 88)
+                }
+            }
+        }
+        .padding(.horizontal, 18)
+    }
+}
+
 /// Where one loop is: rest, cursor in, overlay in, value moves for `hold` seconds, all out.
 struct LoopFrame {
     let seconds: TimeInterval
