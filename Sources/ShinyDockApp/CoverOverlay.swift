@@ -87,7 +87,7 @@ struct CoverOverlay: View {
     }
 }
 
-/// The picture, scaled to fill the icon's artwork square. Tall pictures keep their top (that's
+/// The picture, scaled to fill the icon's artwork square (clipped to it). Tall pictures keep their top (that's
 /// where faces usually are); wide ones stay centred.
 private struct CoverImageView: View {
     let image: NSImage?
@@ -98,16 +98,16 @@ private struct CoverImageView: View {
         if let image, image.size.width > 0, image.size.height > 0 {
             let scale = max(art.width / image.size.width, art.height / image.size.height)
             let w = image.size.width * scale, h = image.size.height * scale
-            // Bleed past the artwork to the whole tile, so odd icon shapes are covered too.
-            let bleed = max(size.width / art.width, size.height / art.height)
+            // Exactly the artwork square, so a square picture shows whole, edge to edge.
             Image(nsImage: image)
                 .resizable()
                 .interpolation(.high)
-                .frame(width: w * bleed, height: h * bleed)
-                .position(x: size.width / 2,
-                          y: size.height / 2 + (h > w ? (h * bleed - size.height) * 0.3 : 0))
+                .frame(width: w, height: h)
+                .position(x: art.midX, y: art.midY + (h > w ? (h - art.height) * 0.3 : 0))
                 .frame(width: size.width, height: size.height)
-                .clipped()
+                .mask {
+                    Rectangle().frame(width: art.width, height: art.height).position(x: art.midX, y: art.midY)
+                }
         } else {
             LinearGradient(colors: [Color(red: 0.36, green: 0.42, blue: 0.95), Color(red: 0.62, green: 0.38, blue: 0.95)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
