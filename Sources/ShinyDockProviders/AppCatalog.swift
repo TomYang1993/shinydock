@@ -57,7 +57,7 @@ public enum AppCatalog {
             kind: "codex.usage", providerID: "codex-usage",
             info: [.init(label: "5h", title: "5-hour limit"), .init(label: "Wk", title: "Weekly limit")],
             audit: .init(appVersion: "codex CLI app-server", reviewed: "2026-12-01",
-                         source: "codex app-server account/rateLimits/read, then saved login + usage endpoint, then session logs."),
+                         source: "codex app-server account/rateLimits/read, then session logs. Never reads the saved login."),
             requirement: nil),
         SupportedApp(
             name: "Grok Bot", bundleID: "com.anysphere.sand", category: .aiTools,
