@@ -71,7 +71,7 @@ public enum DeepSeekDisplay {
     public static func short(_ amount: Double) -> String {
         let v = max(0, amount)
         func oneDecimal(_ x: Double) -> String {
-            let s = String(format: "%.1f", x)
+            let s = String(format: "%.1f", (x * 10).rounded() / 10)  // halves round up: 1.25 -> 1.3
             return s.hasSuffix(".0") ? String(s.dropLast(2)) : s
         }
         if v < 9.95 { return String(format: "%.1f", v) }
