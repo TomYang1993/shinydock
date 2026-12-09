@@ -30,12 +30,22 @@ struct LevelOverlay: View {
     private var left: Double { max(0, min(1, 1 - primary.fraction)) }
     /// How high the glass fills, and the number on it: what's LEFT for AI usage (drains like a
     /// battery), what's USED for storage (fills up like a disk).
-    private var level: Double { neutral ? max(0, min(1, primary.fraction)) : left }
+    /// DeepSeek's spend fills UP like storage, toward the daily limit.
+    private var level: Double { neutral || spend ? max(0, min(1, primary.fraction)) : left }
     /// Cloud-drive storage ("Used" gauge) is one neutral glass at every level: a full drive
     /// isn't an emergency the way running out of AI usage is.
     private var neutral: Bool { primary.isStorage }
-    private var color: Color { neutral ? Self.storageColor : Self.levelColor(used: primary.fraction) }
-    private var isLow: Bool { !neutral && primary.fraction >= 0.8 }
+    /// Money spent today toward a limit: blue, orange from 80% of the limit, and the number
+    /// on it is the money itself.
+    private var spend: Bool { primary.isSpend }
+    private var color: Color {
+        if neutral { return Self.storageColor }
+        if spend { return Self.spendColor(used: primary.fraction) }
+        return Self.levelColor(used: primary.fraction)
+    }
+    private var isLow: Bool { !neutral && !spend && primary.fraction >= 0.8 }
+    /// The number on the icon.
+    private var label: String { primary.display ?? "\(Int((level * 100).rounded()))" }
     @AppStorage private var lowStyle: String
     /// This app's chosen look (glass fill or one of the dot designs), saved per app.
     @AppStorage private var styleRaw: String
@@ -57,7 +67,8 @@ struct LevelOverlay: View {
         if style.design == .glass {
             glass
         } else {
-            DotMatrixOverlay(level: level, neutral: neutral, low: isLow, bundleID: bundleID, style: style)
+            DotMatrixOverlay(level: level, neutral: neutral, low: isLow, bundleID: bundleID, style: style,
+                             label: primary.display, accent: spend ? color : nil)
         }
     }
 
@@ -96,7 +107,7 @@ struct LevelOverlay: View {
                     }
                 }
 
-                Text("\(Int((self.level * 100).rounded()))%")
+                Text(primary.display ?? "\(label)%")
                     .font(.system(size: art.width * (pill ? 0.28 : 0.32), weight: .heavy, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.white)
@@ -120,6 +131,11 @@ struct LevelOverlay: View {
             }
         }
         .animation(.easeInOut(duration: 0.35), value: level)
+    }
+
+    /// Spend toward a daily limit: blue, then orange from 80% of the limit.
+    static func spendColor(used: Double) -> Color {
+        used >= 0.8 ? Color(red: 1, green: 0.7, blue: 0.25) : Color(red: 0.37, green: 0.66, blue: 1)
     }
 
     /// Storage: a light, neutral grey glass, the same at every level.

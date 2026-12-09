@@ -77,8 +77,8 @@ public enum AppCatalog {
             name: "DeepSeek Harness", bundleID: "com.deepseek.dsh", category: .aiTools,
             kind: "dsh.usage", providerID: "dsh-balance",
             info: [.init(label: "Balance", title: "Balance left"), .init(label: "Today", title: "Spent today")],
-            audit: .init(appVersion: "0.2.2-rc.5", reviewed: "2026-12-01",
-                         source: "The spending meter DeepSeek Harness saves in ~/.dsh/.dshw-usage.json (unofficial, no network). Its credentials file is never opened."),
+            audit: .init(appVersion: "0.2.2-rc.5", reviewed: "2026-12-09",
+                         source: "DeepSeek's official balance API with your API key; without a key, the meter DeepSeek Harness saves in ~/.dsh/.dshw-usage.json (unofficial). Its credentials file is never opened."),
             requirement: nil),
         SupportedApp(
             name: "PikPak", bundleID: "com.pikcloud.pikpak.mac", category: .cloudDrives,

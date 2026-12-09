@@ -88,9 +88,9 @@ public enum ProviderCatalog {
                                 setup: .none, unofficial: true, category: .aiTools)
         case "dsh.usage":
             return ProviderInfo(title: "DeepSeek balance",
-                                detail: "Money left on your DeepSeek account, and today's spend, from the meter "
-                                    + "DeepSeek Harness saves on this Mac. Pay as you go, so there is no usage limit. "
-                                    + "No login or network.",
+                                detail: "Money left on your DeepSeek account and today's spend, shown against a budget "
+                                    + "or a daily limit you set. From DeepSeek's official balance API with your API key, "
+                                    + "or without one from the meter DeepSeek Harness saves on this Mac.",
                                 setup: .none, unofficial: true, category: .aiTools)
         case "pikpak.storage":
             return ProviderInfo(title: "PikPak storage",

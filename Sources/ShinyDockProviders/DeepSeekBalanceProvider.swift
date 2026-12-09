@@ -36,14 +36,27 @@ public struct DeepSeekBalanceProvider: Provider {
         return response.balance_infos.map { ($0.currency, Double($0.total_balance) ?? 0) }
     }
 
+    static func fetchAll(key: String) async throws -> [(currency: String, amount: Double)] {
+        let data = try await HTTP.getJSON(URL(string: "https://api.deepseek.com/user/balance")!,
+                                          headers: ["Authorization": "Bearer \(key)", "Accept": "application/json"])
+        return try parse(data)
+    }
+
+    /// The account's balance in yuan (the currency DeepSeek bills in), else whatever it has.
+    static func fetchBalance(key: String) async throws -> Double {
+        let balances = try await fetchAll(key: key)
+        guard let balance = balances.first(where: { $0.currency == "CNY" }) ?? balances.first else {
+            throw ProviderError.badResponse("DeepSeek returned no balance")
+        }
+        return balance.amount
+    }
+
     public func fetch() async throws -> Snapshot {
         guard let key = KeychainStore.get(account: keychainAccount) else {
             throw ProviderError.missingSecret(account: keychainAccount)
         }
-        let data = try await HTTP.getJSON(URL(string: "https://api.deepseek.com/user/balance")!,
-                                          headers: ["Authorization": "Bearer \(key)", "Accept": "application/json"])
         var metrics: [Metric] = []
-        for balance in try Self.parse(data) {
+        for balance in try await Self.fetchAll(key: key) {
             metrics.append(.quantity(label: "Balance", value: balance.amount, unit: balance.currency))
             if balance.amount < lowBalance {
                 metrics.append(.status(.warning, message: "Low balance"))

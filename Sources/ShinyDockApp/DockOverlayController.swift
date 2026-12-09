@@ -656,16 +656,26 @@ struct UsageWindow: Equatable {
     let fraction: Double
     let resetsAt: Date?
     let minutes: Int
+    /// What the icon writes instead of the percent (DeepSeek's spend: "1.8", "23k").
+    var display: String? = nil
 
     var percent: Int { Int((fraction * 100).rounded()) }
 
     /// Storage gauges ("Used", from cloud drives) rather than usage limits.
     var isStorage: Bool { label == "Used" }
+    /// Money spent toward a daily limit (DeepSeek): fills UP as it's spent, shows the amount.
+    var isSpend: Bool { label == DeepSeekDisplay.dailyLabel }
 
     static func from(_ metrics: [Metric]) -> [UsageWindow] {
-        metrics.compactMap { metric -> UsageWindow? in
+        let spent = metrics.lazy.compactMap { metric -> Double? in
+            guard case .quantity(let label, let value, _) = metric, label == DeepSeekDisplay.todayLabel else { return nil }
+            return value
+        }.first
+        return metrics.compactMap { metric -> UsageWindow? in
             guard case .gauge(let label, let fraction, let resetsAt) = metric else { return nil }
-            return UsageWindow(label: label, fraction: fraction, resetsAt: resetsAt, minutes: minutes(for: label))
+            let display = label == DeepSeekDisplay.dailyLabel ? spent.map(DeepSeekDisplay.short) : nil
+            return UsageWindow(label: label, fraction: fraction, resetsAt: resetsAt, minutes: minutes(for: label),
+                               display: display)
         }
         .sorted { $0.minutes < $1.minutes }
     }

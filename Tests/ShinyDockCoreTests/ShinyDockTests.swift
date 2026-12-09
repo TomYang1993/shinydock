@@ -311,12 +311,55 @@ final class UsageSourceTests: XCTestCase {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
         let today = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 12)))
-        let metrics = try XCTUnwrap(DeepSeekHarnessUsageProvider.parse(Data(json.utf8), now: today))
-        XCTAssertEqual(metrics, [.text(label: "Balance", value: "¥91.80"), .text(label: "Today", value: "¥1.20 today")])
+        let reading = try XCTUnwrap(DeepSeekHarnessUsageProvider.reading(Data(json.utf8), now: today))
+        XCTAssertEqual(reading.balance, 91.801474, accuracy: 0.0001)
+        XCTAssertEqual(reading.spent, 1.2, accuracy: 0.0001)
         let nextDay = today.addingTimeInterval(86_400)
-        let later = try XCTUnwrap(DeepSeekHarnessUsageProvider.parse(Data(json.utf8), now: nextDay))
-        XCTAssertEqual(later[1], .text(label: "Today", value: "¥0.00 today"))
-        XCTAssertNil(DeepSeekHarnessUsageProvider.parse(Data("{}".utf8)))
+        let later = try XCTUnwrap(DeepSeekHarnessUsageProvider.reading(Data(json.utf8), now: nextDay))
+        XCTAssertEqual(later.spent, 0)
+        XCTAssertNil(DeepSeekHarnessUsageProvider.reading(Data("{}".utf8)))
+    }
+
+    func testDeepSeekDisplayModes() {
+        let budget = DeepSeekDisplay.metrics(balance: 92.4, spent: 1.8, settings: .init(mode: .budget, budget: 100))
+        guard case .gauge("Budget", let used, _) = budget[0] else { return XCTFail("expected budget gauge") }
+        XCTAssertEqual(used, 0.076, accuracy: 0.0001)  // 92% left
+        XCTAssertEqual(budget[1], .text(label: "Balance", value: "¥92.40"))
+        XCTAssertEqual(budget[2], .quantity(label: "Today", value: 1.8, unit: "CNY"))
+        // A balance above the budget is simply full.
+        let rich = DeepSeekDisplay.metrics(balance: 23_400, spent: 0, settings: .init(budget: 100))
+        guard case .gauge(_, let none, _) = rich[0] else { return XCTFail() }
+        XCTAssertEqual(none, 0)
+
+        let spend = DeepSeekDisplay.metrics(balance: 3, spent: 38, settings: .init(mode: .today, dailyLimit: 20))
+        guard case .gauge("Daily", let spent, _) = spend[0] else { return XCTFail("expected daily gauge") }
+        XCTAssertEqual(spent, 1)  // capped at the limit
+        XCTAssertEqual(spend.last, .status(.warning, message: "Low balance"))
+
+        let options = DeepSeekDisplay.Settings(options: ["show": "today", "dailyLimit": "35", "budget": "-4"])
+        XCTAssertEqual(options, .init(mode: .today, budget: 100, dailyLimit: 35))
+    }
+
+    func testDeepSeekShortMoney() {
+        XCTAssertEqual(DeepSeekDisplay.short(0.6), "0.6")
+        XCTAssertEqual(DeepSeekDisplay.short(9.4), "9.4")
+        XCTAssertEqual(DeepSeekDisplay.short(9.97), "10")
+        XCTAssertEqual(DeepSeekDisplay.short(92.4), "92")
+        XCTAssertEqual(DeepSeekDisplay.short(999.7), "1k")
+        XCTAssertEqual(DeepSeekDisplay.short(1_250), "1.3k")
+        XCTAssertEqual(DeepSeekDisplay.short(23_400), "23k")
+        XCTAssertEqual(DeepSeekDisplay.short(1_200_000), "1.2m")
+    }
+
+    func testSpendMeterCountsDropsNotTopUps() {
+        var meter = SpendMeter.next(nil, balance: 50, day: "2026-12-09")
+        XCTAssertEqual(meter.spent, 0)
+        meter = SpendMeter.next(meter, balance: 48.5, day: "2026-12-09")
+        meter = SpendMeter.next(meter, balance: 148.5, day: "2026-12-09")  // top-up
+        meter = SpendMeter.next(meter, balance: 147.5, day: "2026-12-09")
+        XCTAssertEqual(meter.spent, 2.5, accuracy: 0.0001)
+        meter = SpendMeter.next(meter, balance: 140, day: "2026-12-10")
+        XCTAssertEqual(meter, SpendMeter(day: "2026-12-10", spent: 0, last: 140))
     }
 
     func testGrokBotBlobNameDecode() {

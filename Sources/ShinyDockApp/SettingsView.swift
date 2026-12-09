@@ -773,6 +773,9 @@ private struct SectionCard: View {
             }
             if enabled {
                 previewPanel
+                if app.kind == "dsh.usage" {
+                    DeepSeekOptions(app: app, delegate: delegate)
+                }
                 if look == .fill || look == .storage {
                     OverlayStyleOptions(app: app, delegate: delegate, look: look)
                 }
@@ -806,6 +809,10 @@ private struct SectionCard: View {
         let windows = UsageWindow.from(metrics)
         let used = windows.first?.fraction ?? 0.36
         let rings = ActivityRings.values(from: metrics)
+        // DeepSeek showing today's spend: its own samples (money on the icon, filling up).
+        let spendNow = DeepSeekPreview.window(kind: app.kind, options: entry?.options, used: min(used, 0.79))
+            .map { sample in windows.first.flatMap { $0.isSpend ? $0 : nil } ?? sample }
+        let spendBusy = DeepSeekPreview.window(kind: app.kind, options: entry?.options, used: 0.9)
         // With "Always" there's no hover: the info is simply on the icon, no cursor.
         let cursor: Double = chipsOnHoverOnly ? 1 : 0
         return HStack(alignment: .center, spacing: 22) {
@@ -818,13 +825,13 @@ private struct SectionCard: View {
                             cpu: rings.map { $0.cpu } ?? 38,
                             memoryBytes: rings.map { $0.memory }
                                 ?? Double(ProcessInfo.processInfo.physicalMemory) * 0.18,
-                            size: 58)
+                            size: 58, window: spendNow)
             }
             switch look {
             case .fill:
-                previewFrame("Running low") {
+                previewFrame(spendBusy == nil ? "Running low" : "Busy day") {
                     PreviewIcon(bundleID: app.bundleID, look: .fill, pointing: true, cursor: cursor, overlayOpacity: 1,
-                                used: 0.88, size: 58)
+                                used: 0.88, size: 58, window: spendBusy)
                 }
             case .storage:
                 previewFrame("Nearly full") {
@@ -838,7 +845,7 @@ private struct SectionCard: View {
             if app.info.count > 1 {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(app.info) { option in
-                        infoRow(option, windows: windows)
+                        infoRow(option, windows: windows, metrics: metrics)
                     }
                 }
                 .frame(maxWidth: 250)
@@ -858,20 +865,30 @@ private struct SectionCard: View {
     }
 
     /// One thing it can show, with its current value, and a switch (the last one stays on).
-    private func infoRow(_ option: SupportedApp.InfoOption, windows: [UsageWindow]) -> some View {
+    private func infoRow(_ option: SupportedApp.InfoOption, windows: [UsageWindow], metrics: [Metric]) -> some View {
         let shown = !hidden.contains(option.label)
         let lastShown = shown && app.info.filter { !hidden.contains($0.label) }.count == 1
         let value: String? = windows.first { $0.label == option.label }.map {
             $0.isStorage ? "\($0.percent)% used" : "\(100 - $0.percent)% left"
-        }
+        } ?? metrics.lazy.compactMap { metric -> String? in
+            switch metric {
+            case .text(let label, let value) where label == option.label: return value
+            case .quantity(let label, let value, let unit) where label == option.label:
+                return Snapshot.format(value, unit: unit)
+            default: return nil
+            }
+        }.first
         return HStack(spacing: 10) {
             Text(option.title.replacingOccurrences(of: " limit", with: "")).lineLimit(1)
             Spacer(minLength: 6)
             if let value { Text(value).font(.callout).foregroundStyle(.secondary).monospacedDigit() }
-            Toggle(option.title, isOn: Binding(
-                get: { shown }, set: { delegate.setInfo(app, label: option.label, shown: $0) }))
-                .toggleStyle(.switch).labelsHidden()
-                .disabled(lastShown)
+            // DeepSeek's "On the icon" tabs decide what it shows; these are just its numbers.
+            if app.kind != "dsh.usage" {
+                Toggle(option.title, isOn: Binding(
+                    get: { shown }, set: { delegate.setInfo(app, label: option.label, shown: $0) }))
+                    .toggleStyle(.switch).labelsHidden()
+                    .disabled(lastShown)
+            }
         }
     }
 
@@ -941,7 +958,9 @@ private struct SectionCard: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(app.audit.source).lineLimit(1).truncationMode(.tail)
-                if ProviderCatalog.info(for: app.kind).unofficial { UnofficialPill() }
+                // DeepSeek with an API key reads the official API; without one, Harness's file.
+                if ProviderCatalog.info(for: app.kind).unofficial,
+                   !(app.kind == "dsh.usage" && DeepSeekOptions.keySaved) { UnofficialPill() }
                 Spacer(minLength: 8)
                 Group {
                     if !isProcess, let installed = InstalledApp.shortVersion(bundleID: app.bundleID) {
@@ -1067,7 +1086,9 @@ private struct OverlayStyleOptions: View {
         return Button { update { $0.design = design } } label: {
             VStack(spacing: 2) {
                 PreviewIcon(bundleID: app.bundleID, look: look, pointing: true, cursor: 0, overlayOpacity: 1,
-                            used: look == .storage ? 0.63 : 0.28, size: 54, style: preview)
+                            used: look == .storage ? 0.63 : 0.28, size: 54, style: preview,
+                            window: DeepSeekPreview.window(kind: app.kind, options: delegate.entry(for: app)?.options,
+                                                           used: 0.4))
                 Text(design.title).font(.caption).lineLimit(1)
             }
             .frame(width: 84)
@@ -1315,5 +1336,124 @@ private struct GeneralTab: View {
         HStack(spacing: 10) { content() }
             .padding(.horizontal, 16).padding(.vertical, 11)
             .frame(minHeight: 44)
+    }
+}
+
+/// DeepSeek's own settings: what the icon shows (budget left or today's spend), the amount
+/// it's measured against, and the optional API key for DeepSeek's official balance API.
+private struct DeepSeekOptions: View {
+    let app: SupportedApp
+    @ObservedObject var delegate: AppDelegate
+    @State private var hasKey = DeepSeekOptions.keySaved
+    @State private var keyDraft = ""
+    @State private var amountDraft = ""
+    @State private var pendingCommit: Task<Void, Never>?
+    @FocusState private var amountFocused: Bool
+
+    static var account: String { DeepSeekHarnessUsageProvider.defaultKeychainAccount }
+    static var keySaved: Bool { !(KeychainStore.get(account: account) ?? "").isEmpty }
+    static let keysPage = URL(string: "https://platform.deepseek.com/api_keys")!
+
+    private var settings: DeepSeekDisplay.Settings { DeepSeekDisplay.Settings(options: delegate.entry(for: app)?.options) }
+    private var amountKey: String { settings.mode == .budget ? "budget" : "dailyLimit" }
+    private var amount: Double { settings.mode == .budget ? settings.budget : settings.dailyLimit }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            row("On the icon") {
+                Picker("On the icon", selection: Binding(
+                    get: { settings.mode },
+                    set: { mode in
+                        commitAmount()
+                        delegate.setOption(app, key: "show", value: mode == .budget ? nil : mode.rawValue)
+                        amountDraft = Self.format(mode == .budget ? settings.budget : settings.dailyLimit)
+                    })) {
+                    Text("Budget left").tag(DeepSeekDisplay.Mode.budget)
+                    Text("Today's spend").tag(DeepSeekDisplay.Mode.today)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            row(settings.mode == .budget ? "Budget" : "Daily limit") {
+                HStack(spacing: 4) {
+                    Text("¥").foregroundStyle(.secondary)
+                    TextField("Amount", text: $amountDraft)
+                        .textFieldStyle(.roundedBorder)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 90)
+                        .focused($amountFocused)
+                        .onSubmit(commitAmount)
+                }
+            }
+            if settings.mode == .budget {
+                Text("The icon shows how much of this budget is left. A balance above it shows 100%.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            row("API key") {
+                if hasKey {
+                    HStack(spacing: 10) {
+                        Label("Saved in Keychain", systemImage: "lock.fill").foregroundStyle(.secondary)
+                        Button("Remove") {
+                            KeychainStore.delete(account: Self.account)
+                            hasKey = false
+                            delegate.reloadProviders()
+                        }
+                    }
+                } else {
+                    HStack(spacing: 8) {
+                        SecureField("sk-…", text: $keyDraft)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 200)
+                            .onSubmit(saveKey)
+                        Button("Save", action: saveKey)
+                            .disabled(keyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        Link("Get a key", destination: Self.keysPage)
+                    }
+                }
+            }
+        }
+        .onAppear { amountDraft = Self.format(amount) }
+        .onChange(of: amountFocused) { _, focused in if !focused { commitAmount() } }
+        // Saves a moment after typing stops, so the icon follows without pressing Return.
+        .onChange(of: amountDraft) { _, _ in
+            pendingCommit?.cancel()
+            pendingCommit = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                guard !Task.isCancelled, Double(amountDraft.replacingOccurrences(of: ",", with: "")) ?? 0 > 0 else { return }
+                commitAmount()
+            }
+        }
+    }
+
+    /// Saves the typed amount if it's a positive number; otherwise puts the saved one back.
+    private func commitAmount() {
+        let typed = amountDraft.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces)
+        guard let value = Double(typed), value > 0 else {
+            amountDraft = Self.format(amount)
+            return
+        }
+        guard value != amount else { return }
+        delegate.setOption(app, key: amountKey, value: Self.format(value))
+    }
+
+    private func saveKey() {
+        let key = keyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, (try? KeychainStore.set(key, account: Self.account)) != nil else { return }
+        keyDraft = ""
+        hasKey = true
+        delegate.reloadProviders()
+    }
+
+    /// "100", "12.5"
+    static func format(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : String(format: "%.2f", value)
+    }
+
+    private func row<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            content()
+        }
     }
 }

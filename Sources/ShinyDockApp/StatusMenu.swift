@@ -45,6 +45,12 @@ extension Snapshot {
         metrics.map { metric in
             switch metric {
             case .gauge(let label, let fraction, _):
+                if label == DeepSeekDisplay.budgetLabel {
+                    return "Budget \(Int(((1 - fraction) * 100).rounded()))% left"
+                }
+                if label == DeepSeekDisplay.dailyLabel {
+                    return "Daily limit \(Int((fraction * 100).rounded()))% spent"
+                }
                 if Metric.isLimitWindow(label) {
                     return "\(Metric.displayName(label)) \(Int(((1 - fraction) * 100).rounded()))% left"
                 }
@@ -61,6 +67,7 @@ extension Snapshot {
     static func format(_ value: Double, unit: String) -> String {
         switch unit {
         case "%": return "\(Int(value.rounded()))%"
+        case "CNY": return String(format: "¥%.2f", value)
         case "GB", "MB", "TB", "KB": return String(format: value >= 100 ? "%.0f" : "%.1f", value) + " " + unit
         default: return String(format: "%.2f", value) + " " + unit
         }

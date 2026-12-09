@@ -79,6 +79,10 @@ struct DotMatrixOverlay: View {
     let low: Bool
     let bundleID: String
     let style: OverlayStyle
+    /// Written instead of the percent (DeepSeek's spend: "1.8", "23k").
+    var label: String? = nil
+    /// Replaces the battery green/red (DeepSeek's spend: blue, orange near the limit).
+    var accent: Color? = nil
 
     @State private var start = Date()
     @State private var introDone = false
@@ -105,6 +109,7 @@ struct DotMatrixOverlay: View {
     }
 
     private var dotColor: Color {
+        if let accent, style.palette == .battery { return accent }
         if !neutral && low { return Self.red }
         switch style.palette {
         case .battery: return neutral ? Color(white: 0.82) : Self.green
@@ -117,7 +122,7 @@ struct DotMatrixOverlay: View {
     static let red = Color(red: 1, green: 0.27, blue: 0.23)
 
     private func canvas(color: Color, t: Double) -> some View {
-        let painter = DotPainter(level: max(0, min(1, level)), style: style, color: color, t: t)
+        let painter = DotPainter(level: max(0, min(1, level)), style: style, color: color, t: t, label: label)
         return Canvas { context, size in painter.draw(in: &context, size: size) }
     }
 }
@@ -128,6 +133,7 @@ private struct DotPainter {
     let style: OverlayStyle
     let color: Color
     let t: Double
+    let label: String?
 
     private struct Cell { let c: Int; let r: Int; let x: CGFloat; let y: CGFloat; var yb: Int }
     private struct Digits {
@@ -138,6 +144,7 @@ private struct DotPainter {
 
     private var n: Int { style.shape == .fine ? 25 : 17 }
     private var text: String {
+        if let label { return label }
         let number = "\(Int((level * 100).rounded()))"
         return style.shape == .fine ? number + "%" : number
     }
@@ -299,15 +306,16 @@ private struct DotPainter {
 
     /// Where the number's dots go, centred on the grid. Uses the widest dot font (5, 4 or 3
     /// dots wide, all 7 tall) whose number plus its plate stays inside the middle 80% of the
-    /// icon, so "100" never runs off the edge.
+    /// icon, so "100" never runs off the edge. Glyphs can differ in width (the "." is one dot).
     private func layout(_ string: String) -> Digits {
         var digits = Digits()
         let chars = string.filter { Self.font5[$0] != nil }
+        func width(_ font: [Character: [String]]) -> Int {
+            chars.reduce(0) { $0 + (font[$1]?.first?.count ?? 0) + 1 } - 1
+        }
         let font = [Self.font5, Self.font4, Self.font3].first { font in
-            let width = (font["0"]?.first?.count ?? 5) + 1
-            return Double(chars.count * width - 1 + 2) <= Double(n) * 0.8
+            Double(width(font) + 2) <= Double(n) * 0.8
         } ?? Self.font3
-        let advance = (font["0"]?.first?.count ?? 3) + 1
         var points: [(Int, Int)] = []
         var x = 0
         for ch in chars {
@@ -315,7 +323,7 @@ private struct DotPainter {
             for (y, row) in glyph.enumerated() {
                 for (i, bit) in row.enumerated() where bit == "1" { points.append((x + i, y)) }
             }
-            x += advance
+            x += (glyph.first?.count ?? 0) + 1
         }
         digits.w = max(0, x - 1)
         digits.c0 = (n - digits.w) / 2
@@ -413,6 +421,9 @@ private struct DotPainter {
         "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
         "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
         "%": ["11001", "11010", "00010", "00100", "01000", "01011", "10011"],
+        ".": ["0", "0", "0", "0", "0", "0", "1"],
+        "k": ["10000", "10000", "10010", "10100", "11000", "10100", "10010"],
+        "m": ["00000", "00000", "11010", "10101", "10101", "10001", "10001"],
     ]
     private static let font4: [Character: [String]] = [
         "0": ["0110", "1001", "1001", "1001", "1001", "1001", "0110"],
@@ -426,6 +437,9 @@ private struct DotPainter {
         "8": ["0110", "1001", "1001", "0110", "1001", "1001", "0110"],
         "9": ["0110", "1001", "1001", "0111", "0001", "0001", "0110"],
         "%": ["1001", "1001", "0010", "0110", "0100", "1001", "1001"],
+        ".": ["0", "0", "0", "0", "0", "0", "1"],
+        "k": ["1000", "1000", "1001", "1010", "1100", "1010", "1001"],
+        "m": ["0000", "0000", "1010", "1111", "1001", "1001", "1001"],
     ]
     private static let font3: [Character: [String]] = [
         "0": ["111", "101", "101", "101", "101", "101", "111"],
@@ -439,6 +453,9 @@ private struct DotPainter {
         "8": ["111", "101", "101", "111", "101", "101", "111"],
         "9": ["111", "101", "101", "111", "001", "001", "111"],
         "%": ["101", "001", "010", "010", "010", "100", "101"],
+        ".": ["0", "0", "0", "0", "0", "0", "1"],
+        "k": ["100", "100", "101", "110", "110", "101", "101"],
+        "m": ["000", "000", "110", "111", "101", "101", "101"],
     ]
 }
 
