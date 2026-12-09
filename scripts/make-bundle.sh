@@ -10,7 +10,10 @@ CONFIG="$1"
 APP="$2"
 ARCHS="${3:-}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-BUNDLE_ID="app.smartdock.SmartDock"
+# run-app.sh overrides these so dev builds are a separate app ("SmartDock Dev") with their
+# own Accessibility entry and preferences, and never touch the installed release's grant.
+BUNDLE_ID="${BUNDLE_ID:-app.smartdock.SmartDock}"
+APP_NAME="${APP_NAME:-SmartDock}"
 VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"   # e.g. 0.1.0-alpha.1
 # macOS wants plain numbers in CFBundleShortVersionString; the full pre-release name goes
 # in SmartDockVersion (shown in the app and used for the DMG name and release tag).
@@ -39,8 +42,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
-  <key>CFBundleName</key><string>SmartDock</string>
-  <key>CFBundleDisplayName</key><string>SmartDock</string>
+  <key>CFBundleName</key><string>$APP_NAME</string>
+  <key>CFBundleDisplayName</key><string>$APP_NAME</string>
   <key>CFBundleExecutable</key><string>SmartDock</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
