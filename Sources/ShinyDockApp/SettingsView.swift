@@ -171,27 +171,33 @@ private struct AppsTab: View {
     private var catalog: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 22) {
+                ZStack(alignment: .leading) {
                     let usage = aiUsage
                     if (guideDone || reduceMotion) && !usage.isEmpty {
-                        AIUsageRow(items: usage).fixedSize().transition(.opacity)
-                        Text("Your AI usage, lowest first").font(.system(size: 21, weight: .bold))
+                        // Live usage sits straight on the window, sliding in from the right.
+                        AIUsageRow(items: usage)
+                            .padding(.vertical, 8)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
                     } else {
-                        LooksGuide(examples: looks).fixedSize().transition(.opacity)
-                        Text("Your Dock, with live info").font(.system(size: 21, weight: .bold))
+                        HStack(spacing: 22) {
+                            LooksGuide(examples: looks).fixedSize()
+                            Text("Your Dock, with live info").font(.system(size: 21, weight: .bold))
+                            Spacer(minLength: 0)
+                        }
+                        .padding(16)
+                        .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill(LinearGradient(colors: [Color.white.opacity(0.35), Color.blue.opacity(0.06)],
+                                                 startPoint: .topLeading, endPoint: .bottomTrailing)))
+                        .glassCard(cornerRadius: 20)
+                        .transition(.opacity)
                     }
-                    Spacer(minLength: 0)
                 }
-                .animation(.easeInOut(duration: 0.4), value: guideDone)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .animation(.spring(duration: 0.6, bounce: 0.1), value: guideDone)
                 .task {
                     try? await Task.sleep(for: .seconds(10))  // the guide plays once, then live usage takes over
                     guideDone = true
                 }
-                .padding(16)
-                .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(LinearGradient(colors: [Color.white.opacity(0.35), Color.blue.opacity(0.06)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing)))
-                .glassCard(cornerRadius: 20)
                 HStack(spacing: 10) {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
