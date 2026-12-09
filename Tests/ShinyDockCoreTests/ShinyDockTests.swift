@@ -341,6 +341,9 @@ final class UsageSourceTests: XCTestCase {
     }
 
     func testDeepSeekShortMoney() {
+        XCTAssertEqual(DeepSeekDisplay.short(0), "0")
+        XCTAssertEqual(DeepSeekDisplay.short(0.02), "0")
+        XCTAssertEqual(DeepSeekDisplay.short(3), "3")
         XCTAssertEqual(DeepSeekDisplay.short(0.6), "0.6")
         XCTAssertEqual(DeepSeekDisplay.short(9.4), "9.4")
         XCTAssertEqual(DeepSeekDisplay.short(9.97), "10")
