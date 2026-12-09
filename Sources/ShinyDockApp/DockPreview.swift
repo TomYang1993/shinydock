@@ -14,7 +14,7 @@ enum OverlayLook: Equatable {
         switch kind {
         case "process.usage": self = .rings
         case "pikpak.storage": self = .storage
-        case "claude.usage", "claude.statusline", "codex.usage", "grokbot.usage", "antigravity.usage": self = .fill
+        case "claude.usage", "claude.statusline", "codex.usage", "grokbot.usage", "antigravity.usage", "dsh.usage": self = .fill
         default: self = .label
         }
     }
@@ -37,6 +37,8 @@ struct PreviewIcon: View {
     var size: CGFloat = 64
     /// Draw the fill in this look instead of the app's saved one (Settings' design picker).
     var style: OverlayStyle?
+    /// Draw this exact window instead of one made from `used` (DeepSeek's spend).
+    var window: UsageWindow?
 
     var body: some View {
         VStack(spacing: size * 0.06) {
@@ -76,8 +78,8 @@ struct PreviewIcon: View {
     @ViewBuilder private var overlay: some View {
         switch look {
         case .fill, .storage:
-            LevelOverlay(windows: [UsageWindow(label: look == .storage ? "Used" : "5h", fraction: used,
-                                               resetsAt: nil, minutes: 300)],
+            LevelOverlay(windows: [window ?? UsageWindow(label: look == .storage ? "Used" : "5h", fraction: used,
+                                                         resetsAt: nil, minutes: 300)],
                          bundleID: bundleID, style: style)
         case .rings:
             ActivityRings(cpuPercent: cpu, memoryBytes: memoryBytes)
@@ -295,5 +297,18 @@ struct DockShelf: View {
             .fill(.ultraThinMaterial)
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+    }
+}
+
+/// DeepSeek showing today's spend: sample icons for Settings, filled to `used` of the daily
+/// limit with the matching amount written on them. nil when DeepSeek shows its budget (or
+/// it isn't DeepSeek), so the usual "% left" samples apply.
+enum DeepSeekPreview {
+    static func window(kind: String, options: [String: String]?, used: Double) -> UsageWindow? {
+        guard kind == "dsh.usage" else { return nil }
+        let settings = DeepSeekDisplay.Settings(options: options)
+        guard settings.mode == .today else { return nil }
+        return UsageWindow(label: DeepSeekDisplay.dailyLabel, fraction: used, resetsAt: nil, minutes: .max,
+                           display: DeepSeekDisplay.short(used * settings.dailyLimit))
     }
 }

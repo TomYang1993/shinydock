@@ -272,6 +272,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         overlay?.update(styles: config.styles ?? [:])
     }
 
+    /// Restart the providers after something they read changed outside config.json (an API
+    /// key saved in the Keychain).
+    func reloadProviders() {
+        startProviders()
+    }
+
     private func saveAndReloadProviders() {
         try? config.save()
         startProviders()

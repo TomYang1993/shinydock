@@ -25,7 +25,10 @@ public enum ProviderFactory {
         case "antigravity.usage":
             return AntigravityUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 600)
         case "dsh.usage":
-            return DeepSeekHarnessUsageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 300)
+            return DeepSeekHarnessUsageProvider(
+                id: config.id, target: config.target, refreshInterval: interval ?? 300,
+                keychainAccount: config.option("keychainAccount") ?? DeepSeekHarnessUsageProvider.defaultKeychainAccount,
+                settings: DeepSeekDisplay.Settings(options: config.options))
         case "pikpak.storage":
             return PikPakStorageProvider(id: config.id, target: config.target, refreshInterval: interval ?? 3600)
         case "process.usage":
