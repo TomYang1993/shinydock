@@ -14,16 +14,23 @@ struct SettingsView: View {
     @ObservedObject var delegate: AppDelegate
     @ObservedObject var store: SnapshotStore
     @State private var tab: Tab = .apps
+    /// The looks guide shows for the first 8 seconds after Settings opens, then live usage.
+    /// Kept here, not in the tab, so switching tabs doesn't replay it.
+    @State private var guideDone = false
 
     var body: some View {
         Group {
             switch tab {
-            case .apps: AppsTab(delegate: delegate, store: store, root: .catalog)
+            case .apps: AppsTab(delegate: delegate, store: store, root: .catalog, guideDone: guideDone)
             case .connected: AppsTab(delegate: delegate, store: store, root: .connected)
             case .general: GeneralTab(delegate: delegate)
             }
         }
         .frame(minWidth: 860, idealWidth: 900, minHeight: 620, idealHeight: 680)
+        .task {
+            try? await Task.sleep(for: .seconds(8))
+            guideDone = true
+        }
         .background(SettingsBackground())
         .toolbar {
             ToolbarItem(placement: .principal) {
@@ -112,8 +119,8 @@ private struct AppsTab: View {
     @State private var dockApps: [DockApp] = []
     @State private var dropTarget: ProviderCategory?
     @State private var axTrusted = DockAccessibility.isTrusted
-    /// The looks guide plays one round, then gives way to the live AI usage row.
-    @State private var guideDone = false
+    /// Once true, the looks guide gives way to the live AI usage row.
+    var guideDone = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// While the Dock list is empty, check every second so it fills in as soon as it can be read.
     private let axTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -194,10 +201,6 @@ private struct AppsTab: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .animation(.spring(duration: 0.6, bounce: 0.1), value: guideDone)
-                .task {
-                    try? await Task.sleep(for: .seconds(10))  // the guide plays once, then live usage takes over
-                    guideDone = true
-                }
                 HStack(spacing: 10) {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
