@@ -10,8 +10,6 @@ SmartDock puts live, useful info right on your Mac's Dock icons: how much of you
   <a href="docs/media/smartdock-demo.mp4"><img src="docs/media/smartdock-demo.gif" width="800" alt="SmartDock demo: hovering Claude, ChatGPT and Grok Dock icons shows live usage left, turning red when running low"></a>
 </p>
 
-Real screen recordings:
-
 | AI usage left | Low quota |
 | --- | --- |
 | <img src="docs/media/fill.gif" width="400" alt="Hovering Claude's Dock icon shows a glass fill with 72% left"> | <img src="docs/media/lowquota.gif" width="400" alt="ChatGPT's icon turns red at 15% left"> |
