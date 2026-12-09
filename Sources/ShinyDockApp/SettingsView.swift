@@ -175,7 +175,7 @@ private struct AppsTab: View {
                     let usage = aiUsage
                     if (guideDone || reduceMotion) && !usage.isEmpty {
                         AIUsageRow(items: usage).fixedSize().transition(.opacity)
-                        Text("AI usage left, lowest first").font(.system(size: 21, weight: .bold))
+                        Text("Your AI usage, lowest first").font(.system(size: 21, weight: .bold))
                     } else {
                         LooksGuide(examples: looks).fixedSize().transition(.opacity)
                         Text("Your Dock, with live info").font(.system(size: 21, weight: .bold))
@@ -184,7 +184,7 @@ private struct AppsTab: View {
                 }
                 .animation(.easeInOut(duration: 0.4), value: guideDone)
                 .task {
-                    try? await Task.sleep(for: .seconds(8))  // about one round of the guide
+                    try? await Task.sleep(for: .seconds(10))  // the guide plays once, then live usage takes over
                     guideDone = true
                 }
                 .padding(16)
@@ -377,15 +377,16 @@ private struct AppsTab: View {
         return (curated.map { [delegate.categorized($0)] } ?? []) + [delegate.categorized(process)]
     }
 
-    /// Connected AI tools with a live usage reading, least left first. The overlay shows the
-    /// shortest window (UsageWindow.from sorts by length), so that is the one compared.
-    private var aiUsage: [(bundleID: String, used: Double)] {
-        connected.filter { OverlayLook(kind: $0.kind) == .fill }.compactMap { app in
-            guard let entry = delegate.entry(for: app), let snapshot = store.snapshots[entry.id],
-                  let window = UsageWindow.from(snapshot.metrics).first else { return nil }
-            return (app.bundleID, window.fraction)
+    /// Every AI tool in the Dock, least usage left first; tools with no reading yet go last.
+    /// The overlay shows the shortest window (UsageWindow.from sorts by length), so that is
+    /// the one compared.
+    private var aiUsage: [(bundleID: String, used: Double?)] {
+        // shortcut: all AI tools in the Dock; switch to the user's chosen apps once that exists.
+        allApps.filter { $0.category == .aiTools && OverlayLook(kind: $0.kind) == .fill }.map { app in
+            let snapshot = delegate.entry(for: app).flatMap { store.snapshots[$0.id] }
+            return (app.bundleID, snapshot.flatMap { UsageWindow.from($0.metrics).first?.fraction })
         }
-        .sorted { $0.used > $1.used }
+        .sorted { ($0.used ?? -1) > ($1.used ?? -1) }
     }
 
     /// One picture per look, each on an app from this Dock when there is one.

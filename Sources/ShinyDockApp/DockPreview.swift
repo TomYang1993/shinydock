@@ -250,17 +250,18 @@ struct LooksGuide: View {
     }
 }
 
-/// Live AI usage on a strip of Dock, one icon per connected AI tool, in the order given.
+/// Live AI usage on a strip of Dock, one icon per AI tool, in the order given. A tool with
+/// no reading yet shows its plain icon.
 struct AIUsageRow: View {
-    let items: [(bundleID: String, used: Double)]
+    let items: [(bundleID: String, used: Double?)]
 
     var body: some View {
         HStack(alignment: .top, spacing: 22) {
             ForEach(items, id: \.bundleID) { item in
                 VStack(spacing: 6) {
-                    PreviewIcon(bundleID: item.bundleID, look: .fill, cursor: 0, overlayOpacity: 1,
-                                used: item.used, size: 52)
-                    Text("\(Int(((1 - item.used) * 100).rounded()))% left")
+                    PreviewIcon(bundleID: item.bundleID, look: .fill, cursor: 0,
+                                overlayOpacity: item.used == nil ? 0 : 1, used: item.used ?? 0, size: 52)
+                    Text(item.used.map { "\(Int(((1 - $0) * 100).rounded()))% left" } ?? "No data yet")
                         .font(.caption2).foregroundStyle(.secondary).frame(width: 88)
                 }
             }
