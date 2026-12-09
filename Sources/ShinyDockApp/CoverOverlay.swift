@@ -143,7 +143,7 @@ enum CoverImages {
     static func defaultName(bundleID: String) -> String? {
         let id = bundleID.lowercased()
         if id.contains("anthropic") || id.contains("claude") { return "claude" }
-        if id == "com.openai.chat" || id.contains("chatgpt") { return "chatgpt" }
+        if id == "com.openai.chat" || id == "com.openai.codex" || id.contains("chatgpt") { return "chatgpt" }
         if id.contains("antigravity") { return "antigravity" }
         if id.contains("deepseek") { return "deepseek" }
         if id.contains("grok") || id == "com.anysphere.sand" { return "grok" }
