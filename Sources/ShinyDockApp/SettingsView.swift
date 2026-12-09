@@ -882,10 +882,13 @@ private struct SectionCard: View {
             Text(option.title.replacingOccurrences(of: " limit", with: "")).lineLimit(1)
             Spacer(minLength: 6)
             if let value { Text(value).font(.callout).foregroundStyle(.secondary).monospacedDigit() }
-            Toggle(option.title, isOn: Binding(
-                get: { shown }, set: { delegate.setInfo(app, label: option.label, shown: $0) }))
-                .toggleStyle(.switch).labelsHidden()
-                .disabled(lastShown)
+            // DeepSeek's "On the icon" tabs decide what it shows; these are just its numbers.
+            if app.kind != "dsh.usage" {
+                Toggle(option.title, isOn: Binding(
+                    get: { shown }, set: { delegate.setInfo(app, label: option.label, shown: $0) }))
+                    .toggleStyle(.switch).labelsHidden()
+                    .disabled(lastShown)
+            }
         }
     }
 
@@ -1344,6 +1347,7 @@ private struct DeepSeekOptions: View {
     @State private var hasKey = DeepSeekOptions.keySaved
     @State private var keyDraft = ""
     @State private var amountDraft = ""
+    @State private var pendingCommit: Task<Void, Never>?
     @FocusState private var amountFocused: Bool
 
     static var account: String { DeepSeekHarnessUsageProvider.defaultKeychainAccount }
@@ -1380,6 +1384,11 @@ private struct DeepSeekOptions: View {
                         .onSubmit(commitAmount)
                 }
             }
+            if settings.mode == .budget {
+                Text("The icon shows how much of this budget is left. A balance above it shows 100%.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
             row("API key") {
                 if hasKey {
                     HStack(spacing: 10) {
@@ -1405,6 +1414,15 @@ private struct DeepSeekOptions: View {
         }
         .onAppear { amountDraft = Self.format(amount) }
         .onChange(of: amountFocused) { _, focused in if !focused { commitAmount() } }
+        // Saves a moment after typing stops, so the icon follows without pressing Return.
+        .onChange(of: amountDraft) { _, _ in
+            pendingCommit?.cancel()
+            pendingCommit = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                guard !Task.isCancelled, Double(amountDraft.replacingOccurrences(of: ",", with: "")) ?? 0 > 0 else { return }
+                commitAmount()
+            }
+        }
     }
 
     /// Saves the typed amount if it's a positive number; otherwise puts the saved one back.

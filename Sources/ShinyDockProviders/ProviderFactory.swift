@@ -50,7 +50,9 @@ public enum ProviderFactory {
         for entry in config.providers where entry.enabled ?? true {
             do {
                 let provider = try make(entry)
-                let hidden = Set((entry.option("hide") ?? "").split(separator: ",").map(String.init))
+                // DeepSeek's numbers are all needed for its icon (its tabs pick what shows).
+                let hidden: Set<String> = entry.kind == "dsh.usage" ? []
+                    : Set((entry.option("hide") ?? "").split(separator: ",").map(String.init))
                 providers.append(hidden.isEmpty ? provider : FilteredProvider(base: provider, hidden: hidden))
             } catch {
                 errors[entry.id] = String(describing: error)
