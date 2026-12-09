@@ -81,6 +81,9 @@ rm -rf "$(dirname "$PARTIAL_PLIST")"
 # Menu-bar template icon (loaded with NSImage(named: "MenuBarIcon")).
 cp "$ROOT/Resources/MenuBarIcon.png" "$ROOT/Resources/MenuBarIcon@2x.png" "$APP/Contents/Resources/"
 
+# The picture "Image cover" uses until the person picks their own.
+cp "$ROOT/Resources/DefaultCover.jpg" "$APP/Contents/Resources/"
+
 # Claude Code status line bridge (installed by live mode).
 cp "$ROOT/scripts/claude-statusline-bridge.sh" "$APP/Contents/Resources/"
 echo "Built $APP ($VERSION, build $BUILD)"

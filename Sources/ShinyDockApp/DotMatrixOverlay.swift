@@ -6,7 +6,7 @@ import SwiftUI
 /// a grid of dots, like a small LED matrix. Saved per app in UserDefaults as one JSON string.
 struct OverlayStyle: Codable, Equatable {
     enum Design: String, Codable, CaseIterable, Identifiable {
-        case glass, led, glassDots, readout, ring, wave, orb
+        case glass, led, glassDots, readout, ring, wave, orb, cover
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -17,11 +17,14 @@ struct OverlayStyle: Codable, Equatable {
             case .ring: return "Dot ring"
             case .wave: return "Halftone wave"
             case .orb: return "Dot orb"
+            case .cover: return "Image cover"
             }
         }
     }
     /// The designs Settings offers for now; the others stay in code but hidden.
     static let offered: [Design] = [.glass, .led, .ring]
+    /// AI tools also get "Image cover" (a picture that shows more as the usage is spent).
+    static func offered(ai: Bool) -> [Design] { ai ? offered + [.cover] : offered }
 
     enum Palette: String, Codable, CaseIterable { case battery, white, tint }
     enum DotShape: String, Codable, CaseIterable { case round, square, fine }
@@ -35,6 +38,9 @@ struct OverlayStyle: Codable, Equatable {
     var strength: Double = 0.85
     /// How dark the glass behind the dots is, 0 (clear) ... 1.
     var backdrop: Double = 0.55
+    /// "Image cover": the person's own picture (a file name in CoverImages.folder); nil = the
+    /// picture that comes with SmartDock.
+    var cover: String? = nil
 
     init() {}
 
@@ -46,6 +52,7 @@ struct OverlayStyle: Codable, Equatable {
         motion = (try? c.decodeIfPresent(Motion.self, forKey: .motion)) ?? .intro
         strength = (try? c.decodeIfPresent(Double.self, forKey: .strength)) ?? 0.85
         backdrop = (try? c.decodeIfPresent(Double.self, forKey: .backdrop)) ?? 0.55
+        cover = try? c.decodeIfPresent(String.self, forKey: .cover)
     }
 
     static func key(bundleID: String) -> String { "overlayStyle.\(bundleID)" }
@@ -56,7 +63,7 @@ struct OverlayStyle: Codable, Equatable {
         var style = OverlayStyle()
         if !raw.isEmpty, let saved = try? JSONDecoder().decode(OverlayStyle.self, from: Data(raw.utf8)) {
             style = saved
-            if offered.contains(style.design) { return style }
+            if offered(ai: ai).contains(style.design) { return style }
         }
         style.design = ai ? .led : .glass
         return style
@@ -156,7 +163,7 @@ private struct DotPainter {
                          width: side * 0.8, height: side * 0.8)
         let radius = art.width * 0.225
         switch style.design {
-        case .glass: break
+        case .glass, .cover: break
         case .led: led(&ctx, art, radius)
         case .glassDots: glassDots(&ctx, art, radius)
         case .readout: readout(&ctx, art, radius)
