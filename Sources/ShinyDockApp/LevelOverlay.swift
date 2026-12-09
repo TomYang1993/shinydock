@@ -70,7 +70,7 @@ struct LevelOverlay: View {
             // The picture shows as much as is spent: used for AI usage and DeepSeek's spend,
             // and for DeepSeek's budget, the part of the budget that's gone.
             CoverOverlay(reveal: neutral ? level : primary.fraction, label: primary.display ?? "\(label)%",
-                         low: isLow, accent: spend && primary.fraction >= 0.8 ? color : nil,
+                         low: isLow, accent: spend ? Self.coinColor : nil,
                          bundleID: bundleID, style: style)
         } else {
             DotMatrixOverlay(level: level, neutral: neutral, low: isLow, bundleID: bundleID, style: style,
@@ -139,9 +139,12 @@ struct LevelOverlay: View {
         .animation(.easeInOut(duration: 0.35), value: level)
     }
 
+    /// DeepSeek's spend on the picture: the number always sits on a gold coin.
+    static let coinColor = Color(red: 1, green: 0.7, blue: 0.25)
+
     /// Spend toward a daily limit: blue, then orange from 80% of the limit.
     static func spendColor(used: Double) -> Color {
-        used >= 0.8 ? Color(red: 1, green: 0.7, blue: 0.25) : Color(red: 0.37, green: 0.66, blue: 1)
+        used >= 0.8 ? coinColor : Color(red: 0.37, green: 0.66, blue: 1)
     }
 
     /// Storage: a light, neutral grey glass, the same at every level.

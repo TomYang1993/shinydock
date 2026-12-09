@@ -67,14 +67,14 @@ public enum DeepSeekDisplay {
     /// "¥92.40"
     public static func money(_ amount: Double) -> String { String(format: "¥%.2f", amount) }
 
-    /// Short enough for the icon's dot digits: 0.6, 9.4, 92, 1.3k, 23k, 1.2m.
+    /// Short enough for the icon's dot digits: 0, 0.6, 9.4, 92, 1.3k, 23k, 1.2m (no ".0").
     public static func short(_ amount: Double) -> String {
         let v = max(0, amount)
         func oneDecimal(_ x: Double) -> String {
             let s = String(format: "%.1f", (x * 10).rounded() / 10)  // halves round up: 1.25 -> 1.3
             return s.hasSuffix(".0") ? String(s.dropLast(2)) : s
         }
-        if v < 9.95 { return String(format: "%.1f", v) }
+        if v < 9.95 { return oneDecimal(v) }  // "0", "1", "0.6", "9.4"
         if v < 999.5 { return String(Int(v.rounded())) }
         if v < 9_950 { return oneDecimal(v / 1_000) + "k" }
         if v < 999_500 { return String(Int((v / 1_000).rounded())) + "k" }
