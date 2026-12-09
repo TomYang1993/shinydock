@@ -136,7 +136,23 @@ enum CoverImages {
                    let image = load(url) { return image }
             }
         }
-        return NSApp.applicationIconImage
+        return smartDockArtwork
+    }
+
+    /// SmartDock's own icon without the empty margin around it (Apple's icon grid keeps the
+    /// artwork in the middle 824 of 1024 points), so it fills the icon like the pictures do.
+    private static var smartDockArtwork: NSImage? {
+        if let cached = cache["smartdock-artwork"] { return cached }
+        guard let icon = NSApp.applicationIconImage else { return nil }
+        let side: CGFloat = 1024
+        let inset = side * 100 / 1024
+        let artwork = NSImage(size: NSSize(width: side - inset * 2, height: side - inset * 2), flipped: false) { rect in
+            icon.draw(in: NSRect(x: -inset, y: -inset, width: side, height: side),
+                      from: .zero, operation: .copy, fraction: 1)
+            return true
+        }
+        cache["smartdock-artwork"] = artwork
+        return artwork
     }
 
     /// Which bundled default an app uses, by its bundle ID.
