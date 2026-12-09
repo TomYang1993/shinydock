@@ -112,6 +112,9 @@ private struct AppsTab: View {
     @State private var dockApps: [DockApp] = []
     @State private var dropTarget: ProviderCategory?
     @State private var axTrusted = DockAccessibility.isTrusted
+    /// The looks guide plays one round, then gives way to the live AI usage row.
+    @State private var guideDone = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// While the Dock list is empty, check every second so it fills in as soon as it can be read.
     private let axTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -169,9 +172,20 @@ private struct AppsTab: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 22) {
-                    LooksGuide(examples: looks).fixedSize()
-                    Text("Your Dock, with live info").font(.system(size: 21, weight: .bold))
+                    let usage = aiUsage
+                    if (guideDone || reduceMotion) && !usage.isEmpty {
+                        AIUsageRow(items: usage).fixedSize().transition(.opacity)
+                        Text("AI usage left, lowest first").font(.system(size: 21, weight: .bold))
+                    } else {
+                        LooksGuide(examples: looks).fixedSize().transition(.opacity)
+                        Text("Your Dock, with live info").font(.system(size: 21, weight: .bold))
+                    }
                     Spacer(minLength: 0)
+                }
+                .animation(.easeInOut(duration: 0.4), value: guideDone)
+                .task {
+                    try? await Task.sleep(for: .seconds(8))  // about one round of the guide
+                    guideDone = true
                 }
                 .padding(16)
                 .background(RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -361,6 +375,17 @@ private struct AppsTab: View {
             : AppCatalog.processApp(bundleID: app.bundleID, name: app.name)
         let curated = AppCatalog.app(bundleID: app.bundleID)
         return (curated.map { [delegate.categorized($0)] } ?? []) + [delegate.categorized(process)]
+    }
+
+    /// Connected AI tools with a live usage reading, least left first. The overlay shows the
+    /// shortest window (UsageWindow.from sorts by length), so that is the one compared.
+    private var aiUsage: [(bundleID: String, used: Double)] {
+        connected.filter { OverlayLook(kind: $0.kind) == .fill }.compactMap { app in
+            guard let entry = delegate.entry(for: app), let snapshot = store.snapshots[entry.id],
+                  let window = UsageWindow.from(snapshot.metrics).first else { return nil }
+            return (app.bundleID, window.fraction)
+        }
+        .sorted { $0.used > $1.used }
     }
 
     /// One picture per look, each on an app from this Dock when there is one.

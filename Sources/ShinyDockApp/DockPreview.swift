@@ -250,6 +250,26 @@ struct LooksGuide: View {
     }
 }
 
+/// Live AI usage on a strip of Dock, one icon per connected AI tool, in the order given.
+struct AIUsageRow: View {
+    let items: [(bundleID: String, used: Double)]
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 22) {
+            ForEach(items, id: \.bundleID) { item in
+                VStack(spacing: 6) {
+                    PreviewIcon(bundleID: item.bundleID, look: .fill, cursor: 0, overlayOpacity: 1,
+                                used: item.used, size: 52)
+                    Text("\(Int(((1 - item.used) * 100).rounded()))% left")
+                        .font(.caption2).foregroundStyle(.secondary).frame(width: 88)
+                }
+            }
+        }
+        .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 8)
+        .background(DockShelf())
+    }
+}
+
 /// Where one loop is: rest, cursor in, overlay in, value moves for `hold` seconds, all out.
 struct LoopFrame {
     let seconds: TimeInterval
