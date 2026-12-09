@@ -66,6 +66,12 @@ struct LevelOverlay: View {
     var body: some View {
         if style.design == .glass {
             glass
+        } else if style.design == .cover {
+            // The picture shows as much as is spent: used for AI usage and DeepSeek's spend,
+            // and for DeepSeek's budget, the part of the budget that's gone.
+            CoverOverlay(reveal: neutral ? level : primary.fraction, label: primary.display ?? "\(label)%",
+                         low: isLow, accent: spend && primary.fraction >= 0.8 ? color : nil,
+                         bundleID: bundleID, style: style)
         } else {
             DotMatrixOverlay(level: level, neutral: neutral, low: isLow, bundleID: bundleID, style: style,
                              label: primary.display, accent: spend ? color : nil)
@@ -148,7 +154,7 @@ struct LevelOverlay: View {
 }
 
 /// The app's own icon used as an alpha mask; falls back to Apple's rounded-square shape.
-private struct IconMask: View {
+struct IconMask: View {
     let bundleID: String
 
     var body: some View {

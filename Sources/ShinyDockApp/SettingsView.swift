@@ -3,6 +3,7 @@ import Combine
 import ShinyDockCore
 import ShinyDockProviders
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The Settings window, "glass tabs": Apps (connect apps > one app's page), Connected (live
 /// tiles of what's on > one app's page) and General, picked from tabs in the title bar.
@@ -1062,9 +1063,14 @@ private struct OverlayStyleOptions: View {
             Text("Style").fontWeight(.semibold)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(OverlayStyle.offered) { design in tile(design) }
+                    ForEach(OverlayStyle.offered(ai: look == .fill)) { design in tile(design) }
                 }
                 .padding(.vertical, 2)
+            }
+            if style.design == .cover {
+                CoverPicker(app: app, style: style) { name in
+                    update { $0.cover = name }
+                }
             }
             if style.design != .glass || (app.category == .aiTools && look == .fill) {
                 DisclosureGroup("Advanced", isExpanded: $showsAdvanced) {
@@ -1079,6 +1085,14 @@ private struct OverlayStyleOptions: View {
         if style.design == .glass {
             if app.category == .aiTools, look == .fill {
                 LowQuotaOptions(app: app, delegate: delegate)
+            }
+        } else if style.design == .cover {
+            row("Motion") {
+                Picker("Motion", selection: binding(\.motion)) {
+                    Text("Still").tag(OverlayStyle.Motion.still)
+                    Text("Intro").tag(OverlayStyle.Motion.intro)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
         } else {
             row("Colour") {
@@ -1121,7 +1135,7 @@ private struct OverlayStyleOptions: View {
         return Button { update { $0.design = design } } label: {
             VStack(spacing: 2) {
                 PreviewIcon(bundleID: app.bundleID, look: look, pointing: true, cursor: 0, overlayOpacity: 1,
-                            used: look == .storage ? 0.63 : 0.28, size: 54, style: preview,
+                            used: look == .storage ? 0.63 : (design == .cover ? 0.65 : 0.28), size: 54, style: preview,
                             window: DeepSeekPreview.window(kind: app.kind, options: delegate.entry(for: app)?.options,
                                                            used: 0.4))
                 Text(design.title).font(.caption).lineLimit(1)
@@ -1144,6 +1158,62 @@ private struct OverlayStyleOptions: View {
             Spacer()
             content()
         }
+    }
+}
+
+/// "Image cover": which picture lies over the icon. Click Choose, or drop a picture on the
+/// thumbnail. The picture is copied into SmartDock, so the original can move or go.
+private struct CoverPicker: View {
+    let app: SupportedApp
+    let style: OverlayStyle
+    let onChange: (String?) -> Void
+    @State private var dropping = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Group {
+                if let image = CoverImages.image(for: style.cover, bundleID: app.bundleID) {
+                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                } else {
+                    Color.secondary.opacity(0.2)
+                }
+            }
+            .frame(width: 44, height: 44)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(dropping ? Color.accentColor : Color.primary.opacity(0.1), lineWidth: dropping ? 2 : 0.5))
+            .dropDestination(for: URL.self) { urls, _ in
+                guard let url = urls.first else { return false }
+                return use(url)
+            } isTargeted: { dropping = $0 }
+            Text(style.cover == nil ? "Default picture" : "Your picture")
+            Spacer()
+            if style.cover != nil {
+                Button("Use default") {
+                    CoverImages.remove(style.cover)
+                    onChange(nil)
+                }
+            }
+            Button("Choose…") { choose() }
+        }
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.prompt = "Use Picture"
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        _ = use(url)
+    }
+
+    @discardableResult
+    private func use(_ url: URL) -> Bool {
+        guard let name = CoverImages.importImage(from: url, bundleID: app.bundleID, replacing: style.cover) else { return false }
+        onChange(name)
+        return true
     }
 }
 

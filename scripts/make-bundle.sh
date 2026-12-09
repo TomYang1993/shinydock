@@ -81,6 +81,13 @@ rm -rf "$(dirname "$PARTIAL_PLIST")"
 # Menu-bar template icon (loaded with NSImage(named: "MenuBarIcon")).
 cp "$ROOT/Resources/MenuBarIcon.png" "$ROOT/Resources/MenuBarIcon@2x.png" "$APP/Contents/Resources/"
 
+# "Image cover" default pictures, one per AI tool (Resources/Covers/claude.png, ...).
+# Tools without one fall back to SmartDock's own icon.
+if [ -d "$ROOT/Resources/Covers" ]; then
+  mkdir -p "$APP/Contents/Resources/Covers"
+  cp "$ROOT/Resources/Covers/"*.{png,jpg,jpeg} "$APP/Contents/Resources/Covers/" 2>/dev/null || true
+fi
+
 # Claude Code status line bridge (installed by live mode).
 cp "$ROOT/scripts/claude-statusline-bridge.sh" "$APP/Contents/Resources/"
 echo "Built $APP ($VERSION, build $BUILD)"
