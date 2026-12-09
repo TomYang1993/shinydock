@@ -107,6 +107,9 @@ struct DotMatrixOverlay: View {
                 canvas(color: color, t: 100)
             }
         }
+        // Clipped by the app's real icon, like the glass and cover looks: the backdrop reaches the
+        // artwork's true edge (80.5% of the square, not the 80% grid), so no bright rim shows.
+        .mask { IconMask(bundleID: bundleID) }
         .onAppear { start = Date() }
         .task {
             guard style.motion == .intro else { return }
@@ -354,8 +357,8 @@ private struct DotPainter {
 
     private func backdrop(_ ctx: inout GraphicsContext, _ art: CGRect, _ radius: CGFloat, _ alpha: Double) {
         guard alpha > 0 else { return }
-        ctx.fill(Path(roundedRect: art, cornerRadius: radius, style: .continuous),
-                 with: .color(Self.ink.opacity(alpha)))
+        // The whole icon square; the view's icon mask gives it the artwork's exact shape.
+        ctx.fill(Path(art.insetBy(dx: -art.width / 8, dy: -art.height / 8)), with: .color(Self.ink.opacity(alpha)))
     }
 
     private func dot(_ ctx: inout GraphicsContext, _ x: CGFloat, _ y: CGFloat, _ r: CGFloat, _ color: Color, _ alpha: Double) {
