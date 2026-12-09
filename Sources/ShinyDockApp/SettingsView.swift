@@ -1100,7 +1100,7 @@ private struct OverlayStyleOptions: View {
         return Button { update { $0.design = design } } label: {
             VStack(spacing: 2) {
                 PreviewIcon(bundleID: app.bundleID, look: look, pointing: true, cursor: 0, overlayOpacity: 1,
-                            used: look == .storage ? 0.63 : 0.28, size: 54, style: preview,
+                            used: look == .storage ? 0.63 : (design == .cover ? 0.65 : 0.28), size: 54, style: preview,
                             window: DeepSeekPreview.window(kind: app.kind, options: delegate.entry(for: app)?.options,
                                                            used: 0.4))
                 Text(design.title).font(.caption).lineLimit(1)
