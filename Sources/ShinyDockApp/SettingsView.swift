@@ -1137,7 +1137,7 @@ private struct CoverPicker: View {
     var body: some View {
         HStack(spacing: 12) {
             Group {
-                if let image = CoverImages.image(for: style.cover) {
+                if let image = CoverImages.image(for: style.cover, bundleID: app.bundleID) {
                     Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
                 } else {
                     Color.secondary.opacity(0.2)

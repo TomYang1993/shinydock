@@ -26,7 +26,7 @@ struct CoverOverlay: View {
             let height = art.height * shown + (size.height - art.maxY)
             ZStack(alignment: .topLeading) {
                 ZStack(alignment: .bottom) {
-                    CoverImageView(image: CoverImages.image(for: style.cover), art: art, size: size)
+                    CoverImageView(image: CoverImages.image(for: style.cover, bundleID: bundleID), art: art, size: size)
                         .mask {
                             // A soft top edge, so the picture rises like a curtain, not a cut.
                             let edge = min(art.height * 0.06, height)
@@ -115,21 +115,39 @@ private struct CoverImageView: View {
     }
 }
 
-/// Where cover pictures come from: the one bundled with SmartDock, or a copy of the person's
+/// Where cover pictures come from: the default bundled with SmartDock for each AI tool, or a copy of the person's
 /// own picture in Application Support (so moving or deleting the original doesn't matter).
 @MainActor
 enum CoverImages {
     private static var cache: [String: NSImage] = [:]
 
-    /// The picture for a saved cover file name; nil or missing falls back to the default.
-    static func image(for name: String?) -> NSImage? {
+    /// The picture for a saved cover file name; nil or missing falls back to this app's default.
+    static func image(for name: String?, bundleID: String) -> NSImage? {
         if let name, !name.isEmpty, let image = load(folder.appendingPathComponent(name)) { return image }
-        return defaultImage
+        return defaultImage(bundleID: bundleID)
     }
 
-    static var defaultImage: NSImage? {
-        guard let url = Bundle.main.url(forResource: "DefaultCover", withExtension: "jpg") else { return nil }
-        return load(url)
+    /// The picture that comes with SmartDock for this AI tool (Resources/Covers/<name>.png or
+    /// .jpg); tools without one get SmartDock's own icon.
+    static func defaultImage(bundleID: String) -> NSImage? {
+        if let name = defaultName(bundleID: bundleID) {
+            for ext in ["png", "jpg", "jpeg"] {
+                if let url = Bundle.main.url(forResource: name, withExtension: ext, subdirectory: "Covers"),
+                   let image = load(url) { return image }
+            }
+        }
+        return NSApp.applicationIconImage
+    }
+
+    /// Which bundled default an app uses, by its bundle ID.
+    static func defaultName(bundleID: String) -> String? {
+        let id = bundleID.lowercased()
+        if id.contains("anthropic") || id.contains("claude") { return "claude" }
+        if id == "com.openai.chat" || id.contains("chatgpt") { return "chatgpt" }
+        if id.contains("antigravity") { return "antigravity" }
+        if id.contains("deepseek") { return "deepseek" }
+        if id.contains("grok") || id == "com.anysphere.sand" { return "grok" }
+        return nil
     }
 
     static var folder: URL {
