@@ -2,8 +2,8 @@ import Foundation
 import ShinyDockCore
 
 /// Grok Bot's weekly allowance, read from the small JSON cache the Grok Bot app keeps for its
-/// own usage meter: ~/Library/Application Support/Grok Bot/sand-client-persistence/<name>.blob,
-/// where <name> is base32 of "sand.client.slice.account.grok|<user id>.weekly-usage.cache".
+/// own usage meter in ~/Library/Application Support/Grok Bot/sand-client-persistence.
+/// The cache key is in the filename (.blob) or on the first line (.kblob).
 ///
 /// UNOFFICIAL and local: no network, no login, no Keychain. The app refreshes the cache itself
 /// (at least when it starts), so the reading can be hours old; the chip shows when it was read.
@@ -29,7 +29,7 @@ public struct GrokBotUsageProvider: Provider {
     }
 
     public func fetch() async throws -> Snapshot {
-        guard let file = Self.cacheFile(in: directory), let data = try? Data(contentsOf: file) else {
+        guard let data = Self.cacheData(in: directory) else {
             throw ProviderError.waiting("Open Grok Bot once so it saves your weekly usage")
         }
         guard let reading = Self.parse(data) else {
@@ -60,22 +60,37 @@ public struct GrokBotUsageProvider: Provider {
         return Reading(metrics: metrics, readAt: readAt)
     }
 
-    /// Finds the blob by decoding file names (so no user id is hard-coded); if the naming
-    /// scheme changes, falls back to the newest small blob that looks like a usage reading.
-    static func cacheFile(in directory: URL) -> URL? {
+    /// Both formats can coexist during migration. Prefer the newest weekly usage key.
+    static func cacheData(in directory: URL) -> Data? {
         let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
         guard let files = try? FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: keys) else { return nil }
-        let blobs = files.filter { $0.pathExtension == "blob" }
+        let blobs = files.filter { $0.pathExtension == "blob" || $0.pathExtension == "kblob" }
             .map { url -> (URL, Date, Int) in
                 let values = try? url.resourceValues(forKeys: Set(keys))
                 return (url, values?.contentModificationDate ?? .distantPast, values?.fileSize ?? .max)
             }
             .sorted { $0.1 > $1.1 }
-        if let named = blobs.first(where: { decodedName($0.0)?.hasSuffix(".weekly-usage.cache") == true }) {
-            return named.0
+        let suffix = ".weekly-usage.cache"
+        for (url, _, size) in blobs {
+            if url.pathExtension == "kblob" {
+                // Long keys use opaque filenames. The first line is a JSON string, followed
+                // by the same JSON payload as a .blob. Skip large files such as transcripts.
+                guard size < 8192, let data = try? Data(contentsOf: url),
+                      let newline = data.firstIndex(of: 0x0A),
+                      let key = try? JSONDecoder().decode(String.self, from: data[..<newline]),
+                      key.hasSuffix(suffix) else { continue }
+                return Data(data[(newline + 1)...])
+            }
+            if decodedName(url)?.hasSuffix(suffix) == true {
+                return try? Data(contentsOf: url)
+            }
         }
-        return blobs.first { $0.2 < 8192 && (try? Data(contentsOf: $0.0)).flatMap { parse($0) } != nil }?.0
+        // Preserve the fallback for unrecognized legacy filenames.
+        for (url, _, size) in blobs where url.pathExtension == "blob" && size < 8192 {
+            if let data = try? Data(contentsOf: url), parse(data) != nil { return data }
+        }
+        return nil
     }
 
     static func decodedName(_ url: URL) -> String? {

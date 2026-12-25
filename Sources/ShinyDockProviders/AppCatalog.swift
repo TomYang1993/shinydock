@@ -63,7 +63,7 @@ public enum AppCatalog {
             name: "Grok Bot", bundleID: "com.anysphere.sand", category: .aiTools,
             kind: "grokbot.usage", providerID: "grokbot-usage",
             info: [.init(label: "Wk", title: "Weekly allowance")],
-            audit: .init(appVersion: "1.4.0", reviewed: "2026-12-01",
+            audit: .init(appVersion: "1.15.1", reviewed: "2026-12-24",
                          source: "The weekly-usage cache Grok Bot saves on this Mac (unofficial, no network)."),
             requirement: nil),
         SupportedApp(

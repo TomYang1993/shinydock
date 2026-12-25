@@ -276,6 +276,35 @@ final class UsageSourceTests: XCTestCase {
         XCTAssertEqual(afterReset.metrics, [.gauge(label: "Wk", fraction: 0, resetsAt: nil)])
     }
 
+    func testGrokBotFetchAcrossCacheFormats() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let provider = GrokBotUsageProvider(id: "grokbot-usage", target: .app(bundleID: "com.anysphere.sand"),
+                                            directory: directory)
+        let json = #"{"schemaVersion":1,"value":{"reading":{"readAtMs":1000000,"usage":{"percentUsed":25}}}}"#
+        let key = #""sand.client.slice.account.grok%7Cu1.weekly-usage.cache""#
+        let current = directory.appendingPathComponent("opaque.kblob")
+        try Data((key + "\n" + json).utf8).write(to: current)
+        let snapshot = try await provider.fetch()
+        XCTAssertEqual(snapshot.metrics, [.gauge(label: "Wk", fraction: 0.25, resetsAt: nil)])
+        XCTAssertEqual(snapshot.fetchedAt, Date(timeIntervalSince1970: 1000))
+
+        // The old file can coexist during migration. Only the newest weekly cache counts.
+        let legacy = directory.appendingPathComponent("ONQW4ZBOMNWGSZLOOQXHG3DJMNSS4YLDMNXXK3TUFZTXE33LEU3UG5JRFZ3WKZLLNR4S25LTMFTWKLTDMFRWQZI.blob")
+        let other = directory.appendingPathComponent("other.kblob")
+        let different = json.replacingOccurrences(of: "25", with: "80")
+        try Data(different.utf8).write(to: legacy)
+        try Data(("\"sand.client.other\"\n" + different).utf8).write(to: other)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: legacy.path)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 2)], ofItemAtPath: current.path)
+        let mixed = try await provider.fetch()
+        XCTAssertEqual(mixed.metrics, snapshot.metrics)
+        try FileManager.default.removeItem(at: current)
+        let old = try await provider.fetch()
+        XCTAssertEqual(old.metrics, [.gauge(label: "Wk", fraction: 0.8, resetsAt: nil)])
+    }
+
     func testLimitLabelsReadInWords() {
         XCTAssertEqual(Metric.displayName("Wk"), "Weekly")
         XCTAssertEqual(Metric.displayName("5h"), "5-hour")
