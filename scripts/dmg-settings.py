@@ -19,4 +19,5 @@ text_size = 13
 label_pos = "bottom"
 # Icon centres, matching the art (design/dmg-window/gen.js: AX, BX, IY).
 icon_locations = {"SmartDock.app": (160, 186), "Applications": (480, 186)}
-hide_extensions = ["SmartDock.app"]
+# Let Finder handle the extension. Forcing it hidden adds com.apple.FinderInfo
+# to the signed app, which fails strict code signature verification.
